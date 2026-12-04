@@ -6,9 +6,16 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Prototyp 0.1.0 (Phase 6, Stufe 0): Einrichtung mit Token, Plan der nächsten Krafteinheit, geführtes Loggen mit kg, Wiederholungen und RIR, Pausen-Timer, Abschluss mit sRPE, Dauer und Schmerzwerten, Check-in, Warteschlange für die Übertragung ohne Netz.
+Prototyp 0.2.0 (Phase 6, Stufe 1):
 
-Noch nicht enthalten: Kalender, Verlauf, Graphen, freie Einheiten, Wochenplaner, Ausdaueransicht.
+- Heute: nächste Krafteinheit, nächste Ausdauereinheit, Check-in, freie Einheit
+- Einheit: ein Schritt je Bildschirm (Warm-up, dann je Übung), Sätze mit kg, Wiederholungen und RIR, Pausen-Timer, „Zuletzt“, Notiz, Übung tauschen oder ergänzen
+- Abschluss mit sRPE, Dauer und Schmerzwerten; Übertragung mit Warteschlange ohne Netz
+- Kalender mit allen Einheiten, Übungsverlauf mit e1RM-Graph
+
+Noch nicht enthalten: Wochenplaner, Ausdauer-Logging, Lastvorschlag nach dem Satz, Geräteprofile.
+
+Gestaltungsregel: ein Thema je Bildschirm, Symbole statt Text, Details hinter einem Tipp.
 
 ## Dateien
 
