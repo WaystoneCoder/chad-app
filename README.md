@@ -6,9 +6,14 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.4.2 (Phase 6, Stufe 1):
+Version 0.5.0 (Phase 6, Stufe 1):
 
-- Heute: nächste Krafteinheit mit Typ-Symbol, nächste Ausdauereinheit, Check-in, freie Einheit
+- Heute: Wochenleiste mit Haken je Einheit, nächste Krafteinheit, nächste Ausdauereinheit, „Als Nächstes“, Check-in, freie Einheit
+- Erledigt: abgeschlossene Einheiten sind grün umrandet und abgehakt, lassen sich nicht neu starten, aber ansehen und korrigieren (Sätze, Härte, Minuten, Beschwerden, Notiz)
+- Abhaken: Ausdauer und andere Aktivitäten ohne Aufzeichnung als erledigt melden; die FIT-Datei kann später folgen
+- Abschluss in drei Schritten (Härte, Beschwerden, Umfang und Notiz), je nach Sportart andere Fragen
+- Abschlussbild mit Highlights, wenn es einen Anlass gibt: Bestwerte, längster oder schnellster Lauf, höchste Last, Tage in Folge, Plan komplett
+- Plan und Verlauf aktualisieren sich von selbst (beim Öffnen und nach dem Hochladen)
 - Vorschau: Einheit ansehen, ohne sie zu starten
 - Einheit: ein Satz im Fokus mit Plus und Minus für kg, Wiederholungen und RIR; Supersätze im Wechsel; Zeitstempel je Satz
 - Folgesätze passen sich an: Last und Vorgabe richten sich nach dem letzten Satz (Regel aus `rules/strength.md` VI.1)
@@ -18,7 +23,7 @@ Version 0.4.2 (Phase 6, Stufe 1):
 - Verlauf: Übungen nach Muskelgruppen und Bereich im Studio, Mini-Graph und Trend; e1RM-Graph, Antippen zeigt die Sätze des Tages
 - Kalender mit Symbolen je Sportart
 
-Noch nicht enthalten: Wochenplaner, Ausdauer-Logging.
+Noch nicht enthalten: Wochenplaner zum Umplanen, Ausdauer-Aufzeichnung (bleibt bei Garmin).
 
 Grenze: Ton und Mitteilung hängen davon ab, dass Android die App im Hintergrund weiterlaufen lässt. Eine Web-App kann keinen System-Wecker stellen.
 
