@@ -6,7 +6,7 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.3.0 (Phase 6, Stufe 1):
+Version 0.3.1 (Phase 6, Stufe 1):
 
 - Heute: nächste Krafteinheit mit Typ-Symbol, nächste Ausdauereinheit, Check-in, freie Einheit
 - Vorschau: Einheit ansehen, ohne sie zu starten
@@ -14,6 +14,7 @@ Version 0.3.0 (Phase 6, Stufe 1):
 - Verlauf: Übungen nach Muskelgruppen mit Mini-Graph und Trend; e1RM-Graph, Antippen zeigt die Sätze des Tages
 - Kalender mit Symbolen je Sportart
 - Ort je Übung (Studio und Bereich) für die Planung von Supersätzen
+- „Besetzt“: später machen oder auf eine Ausweichübung wechseln (aus dem Plan, sonst gleicher Hauptmuskel aus dem Verlauf; gleicher Bereich zuerst)
 
 Noch nicht enthalten: Wochenplaner, Ausdauer-Logging, Lastvorschlag nach dem Satz.
 

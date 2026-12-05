@@ -154,7 +154,10 @@ input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--acc
 .upnext { display: flex; align-items: center; gap: 8px; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
 .alldone { display: flex; justify-content: center; padding: 50px 0; color: var(--accent); }
 .alldone .ic { width: 96px; height: 96px; }
-.tools { display: flex; justify-content: space-around; margin-top: 16px; }
+.tools { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 22px; background: var(--card2); font-size: 14px; font-weight: 600; }
+.pill .ic { width: 18px; height: 18px; color: var(--warn); }
+.tag.same { background: rgba(25, 224, 163, 0.16); color: var(--accent); }
 .checks { display: grid; gap: 10px; margin-top: 14px; }
 .checkrow { display: flex; gap: 14px; align-items: center; text-align: left; padding: 16px; border-radius: var(--radius); background: var(--card); }
 .checkrow .tick { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line); display: flex; align-items: center; justify-content: center; flex: none; }

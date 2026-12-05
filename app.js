@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.3.0';
+const APP_VERSION = '0.3.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', gym: 'chad.gym' };
 const PAIN_FIELDS = [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']];
@@ -236,12 +236,30 @@ function dayEntries(date) {
   return repo;
 }
 function lastSession(name) { const hst = exHistory(name); return hst.length ? hst[hst.length - 1] : null; }
-function resolveName(raw) {      // Ausweichübung aus dem Plan auf den Namen im Katalog zurückführen
-  const known = new Set(exNames().concat(((appdata && appdata.catalog) || []).map(c => c.n)));
-  if (known.has(raw)) return { name: raw, load: null };
+function resolveName(raw) {      // Ausweichübung aus dem Plan ("Iso-Lat Shoulder Press 30 kg/Seite") auf den Namen im Katalog zurückführen
+  const known = [...new Set(exNames().concat(((appdata && appdata.catalog) || []).map(c => c.n)))];
+  if (known.includes(raw)) return { name: raw, load: null, known: true };
   const low = String(raw).toLowerCase(); let best = '';
   for (const k of known) if (low.startsWith(k.toLowerCase()) && k.length > best.length) best = k;
-  return best ? { name: best, load: parseLoad(String(raw).slice(best.length)) } : { name: raw, load: null };
+  if (best) return { name: best, load: parseLoad(String(raw).slice(best.length)), known: true };
+  const toks = (t) => t.toLowerCase().split(/[^a-zäöüß]+/).filter(x => x.length > 1);
+  const want = toks(String(raw).replace(/\d.*$/, '')); let pick = null, extra = 99;
+  if (want.length) for (const k of known) { const have = toks(k); if (want.every(w => have.some(x => x.startsWith(w))) && have.length - want.length < extra) { pick = k; extra = have.length - want.length; } }
+  return pick ? { name: pick, load: parseLoad((String(raw).match(/\d.*$/) || [''])[0]), known: true } : { name: raw, load: null, known: false };
+}
+/* Ausweichübungen bei besetztem Gerät: erst die aus dem Plan, dann gleicher Hauptmuskel und Typ
+   aus dem Verlauf der letzten 150 Tage; gleicher Bereich im Studio zuerst. */
+function alternativesFor(e) {
+  const meta = exMeta(e.exercise), zone = meta.p ? meta.p.join('/') : null, since = new Date(Date.now() - 150 * 864e5).toLocaleDateString('sv-SE');
+  const taken = new Set(active.exercises.map(x => x.exercise)), off = new Set(((appdata && appdata.catalog) || []).filter(c => c.off).map(c => c.n));
+  const out = [], seen = new Set();
+  const push = (name, load, plan) => { if (!name || seen.has(name) || taken.has(name) || off.has(name)) return; seen.add(name); const l = lastSession(name), w = l ? l.sets.filter(x => x[3] === 'w') : [];
+    out.push({ name, plan, load: load != null ? load : (w.length ? w[0][0] : null), last: l ? l.d : '', same: zone != null && exMeta(name).p && exMeta(name).p.join('/') === zone }); };
+  (e.alt || []).forEach(a => { const r = resolveName(a && a.n); if (r.known) push(r.name, r.load, a.src === 'plan'); });
+  if (meta.m) for (const n of exNames()) { const m = exMeta(n), l = lastSession(n); if (m.m === meta.m && (!m.ty || !meta.ty || m.ty === meta.ty) && l && l.d >= since) push(n, null, false); }
+  const move = (n) => (String(n).toLowerCase().match(/pulldown|pull-up|row|press|curl|raise|fly|crossover|extension|push ?down|squat|thrust|lunge|deadlift|crunch|plank/) || [''])[0], mine = move(e.exercise);
+  out.forEach(a => { a.move = !!mine && move(a.name) === mine; });
+  return out.sort((a, b) => (b.plan - a.plan) || (b.move - a.move) || (b.same - a.same) || b.last.localeCompare(a.last)).slice(0, 6);
 }
 
 // ---------- Einheit ----------
@@ -542,8 +560,8 @@ function exerciseStep(e) {
       e.cue ? iconBtn('info', 'Hinweise', () => sheet('Hinweise', e.cue.split(' · ').map(c => h('p', {}, c))), 'bare') : null,
       iconBtn('chart', 'Verlauf', () => chartSheet(e.exercise), 'bare'),
       iconBtn('note', 'Notiz', () => editNote(e), 'bare' + (e.note ? ' has' : '')),
-      iconBtn('swap', 'Andere Übung', () => swapExercise(e), 'bare'),
-      iconBtn('pin', 'Ort', () => placeSheet(e.exercise), 'bare' + (place ? ' has' : ''))));
+      iconBtn('pin', 'Ort', () => placeSheet(e.exercise), 'bare' + (place ? ' has' : '')),
+      h('button', { class: 'pill', 'aria-label': 'Gerät besetzt', onclick: () => busySheet(e) }, icon('swap'), 'Besetzt')));
 }
 function chartSheet(name) {
   const pts = exHistory(name).filter(s => s.e != null).slice(-12).map(s => ({ d: s.d, v: s.e, sets: s.sets }));
@@ -575,16 +593,29 @@ function addExercise(name) {
   active.exercises.splice(at, 0, exerciseFromHistory(name));
   go(off + at);
 }
-function swapExercise(e) {
-  pickExercise('Andere Übung', (picked) => {
-    const res = resolveName(picked), name = res.name, fresh = exerciseFromHistory(name), done = e.sets.filter(s => s.done);
-    const w = res.load != null ? res.load : (fresh.sets[0] ? fresh.sets[0].weight_kg : null);
-    const n = Math.max(1, e.sets.filter(s => s.set_type === 'work' && !s.done).length);
-    e.swapped_from = e.swapped_from || e.exercise; e.swap_reason = 'besetzt'; e.exercise = name; e.cue = ''; e.alt = []; e.sel = null;
-    e.sets = done.concat(Array.from({ length: n }, () => workSet(w, e.planned.rir ? parseRir(e.planned.rir) : null)));
-    e.planned = { sets: e.planned.sets, load: res.load != null ? deNum(res.load) + ' kg' : '', rir: e.planned.rir };
-    saveActive(); render();
-  }, (e.alt || []).map(a => a && a.n).filter(n => n && n !== e.exercise));
+function doSwap(e, picked, load) {
+  const res = resolveName(picked), name = res.name, fresh = exerciseFromHistory(name), done = e.sets.filter(s => s.done);
+  const w = load != null ? load : res.load != null ? res.load : (fresh.sets[0] ? fresh.sets[0].weight_kg : null);
+  const n = Math.max(1, e.sets.filter(s => s.set_type === 'work' && !s.done).length);
+  e.swapped_from = e.swapped_from || e.exercise; e.swap_reason = 'besetzt'; e.exercise = name; e.cue = ''; e.alt = []; e.sel = null;
+  e.sets = done.concat(Array.from({ length: n }, () => workSet(w, e.planned.rir ? parseRir(e.planned.rir) : null)));
+  e.planned = { sets: e.planned.sets, load: w != null ? deNum(w) + ' kg' : '', rir: e.planned.rir };
+  closeSheet(); saveActive(); render();
+}
+function moveLater(e) {
+  const i = active.exercises.indexOf(e);
+  if (i < 0 || i >= active.exercises.length - 1) { toast('Schon die letzte Übung'); return; }
+  active.exercises.splice(i, 1); active.exercises.splice(i + 1, 0, e); e.sel = null;
+  closeSheet(); saveActive(); render();
+}
+function busySheet(e) {
+  const alts = alternativesFor(e), isLast = active.exercises.indexOf(e) >= active.exercises.length - 1;
+  sheet('Besetzt',
+    isLast ? null : h('button', { class: 'prow', 'aria-label': 'Später machen', onclick: () => moveLater(e) }, h('span', { class: 'badge-ic sm other' }, icon('clock')), h('span', { class: 'grow' }, 'Später'), icon('right', 'faint')),
+    alts.length ? h('div', { class: 'kicker sep' }, 'Stattdessen') : null,
+    h('div', { class: 'plist' }, alts.map(a => h('button', { class: 'prow', 'aria-label': 'Stattdessen ' + a.name, onclick: () => doSwap(e, a.name, a.load) },
+      h('i', { class: 'gdot g-' + groupOf(a.name) }), h('span', { class: 'grow' }, a.name), exMeta(a.name).p ? h('span', { class: 'tag' + (a.same ? ' same' : '') }, exMeta(a.name).p[1]) : null, a.load != null ? h('span', { class: 'small muted nowrap' }, deNum(a.load)) : null))),
+    h('p', {}, h('button', { class: 'link', onclick: () => pickExercise('Andere Übung', (n) => doSwap(e, n, null)) }, icon('swap'), 'Andere Übung')));
 }
 
 // ---------- Ort einer Übung ----------
