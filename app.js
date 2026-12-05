@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.5.0';
+const APP_VERSION = '0.5.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -338,6 +338,8 @@ function cardioDone(c) {
   const td = today(), sport = c.sport || 'other', from = c.date || td;
   if (from > td) return null;
   for (let d = from < addDays(td, -7) ? addDays(td, -7) : from; d <= td; d = addDays(d, 1)) { const e = dayEntries(d).find(x => x.s === sport); if (e) return { date: d, id: e.id || null }; }
+  const wk = weekItems();           // an einem anderen Tag gemacht (vorgezogen oder verschoben): der Ausweichtag entfällt
+  if (wk && from >= wk.w.from && from <= wk.w.to) { const di = dayDiff(wk.w.from, from), its = wk.items.filter(x => x.sport === sport && (x.day === di || x.altDay === di)); if (its.length && its.every(x => x.done)) return { date: addDays(wk.w.from, its[0].day), id: null }; }
   return null;
 }
 /* Wochenplan aus dem Repo, ergänzt um Einheiten, die bisher nur das Gerät kennt. */
@@ -363,7 +365,8 @@ function nextUp(withToday) {       // was als Nächstes ansteht: erst der Wochen
     const open = wk.items.filter(x => !x.done && (withToday ? placeDay(x, wk.today) >= wk.today : placeDay(x, wk.today) > wk.today));
     if (open.length) { const d = Math.min(...open.map(x => placeDay(x, wk.today))); return { date: addDays(wk.w.from, d), items: open.filter(x => placeDay(x, wk.today) === d) }; }
   }
-  const st = planStrength();
+  const st = planStrength(), ca = planCardio();
+  if (ca && ca.title && ca.date && ca.date > td) return { date: ca.date, items: [{ sport: ca.sport || 'other', label: cardioLabel(ca), text: ca.text }] };
   if (st && st.upcoming && st.upcoming.date > td) return { date: st.upcoming.date, items: [{ sport: 'strength', label: st.upcoming.title }] };
   if (st && st.date && st.date > td) return { date: st.date, items: [{ sport: 'strength', label: st.title }] };
   const seg = meta && meta.block && (meta.block.segments || []).find(x => x.from > td);
@@ -373,7 +376,7 @@ function nextUp(withToday) {       // was als Nächstes ansteht: erst der Wochen
 }
 function cardioLabel(c) {          // „Lauf 1“ statt des Zellentexts aus dem Wochenplan
   const wk = weekItems();
-  const it = wk && wk.items.find(x => x.sport === c.sport && !x.done && placeDay(x, wk.today) === wk.today);
+  const di = wk ? dayDiff(wk.w.from, c.date || today()) : -1, it = wk && wk.items.find(x => x.sport === c.sport && !x.done && (x.day === di || x.altDay === di));
   return (it && it.label) || (/^(nur\s+)?falls\b|^optional\b/i.test(c.title || '') ? (SPORT[c.sport] || SPORT.other)[1] : c.title) || 'Ausdauer';
 }
 function planMinutes(plan) { const t = (plan && plan.timeline) || []; return t.length ? Math.max(...t.map(x => x.to || 0)) : null; }
@@ -536,7 +539,7 @@ function viewHome() {
   } else {
     kids.push(h('div', { class: 'hero flat' }, h('span', { class: 'badge-ic' }, icon('dumbbell')), h('div', { class: 'big muted' }, 'Kein Plan')));
   }
-  if (cardio && cardio.title && !cd) {
+  if (cardio && cardio.title && !cd && (!cardio.date || cardio.date <= td)) {      // spätere Ausdauereinheiten stehen unter „Als Nächstes“
     const t = (cardio.targets || [])[0];
     kids.push(h('button', { class: 'tile wide', 'aria-label': cardioLabel(cardio) + ' ansehen', onclick: () => cardioSheet(cardio) },
       h('span', { class: 'badge-ic sm ' + (cardio.sport || 'other') }, icon(typeIcon('', cardio.sport || 'other'))),

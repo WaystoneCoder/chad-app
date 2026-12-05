@@ -6,7 +6,7 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.5.0 (Phase 6, Stufe 1):
+Version 0.5.1 (Phase 6, Stufe 1):
 
 - Heute: Wochenleiste mit Haken je Einheit, nächste Krafteinheit, nächste Ausdauereinheit, „Als Nächstes“, Check-in, freie Einheit
 - Erledigt: abgeschlossene Einheiten sind grün umrandet und abgehakt, lassen sich nicht neu starten, aber ansehen und korrigieren (Sätze, Härte, Minuten, Beschwerden, Notiz)
