@@ -6,16 +6,18 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Prototyp 0.2.0 (Phase 6, Stufe 1):
+Version 0.3.0 (Phase 6, Stufe 1):
 
-- Heute: nächste Krafteinheit, nächste Ausdauereinheit, Check-in, freie Einheit
-- Einheit: ein Schritt je Bildschirm (Warm-up, dann je Übung), Sätze mit kg, Wiederholungen und RIR, Pausen-Timer, „Zuletzt“, Notiz, Übung tauschen oder ergänzen
-- Abschluss mit sRPE, Dauer und Schmerzwerten; Übertragung mit Warteschlange ohne Netz
-- Kalender mit allen Einheiten, Übungsverlauf mit e1RM-Graph
+- Heute: nächste Krafteinheit mit Typ-Symbol, nächste Ausdauereinheit, Check-in, freie Einheit
+- Vorschau: Einheit ansehen, ohne sie zu starten
+- Einheit: ein Satz im Fokus mit Plus und Minus für kg, Wiederholungen und RIR; Wiederholungen sind vorbelegt; Pausen-Ring, der die Zeit fürs Eintragen abzieht; Supersätze im Wechsel; Zeitstempel je Satz
+- Verlauf: Übungen nach Muskelgruppen mit Mini-Graph und Trend; e1RM-Graph, Antippen zeigt die Sätze des Tages
+- Kalender mit Symbolen je Sportart
+- Ort je Übung (Studio und Bereich) für die Planung von Supersätzen
 
-Noch nicht enthalten: Wochenplaner, Ausdauer-Logging, Lastvorschlag nach dem Satz, Geräteprofile.
+Noch nicht enthalten: Wochenplaner, Ausdauer-Logging, Lastvorschlag nach dem Satz.
 
-Gestaltungsregel: ein Thema je Bildschirm, Symbole statt Text, Details hinter einem Tipp.
+Gestaltungsregel: ein Thema je Bildschirm, Symbole und Kreise statt Text, keine Rohdaten; Details nur auf Antippen.
 
 ## Dateien
 

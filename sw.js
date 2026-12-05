@@ -1,6 +1,6 @@
 /* Offline-Hülle: App-Dateien aus dem Cache, im Hintergrund aktualisieren.
  * Anfragen an GitHub laufen nie über den Cache. */
-const CACHE = 'chad-app-v2';
+const CACHE = 'chad-app-v3';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
