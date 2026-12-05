@@ -1,7 +1,7 @@
 /* Offline-Hülle: App-Dateien aus dem Cache, im Hintergrund aktualisieren.
  * Anfragen an GitHub laufen nie über den Cache. */
-const CACHE = 'chad-app-v4';
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const CACHE = 'chad-app-v5';
+const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
@@ -16,5 +16,15 @@ self.addEventListener('fetch', (e) => {
     const cached = await cache.match(e.request, { ignoreSearch: true });
     const fresh = fetch(e.request).then((res) => { if (res.ok) cache.put(e.request, res.clone()); return res; }).catch(() => null);
     return cached || (await fresh) || (e.request.mode === 'navigate' ? cache.match('index.html') : Response.error());
+  }));
+});
+
+/* Mitteilung zur Pause: Antippen holt die App nach vorn, "Weiter" beendet die Pause. */
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = cs[0];
+    if (e.action === 'skip') { if (c) c.postMessage({ type: 'skip-rest' }); return null; }
+    return c ? c.focus() : self.clients.openWindow('./');
   }));
 });

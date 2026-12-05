@@ -7,14 +7,16 @@
  */
 'use strict';
 
-const APP_VERSION = '0.3.1';
+const APP_VERSION = '0.4.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', gym: 'chad.gym' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts' };
 const PAIN_FIELDS = [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']];
 const SPORT = { strength: ['dumbbell', 'Kraft'], run: ['run', 'Lauf'], ride: ['bike', 'Rad'], other: ['pulse', 'Aktivität'] };
 const GROUPS = { chest: 'Brust', back: 'Rücken', shoulders: 'Schultern', arms: 'Arme', legs: 'Beine', calves: 'Waden', core: 'Core', other: 'Sonstiges' };
 const ENTRY_LAG_MS = 5000;     // Satz war etwa so lange vor dem Abhaken zu Ende
 const TOUCH_LAG_MS = 3000;     // … oder kurz vor der ersten Eingabe
+const WARM_REST_S = 45;         // Pause zwischen Aufwärmsätzen (Setzung, in den Regeln nicht festgelegt)
+const REVEAL_MS = 15000;       // so lange steht der Wiederholungsbereich, dann die vorbelegte Zahl
 const NS = 'http://www.w3.org/2000/svg';
 const ICONS = {
   home: ['M3 11l9-8 9 8', 'M5 10v10h5v-6h4v6h5V10'],
@@ -73,11 +75,14 @@ let appdata = store.get(LS.appdata, null);     // data/app.json
 let active = store.get(LS.active, null);       // laufende Einheit
 if (active) {                                  // Stand aus älteren Versionen weiterführen
   active.warmup = active.warmup || []; active.cooldown = active.cooldown || []; active.hints = active.hints || [];
-  (active.exercises || []).forEach(e => { e.alt = e.alt || []; e.planned = e.planned || { sets: '', load: '', rir: '' }; if (e.sel === undefined) e.sel = null; });
+  (active.exercises || []).forEach(e => { e.alt = e.alt || []; e.planned = e.planned || { sets: '', load: '', rir: '' }; if (e.sel === undefined) e.sel = null;
+    if (e.planW === undefined) { const w = e.sets.find(x => x.set_type === 'work'); e.planW = parseLoad(e.planned.load) != null ? parseLoad(e.planned.load) : (w ? w.weight_kg : null); } });
 }
 let view = 'home', backTo = 'exercises';
 let calYM = null, exName = null, exQuery = '', exGroup = '', exRange = 365, exPick = null;
 let dateIndex = null;
+let opts = store.get(LS.opts, { sound: true, notify: true });
+let exZone = '';
 
 // ---------- kleine Helfer ----------
 function h(tag, props, ...kids) {
@@ -215,6 +220,8 @@ function localSessions() { return store.get(LS.sessions, []); }
 function localSets(e) { return e.sets.map(s => [s.weight_kg || 0, s.reps, s.rir_min == null ? null : (s.rir_min + s.rir_max) / 2, s.set_type === 'warmup' ? 'a' : 'w']); }
 function exMeta(name) { return (appdata && appdata.exercises && appdata.exercises[name]) || ((appdata && appdata.catalog) || []).find(c => c.n === name) || {}; }
 function groupOf(name) { return exMeta(name).g || 'other'; }
+function gymNow() { const p = planStrength(); return (active && active.gym) || (p && p.gym) || (appdata && appdata.gym) || Object.keys((appdata && appdata.places) || {})[0] || ''; }
+function zoneOf(name) { const p = exMeta(name).p; if (!p) return null; return Array.isArray(p) ? p[1] : (p[gymNow()] || null); }
 function exHistory(name) {
   const repo = (appdata && appdata.exercises && appdata.exercises[name] && appdata.exercises[name].s) || [];
   const have = new Set(repo.map(s => s.d)), out = repo.slice();
@@ -250,11 +257,11 @@ function resolveName(raw) {      // Ausweichübung aus dem Plan ("Iso-Lat Should
 /* Ausweichübungen bei besetztem Gerät: erst die aus dem Plan, dann gleicher Hauptmuskel und Typ
    aus dem Verlauf der letzten 150 Tage; gleicher Bereich im Studio zuerst. */
 function alternativesFor(e) {
-  const meta = exMeta(e.exercise), zone = meta.p ? meta.p.join('/') : null, since = new Date(Date.now() - 150 * 864e5).toLocaleDateString('sv-SE');
+  const meta = exMeta(e.exercise), zone = zoneOf(e.exercise), since = new Date(Date.now() - 150 * 864e5).toLocaleDateString('sv-SE');
   const taken = new Set(active.exercises.map(x => x.exercise)), off = new Set(((appdata && appdata.catalog) || []).filter(c => c.off).map(c => c.n));
   const out = [], seen = new Set();
   const push = (name, load, plan) => { if (!name || seen.has(name) || taken.has(name) || off.has(name)) return; seen.add(name); const l = lastSession(name), w = l ? l.sets.filter(x => x[3] === 'w') : [];
-    out.push({ name, plan, load: load != null ? load : (w.length ? w[0][0] : null), last: l ? l.d : '', same: zone != null && exMeta(name).p && exMeta(name).p.join('/') === zone }); };
+    out.push({ name, plan, load: load != null ? load : (w.length ? w[0][0] : null), last: l ? l.d : '', same: zone != null && zoneOf(name) === zone }); };
   (e.alt || []).forEach(a => { const r = resolveName(a && a.n); if (r.known) push(r.name, r.load, a.src === 'plan'); });
   if (meta.m) for (const n of exNames()) { const m = exMeta(n), l = lastSession(n); if (m.m === meta.m && (!m.ty || !meta.ty || m.ty === meta.ty) && l && l.d >= since) push(n, null, false); }
   const move = (n) => (String(n).toLowerCase().match(/pulldown|pull-up|row|press|curl|raise|fly|crossover|extension|push ?down|squat|thrust|lunge|deadlift|crunch|plank/) || [''])[0], mine = move(e.exercise);
@@ -273,14 +280,14 @@ function exerciseFromPlan(e) {
   const sets = parseWarm(e.warm).map(w => ({ set_type: 'warmup', weight_kg: w.w, reps: w.r, done: false }));
   for (let i = 0; i < (e.nsets || 3); i++) sets.push(workSet(load, rir));
   return { exercise: e.n, planned: { sets: e.sets || '', load: e.load || '', rir: e.rir || '' }, repsLo: reps ? reps.lo : null, repsHi: reps ? reps.hi : null,
-           opt: !!e.opt, group: e.g || '', restSec: e.restSec || 0, cue: e.cue || '', alt: e.alt || [], swapped_from: null, swap_reason: null, note: '', sel: null, sets };
+           opt: !!e.opt, group: e.g || '', restSec: e.restSec || 0, cue: e.cue || '', alt: e.alt || [], swapped_from: null, swap_reason: null, note: '', sel: null, planW: load, sets };
 }
 function exerciseFromHistory(name) {
   const last = lastSession(name), work = last ? last.sets.filter(s => s[3] === 'w') : [];
   const n = work.length ? Math.min(work.length, 6) : 3, w = work.length ? work[0][0] : null;
   const sets = []; for (let i = 0; i < n; i++) sets.push(workSet(w, null));
   return { exercise: name, planned: { sets: '', load: '', rir: '' }, repsLo: null, repsHi: work.length ? work[0][1] : null, opt: false, group: '', restSec: 120, cue: '', alt: [],
-           swapped_from: null, swap_reason: null, note: '', sel: null, sets };
+           swapped_from: null, swap_reason: null, note: '', sel: null, planW: w, sets };
 }
 function startSession(plan) {
   const now = new Date(), title = plan ? plan.title : 'Freie Einheit';
@@ -291,7 +298,7 @@ function startSession(plan) {
     warmup: ((plan && plan.warmup) || []).map(t => ({ t, on: false })), cooldown: (plan && plan.cooldown) || [],
     exercises: ((plan && plan.ex) || []).map(exerciseFromPlan),
   };
-  saveActive(); view = 'session'; render(); keepAwake();
+  saveActive(); view = 'session'; render(); keepAwake(); armAlerts();
 }
 function saveActive() { store.set(LS.active, active); }
 function exportSession(extra) {
@@ -302,7 +309,7 @@ function exportSession(extra) {
       exercise: e.exercise, planned: e.planned, swapped_from: e.swapped_from, swap_reason: e.swap_reason, note: e.note,
       sets: e.sets.filter(s => s.done).map(s => s.set_type === 'warmup'
         ? { set_type: 'warmup', weight_kg: s.weight_kg || 0, reps: s.reps, done_at: s.done_at || null, done: true }
-        : { set_type: 'work', weight_kg: s.weight_kg || 0, reps: s.reps, rir_min: s.rir_min, rir_max: s.rir_max, note: s.note || '', done_at: s.done_at || null, done: true }),
+        : { set_type: 'work', weight_kg: s.weight_kg || 0, reps: s.reps, rir_min: s.rir_min, rir_max: s.rir_max, note: s.note || '', target_reps: s.goal == null ? null : s.goal, adjusted: s.adj || 0, done_at: s.done_at || null, done: true }),
     })),
     app: { version: APP_VERSION },
   };
@@ -322,10 +329,10 @@ function tabbar() {
   return h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(([v, ic, label]) =>
     h('button', { class: 'tab' + (cur === v ? ' on' : ''), 'aria-label': label, 'aria-current': cur === v ? 'page' : null, onclick: () => { view = v; render(); window.scrollTo(0, 0); } }, icon(ic))));
 }
-let restInt = null;
+let ringDraw = null, revealTimer = null;
 function render() {
   const root = document.getElementById('app'), foot = document.getElementById('foot');
-  closeSheet(); clearInterval(restInt);
+  closeSheet(); ringDraw = null; clearTimeout(revealTimer);
   if (!cfg) { foot.replaceChildren(); document.body.dataset.view = 'connect'; return root.replaceChildren(viewConnect()); }
   if ((view === 'session' || view === 'finish') && !active) view = 'home';
   if (view === 'exercise' && !exName) view = 'exercises';
@@ -385,7 +392,7 @@ function viewHome() {
       meta && meta.block ? h('div', { class: 'small muted' }, meta.block.name + ' · ' + meta.block.week + '/' + meta.block.weeks) : null), syncDot())];
   if (active) {
     const all = active.exercises.reduce((a, e) => a + e.sets.filter(s => s.set_type === 'work').length, 0), done = active.exercises.reduce((a, e) => a + e.sets.filter(s => s.set_type === 'work' && s.done).length, 0);
-    kids.push(h('button', { class: 'hero live', 'aria-label': active.title + ' fortsetzen', onclick: () => { view = 'session'; render(); keepAwake(); } },
+    kids.push(h('button', { class: 'hero live', 'aria-label': active.title + ' fortsetzen', onclick: () => { view = 'session'; render(); keepAwake(); armAlerts(); } },
       h('span', { class: 'badge-ic' }, icon(typeIcon(active.title))), h('div', { class: 'kicker' }, 'Läuft · ' + done + '/' + all), h('div', { class: 'big' }, active.title), h('span', { class: 'go' }, icon('play'))));
   } else if (plan) {
     const min = planMinutes(plan);
@@ -436,17 +443,84 @@ function stepOf(e) { return (active.warmup.length ? 1 : 0) + active.exercises.in
 function go(i) { const n = steps().length; active.step = Math.max(0, Math.min(n - 1, i)); saveActive(); render(); window.scrollTo(0, 0); }
 function curSet(e) { return (e.sel != null && e.sets[e.sel]) ? e.sel : e.sets.findIndex(s => !s.done); }
 function stepSize(e) { return exMeta(e.exercise).st || 2.5; }
-function prefill(e, i) {          // Werte für den Satz im Fokus vorbelegen
-  const s = e.sets[i]; if (!s || s.done) return;
-  const last = lastSession(e.exercise), lastWork = last ? last.sets.filter(x => x[3] === 'w') : [], k = e.sets.slice(0, i).filter(x => x.set_type === 'work').length;
-  if (s.weight_kg == null) s.weight_kg = lastWork.length ? (lastWork[Math.min(k, lastWork.length - 1)][0]) : 0;
-  if (s.reps == null) {
-    const prev = e.sets.slice(0, i).reverse().find(x => x.set_type === 'work' && x.done);
-    s.reps = prev ? prev.reps : (e.repsHi != null ? e.repsHi : (lastWork.length ? lastWork[Math.min(k, lastWork.length - 1)][1] : 10));
-  }
+function targetRir(e) { const p = parseRir(e.planned.rir); return p ? (p.lo + p.hi) / 2 : null; }
+/* Vorschlag für die Folgesätze aus dem letzten erledigten Satz (rules/strength.md VI.1, In-Session-Protokoll):
+   Reserve mehr als 1 über dem Ziel -> Last hoch; mehr als 1 darunter -> Last etwa 5 % runter; sonst halten.
+   Wiederholungen unter dem Zielbereich zählen wie fehlende Reserve (7 bei 8–10 und RIR 2 entspricht RIR 1),
+   Wiederholungen darüber wie zusätzliche. Innerhalb des Bereichs bei getroffener RIR bleibt die Last,
+   und die Vorgabe für den nächsten Satz ist die zuletzt geschaffte Zahl. */
+function suggest(e, s) {
+  const t = targetRir(e), w = s.weight_kg || 0, st = stepSize(e), goal = s.goal != null ? s.goal : (e.repsHi != null ? e.repsHi : s.reps);
+  const lo = e.repsLo != null ? e.repsLo : goal, hi = e.repsHi != null ? e.repsHi : goal;
+  if (t == null || !w) return { w, reps: s.reps, adj: 0 };
+  const a = s.rir_min == null ? t : (s.rir_min + s.rir_max) / 2, eq = a - Math.max(0, lo - s.reps) + Math.max(0, s.reps - hi);
+  let nw = w, adj = 0;
+  if (eq < t - 1) { nw = Math.max(0, w - Math.max(1, Math.round(w * 0.05 / st)) * st); adj = -1; }
+  else if (eq > t + 1 && st / w <= 0.1) { nw = w + Math.max(1, Math.round(w * 0.04 / st)) * st; adj = 1; }
+  nw = Math.round(nw * 100) / 100;
+  if (!adj) return { w, reps: Math.max(lo, Math.min(hi, s.reps)), adj: 0 };
+  const e1 = w * (1 + (s.reps + a) / 30), est = nw > 0 ? Math.floor(30 * (e1 / nw - 1) - t - 1) : s.reps;   // Epley mit RIR, eine Wdh. Abzug für Ermüdung
+  return { w: nw, reps: Math.max(lo, Math.min(hi, est)), adj };
 }
+function replan(e) {              // offene Arbeitssätze neu vorbelegen; von Hand geänderte Werte bleiben
+  const iLast = e.sets.map(x => x.set_type === 'work' && x.done).lastIndexOf(true);
+  let base;
+  if (iLast >= 0) base = suggest(e, e.sets[iLast]);
+  else { const last = lastSession(e.exercise), lw = last ? last.sets.filter(x => x[3] === 'w') : [];
+    base = { w: e.planW != null ? e.planW : (lw.length ? lw[0][0] : 0), reps: e.repsHi != null ? e.repsHi : (lw.length ? lw[0][1] : 10), adj: 0 }; }
+  e.sets.forEach(s => { if (s.set_type !== 'work' || s.done) return;
+    if (!s.mw) { s.weight_kg = base.w; s.adj = base.adj; }
+    if (!s.mr) s.reps = base.reps;
+    s.goal = base.reps; });
+}
+
+// ---------- Pause: Ring, Ton, Mitteilung ----------
 function restLeft() { return active && active.rest ? active.rest.total - (Date.now() - active.rest.start) : 0; }
-function endRest() { if (active && active.rest) { active.rest = null; saveActive(); } }
+function fmt(sec) { const x = Math.max(0, Math.ceil(sec)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); }
+let audioCtx = null, beeps = [], restTick = null, lastSec = null;
+function ensureAudio() { try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) { /* kein Ton möglich */ } }
+function cancelBeep() { beeps.forEach(o => { try { o.stop(); } catch (e) { /* schon vorbei */ } }); beeps = []; }
+function scheduleBeep(inSec) {    // drei kurze Töne, auf der Audio-Uhr geplant: unabhängig von gedrosselten Zeitgebern
+  cancelBeep(); if (!audioCtx || opts.sound === false) return;
+  try { const t0 = audioCtx.currentTime + Math.max(0, inSec);
+    [0, 0.22, 0.44].forEach((d, i) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'sine'; o.frequency.value = i === 2 ? 1320 : 880;
+      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.5, t0 + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.18);
+      o.connect(g); g.connect(audioCtx.destination); o.start(t0 + d); o.stop(t0 + d + 0.2); beeps.push(o); });
+  } catch (e) { /* kein Ton möglich */ }
+}
+function canNotify() { return opts.notify !== false && 'Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator; }
+async function notify(title, body, final) {
+  if (!canNotify()) return;
+  try { const reg = await navigator.serviceWorker.ready;
+    await reg.showNotification(title, { body, tag: 'chad-rest', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', silent: !final, renotify: !!final, vibrate: final ? [300, 150, 300] : undefined, actions: final ? [] : [{ action: 'skip', title: 'Weiter' }] });
+  } catch (e) { /* Mitteilung nicht möglich */ }
+}
+async function clearNotify() { try { const reg = await navigator.serviceWorker.ready; (await reg.getNotifications({ tag: 'chad-rest' })).forEach(n => n.close()); } catch (e) { /* egal */ } }
+function armAlerts() {            // braucht einen Tipp: Ton freischalten, Mitteilungen einmal erfragen
+  ensureAudio();
+  if (opts.notify !== false && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { /* egal */ } }
+}
+function startRest(start, total, label) {
+  active.rest = { start, total, label: label || '' };
+  ensureAudio(); scheduleBeep((total - (Date.now() - start)) / 1000);
+  lastSec = null; clearInterval(restTick); restTick = setInterval(tickRest, 250);
+}
+function tickRest() {
+  if (!active || !active.rest) { clearInterval(restTick); return; }
+  const left = restLeft();
+  if (left <= 0) { stopRest(true); return; }
+  const sec = Math.ceil(left / 1000);
+  if (sec !== lastSec) { lastSec = sec; if (document.visibilityState !== 'visible' || sec % 5 === 0 || lastSec === null) notify('Pause ' + fmt(sec), active.rest.label, false); }
+  if (ringDraw) ringDraw(left);
+}
+function stopRest(natural) {
+  if (!active || !active.rest) return;
+  const label = active.rest.label; active.rest = null; clearInterval(restTick); saveActive();
+  if (natural) { if (!beeps.length) { ensureAudio(); scheduleBeep(0); } if (navigator.vibrate) navigator.vibrate([300, 150, 300]); notify('Pause vorbei', label, true); setTimeout(() => { beeps = []; }, 1500); }
+  else { cancelBeep(); clearNotify(); }
+  if (view === 'session') render();
+}
+function endRest() { stopRest(false); }
 
 let clockInt = null;
 function viewSession() {
@@ -475,9 +549,10 @@ function warmupStep() {
     h('div', { class: 'row spread' }, h('h1', {}, 'Warm-up'), hasInfo ? iconBtn('info', 'Hinweise', () => hintsSheet(active), 'bare') : null),
     h('div', { class: 'checks' }, active.warmup.map(w => h('button', { class: 'checkrow' + (w.on ? ' on' : ''), onclick: () => { w.on = !w.on; saveActive(); render(); } }, h('span', { class: 'tick' }, w.on ? icon('check') : null), h('span', { class: 'grow' }, w.t)))));
 }
-function stepper(ic, label, text, onMinus, onPlus, onType, hint) {
-  const num = h('button', { class: 'num', 'aria-label': label + ' ' + text + ', antippen zum Eingeben', onclick: () => {
+function stepper(ic, label, text, onMinus, onPlus, onType, hint, soft) {
+  const num = h('button', { class: 'num' + (soft ? ' soft' : ''), 'aria-label': label + ' ' + text + ', antippen zum Eingeben', onclick: () => {
     if (!onType) return;
+    if (soft) { onType(null); return; }
     const inp = h('input', { class: 'numin', inputmode: 'decimal', 'aria-label': label, value: text === '–' ? '' : text });
     num.replaceWith(inp); inp.focus(); inp.select();
     inp.addEventListener('blur', () => { onType(toNum(inp.value)); });
@@ -496,62 +571,74 @@ function setCircles(e, cur) {
 function finishSet(e, i) {
   const s = e.sets[i], now = Date.now(), warm = s.set_type === 'warmup';
   const end = Math.max(e.touchedAt ? e.touchedAt - TOUCH_LAG_MS : now - ENTRY_LAG_MS, active.lastEndMs || active.startedMs);
-  if (!s.done) active.lastEndMs = end;
-  if (!s.done) s.done_at = isoLocal(new Date(end));
-  const first = !s.done; s.done = true; e.touchedAt = null; e.sel = null;
-  if (!warm) for (let j = i + 1; j < e.sets.length; j++) if (!e.sets[j].done && e.sets[j].set_type === 'work') e.sets[j].weight_kg = s.weight_kg;
+  const first = !s.done;
+  if (first) { active.lastEndMs = end; s.done_at = isoLocal(new Date(end)); }
+  s.done = true; e.touchedAt = null; e.sel = null;
+  replan(e);
+  let rest = false;
   if (first && !warm) {
     const members = e.group ? active.exercises.filter(x => x.group === e.group) : [e], idx = members.indexOf(e);
     const hasOpen = (x) => x.sets.some(t => t.set_type === 'work' && !t.done);
-    let target = null, rest = true;
+    let target = null; rest = true;
     for (let k = 1; k < members.length; k++) { const m = members[(idx + k) % members.length]; if (hasOpen(m)) { target = m; rest = (idx + k) >= members.length; break; } }
-    if (rest && e.restSec) active.rest = { start: end, total: e.restSec * 1000, buzzed: false };
     if (target) active.step = stepOf(target);
+    const shown = target || e;
+    if (rest && e.restSec) { replan(shown); startRest(end, e.restSec * 1000, nextLabel(shown)); }
+  } else if (first && warm) {     // kurze Pause nach Aufwärmsätzen: 45 s dazwischen, vor dem ersten Arbeitssatz 45–90 s je nach Übung
+    const nx = e.sets.find(x => !x.done);
+    if (nx) startRest(end, (nx.set_type === 'warmup' ? WARM_REST_S : Math.min(90, Math.max(WARM_REST_S, (e.restSec || 120) * 0.75))) * 1000, nextLabel(e));
   }
   saveActive(); render();
+}
+function repsShown(e, s) { return (e.repsLo != null && e.repsHi != null && e.repsLo !== e.repsHi && !s.reveal) ? e.repsLo + '–' + e.repsHi : String(s.reps == null ? '–' : s.reps); }
+function nextLabel(e) {
+  const i = e.sets.findIndex(s => !s.done);
+  if (i >= 0) { const s = e.sets[i]; return e.exercise + ' · ' + deNum(s.weight_kg || 0) + ' × ' + (s.set_type === 'warmup' ? s.reps : repsShown(e, s)); }
+  const nx = active.exercises[active.exercises.indexOf(e) + 1]; return nx ? nx.exercise : 'Letzte Übung geschafft';
 }
 function restRing(e) {
   const R = 86, C = 2 * Math.PI * R, arc = svg('circle', { cx: 100, cy: 100, r: R, class: 'arc', 'stroke-dasharray': C.toFixed(1), transform: 'rotate(-90 100 100)' });
   const label = svg('text', { x: 100, y: 112, class: 'rt' });
-  const nextI = e.sets.findIndex(s => !s.done), next = nextI >= 0 ? e.sets[nextI] : null;
-  if (next) prefill(e, nextI);
-  const nextEx = active.exercises[active.exercises.indexOf(e) + 1];
-  const draw = () => {
-    const left = restLeft();
-    if (left <= 0) { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); endRest(); render(); return; }
-    arc.setAttribute('stroke-dashoffset', (C * (1 - left / active.rest.total)).toFixed(1));
-    const sec = Math.ceil(left / 1000); label.textContent = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
-  };
-  clearInterval(restInt); restInt = setInterval(draw, 250); draw();
+  const nextI = e.sets.findIndex(s => !s.done), next = nextI >= 0 ? e.sets[nextI] : null, nextEx = active.exercises[active.exercises.indexOf(e) + 1];
+  ringDraw = (left) => { arc.setAttribute('stroke-dashoffset', (C * (1 - left / active.rest.total)).toFixed(1)); label.textContent = fmt(left / 1000); };
+  ringDraw(restLeft());
   return h('div', { class: 'rest' },
-    h('button', { class: 'ring', 'aria-label': 'Pause überspringen', onclick: () => { endRest(); if (!next && nextEx) go(active.step + 1); else render(); } },
+    h('button', { class: 'ring', 'aria-label': 'Pause überspringen', onclick: () => { const jump = !next && nextEx; endRest(); if (jump) go(active.step + 1); } },
       svg('svg', { viewBox: '0 0 200 200' }, svg('circle', { cx: 100, cy: 100, r: R, class: 'track' }), arc, label)),
-    h('div', { class: 'upnext' }, next ? [h('span', { class: 'sc mini' }, next.set_type === 'warmup' ? '' : String(e.sets.slice(0, nextI + 1).filter(s => s.set_type === 'work').length)), deNum(next.weight_kg) + ' × ' + (next.reps == null ? '–' : next.reps)]
+    h('div', { class: 'upnext' }, next ? [h('span', { class: 'sc mini' }, next.set_type === 'warmup' ? '' : String(e.sets.slice(0, nextI + 1).filter(s => s.set_type === 'work').length)), deNum(next.weight_kg || 0) + ' × ' + (next.set_type === 'warmup' ? next.reps : repsShown(e, next)), next.adj ? icon(next.adj < 0 ? 'dn' : 'up', 'tr ' + (next.adj < 0 ? 'dn' : 'up')) : null]
       : nextEx ? [icon('right'), nextEx.exercise] : [icon('flag')]));
 }
 function setEditor(e, i) {
   const s = e.sets[i], warm = s.set_type === 'warmup', st = stepSize(e);
-  if (!s.done) prefill(e, i);
+  const hasRange = !warm && !s.done && e.repsLo != null && e.repsHi != null && e.repsLo !== e.repsHi;
+  if (hasRange && !s.reveal) {     // erst der Bereich, nach kurzer Zeit die vorbelegte Zahl
+    if (!s.shownAt) s.shownAt = Date.now();
+    const wait = REVEAL_MS - (Date.now() - s.shownAt);
+    if (wait <= 0) s.reveal = true; else revealTimer = setTimeout(() => { s.reveal = true; saveActive(); if (view === 'session') render(); }, wait);
+  }
+  const showRange = hasRange && !s.reveal;
   const touch = () => { if (!s.done && !e.touchedAt) e.touchedAt = Date.now(); };
   const upd = (fn) => () => { touch(); fn(); saveActive(); render(); };
   const mid = s.rir_min == null ? null : (s.rir_min + s.rir_max) / 2;
   const setRir = (v) => { if (v == null) { s.rir_min = s.rir_max = null; } else { v = Math.max(0, Math.min(6, v)); s.rir_min = Math.floor(v); s.rir_max = Math.ceil(v); } };
   const last = lastSession(e.exercise), lw = last ? last.sets.filter(x => x[3] === 'w') : [], k = e.sets.slice(0, i).filter(x => x.set_type === 'work').length, ref = !warm && lw.length ? lw[Math.min(k, lw.length - 1)] : null;
-  const repsHint = warm ? '' : (e.repsLo != null && e.repsHi != null && e.repsLo !== e.repsHi ? e.repsLo + '–' + e.repsHi : '');
+  const kgHint = (!warm && !s.done && s.adj && e.planW != null) ? [icon(s.adj < 0 ? 'dn' : 'up', 'tr ' + (s.adj < 0 ? 'dn' : 'up')), deNum(e.planW)] : (ref ? '↺ ' + deNum(ref[0]) : '');
+  const repsHint = showRange ? (ref ? '↺ ' + ref[1] : '') : [hasRange || (!warm && e.repsLo != null && e.repsLo !== e.repsHi) ? e.repsLo + '–' + e.repsHi : '', ref ? '↺ ' + ref[1] : ''].filter(Boolean).join(' · ');
+  const reveal = () => { s.reveal = true; };
   return h('div', { class: 'editor' },
-    stepper('weight', 'kg', deNum(s.weight_kg || 0), upd(() => { s.weight_kg = Math.max(0, Math.round(((s.weight_kg || 0) - st) * 100) / 100); }), upd(() => { s.weight_kg = Math.round(((s.weight_kg || 0) + st) * 100) / 100; }), (v) => { touch(); if (v != null && v >= 0) s.weight_kg = v; saveActive(); render(); }, ref ? '↺ ' + deNum(ref[0]) : ''),
-    stepper('repeat', 'Wdh.', String(s.reps == null ? 0 : s.reps), upd(() => { s.reps = Math.max(0, (s.reps || 0) - 1); }), upd(() => { s.reps = (s.reps || 0) + 1; }), (v) => { touch(); if (v != null && v >= 0) s.reps = Math.round(v); saveActive(); render(); }, [repsHint, ref ? '↺ ' + ref[1] : ''].filter(Boolean).join(' · ')),
+    stepper('weight', 'kg', deNum(s.weight_kg || 0), upd(() => { s.mw = true; s.weight_kg = Math.max(0, Math.round(((s.weight_kg || 0) - st) * 100) / 100); }), upd(() => { s.mw = true; s.weight_kg = Math.round(((s.weight_kg || 0) + st) * 100) / 100; }), (v) => { touch(); if (v != null && v >= 0) { s.mw = true; s.weight_kg = v; } saveActive(); render(); }, kgHint),
+    stepper('repeat', 'Wdh.', showRange ? e.repsLo + '–' + e.repsHi : String(s.reps == null ? 0 : s.reps), upd(() => { reveal(); s.mr = true; s.reps = Math.max(0, (s.reps || 0) - 1); }), upd(() => { reveal(); s.mr = true; s.reps = (s.reps || 0) + 1; }), showRange ? (() => { reveal(); saveActive(); render(); }) : ((v) => { touch(); if (v != null && v >= 0) { s.mr = true; s.reps = Math.round(v); } saveActive(); render(); }), repsHint, showRange),
     warm ? null : stepper('gauge', 'RIR', rirText(mid), upd(() => setRir(mid == null ? 2 : mid - 0.5)), upd(() => setRir(mid == null ? 2 : mid + 0.5)), null, e.planned.rir ? '◎ ' + e.planned.rir : ''),
     h('div', { class: 'row center gap' },
       s.done ? iconBtn('undo', 'Satz zurücknehmen', () => { s.done = false; s.done_at = null; e.sel = null; saveActive(); render(); }, 'bare') : (e.sets.length > 1 ? iconBtn('trash', 'Satz entfernen', () => { e.sets.splice(i, 1); e.sel = null; saveActive(); render(); }, 'bare') : null),
-      h('button', { class: 'ib accent xl', 'aria-label': s.done ? 'Änderung speichern' : 'Satz fertig', onclick: () => finishSet(e, i) }, icon('check')),
+      h('button', { class: 'ib accent xl', 'aria-label': s.done ? 'Änderung speichern' : 'Satz fertig', onclick: () => { if (showRange) { reveal(); saveActive(); render(); toast('Wiederholungen prüfen'); return; } finishSet(e, i); } }, icon('check')),
       h('span', { class: 'ib bare ghost' })));
 }
 function exerciseStep(e) {
-  const cur = curSet(e), resting = active.rest && e.sel == null && restLeft() > 0;
-  if (active.rest && !resting && restLeft() <= 0) active.rest = null;
+  replan(e);
+  if (active.rest && restLeft() <= 0) stopRest(true);
+  const cur = curSet(e), resting = !!active.rest && e.sel == null;
   const kick = [e.opt ? 'Add-on' : '', e.group ? 'Superset ' + e.group : '', e.swapped_from ? '⇄' : ''].filter(Boolean).join(' · ');
-  const place = exMeta(e.exercise).p;
   return h('div', {},
     h('div', { class: 'row top' }, h('i', { class: 'gdot lg g-' + groupOf(e.exercise) }), h('div', { class: 'grow' }, kick ? h('div', { class: 'kicker' }, kick) : null, h('h1', { class: 'exname' }, e.exercise))),
     setCircles(e, resting ? -1 : cur),
@@ -560,7 +647,6 @@ function exerciseStep(e) {
       e.cue ? iconBtn('info', 'Hinweise', () => sheet('Hinweise', e.cue.split(' · ').map(c => h('p', {}, c))), 'bare') : null,
       iconBtn('chart', 'Verlauf', () => chartSheet(e.exercise), 'bare'),
       iconBtn('note', 'Notiz', () => editNote(e), 'bare' + (e.note ? ' has' : '')),
-      iconBtn('pin', 'Ort', () => placeSheet(e.exercise), 'bare' + (place ? ' has' : '')),
       h('button', { class: 'pill', 'aria-label': 'Gerät besetzt', onclick: () => busySheet(e) }, icon('swap'), 'Besetzt')));
 }
 function chartSheet(name) {
@@ -583,7 +669,7 @@ function pickExercise(title, onPick, quick) {
   const draw = () => {
     const t = q.value.trim().toLowerCase();
     filters.replaceChildren(...Object.keys(GROUPS).filter(g => g !== 'other').map(g => h('button', { class: 'gchip' + (grp === g ? ' on' : ''), 'aria-label': GROUPS[g], 'aria-pressed': grp === g ? 'true' : 'false', onclick: () => { grp = grp === g ? '' : g; draw(); } }, h('i', { class: 'gdot g-' + g }), GROUPS[g])));
-    list.replaceChildren(...all.filter(n => (!t || n.toLowerCase().includes(t)) && (!grp || groupOf(n) === grp)).slice(0, 40).map(n => h('button', { class: 'pick', onclick: () => { closeSheet(); onPick(n); } }, h('i', { class: 'gdot g-' + groupOf(n) }), h('span', { class: 'grow' }, n), (exMeta(n).p ? h('span', { class: 'tag' }, exMeta(n).p[1]) : null))));
+    list.replaceChildren(...all.filter(n => (!t || n.toLowerCase().includes(t)) && (!grp || groupOf(n) === grp)).slice(0, 40).map(n => h('button', { class: 'pick', onclick: () => { closeSheet(); onPick(n); } }, h('i', { class: 'gdot g-' + groupOf(n) }), h('span', { class: 'grow' }, n), (zoneOf(n) ? h('span', { class: 'tag' }, zoneOf(n)) : null))));
   };
   q.addEventListener('input', draw); draw();
   sheet(title, quick && quick.length ? h('div', { class: 'chips' }, quick.map(n => h('button', { class: 'chip', onclick: () => { closeSheet(); onPick(n); } }, resolveName(n).name))) : null, q, filters, list);
@@ -597,7 +683,7 @@ function doSwap(e, picked, load) {
   const res = resolveName(picked), name = res.name, fresh = exerciseFromHistory(name), done = e.sets.filter(s => s.done);
   const w = load != null ? load : res.load != null ? res.load : (fresh.sets[0] ? fresh.sets[0].weight_kg : null);
   const n = Math.max(1, e.sets.filter(s => s.set_type === 'work' && !s.done).length);
-  e.swapped_from = e.swapped_from || e.exercise; e.swap_reason = 'besetzt'; e.exercise = name; e.cue = ''; e.alt = []; e.sel = null;
+  e.swapped_from = e.swapped_from || e.exercise; e.swap_reason = 'besetzt'; e.exercise = name; e.cue = ''; e.alt = []; e.sel = null; e.planW = w;
   e.sets = done.concat(Array.from({ length: n }, () => workSet(w, e.planned.rir ? parseRir(e.planned.rir) : null)));
   e.planned = { sets: e.planned.sets, load: w != null ? deNum(w) + ' kg' : '', rir: e.planned.rir };
   closeSheet(); saveActive(); render();
@@ -614,33 +700,22 @@ function busySheet(e) {
     isLast ? null : h('button', { class: 'prow', 'aria-label': 'Später machen', onclick: () => moveLater(e) }, h('span', { class: 'badge-ic sm other' }, icon('clock')), h('span', { class: 'grow' }, 'Später'), icon('right', 'faint')),
     alts.length ? h('div', { class: 'kicker sep' }, 'Stattdessen') : null,
     h('div', { class: 'plist' }, alts.map(a => h('button', { class: 'prow', 'aria-label': 'Stattdessen ' + a.name, onclick: () => doSwap(e, a.name, a.load) },
-      h('i', { class: 'gdot g-' + groupOf(a.name) }), h('span', { class: 'grow' }, a.name), exMeta(a.name).p ? h('span', { class: 'tag' + (a.same ? ' same' : '') }, exMeta(a.name).p[1]) : null, a.load != null ? h('span', { class: 'small muted nowrap' }, deNum(a.load)) : null))),
+      h('i', { class: 'gdot g-' + groupOf(a.name) }), h('span', { class: 'grow' }, a.name), zoneOf(a.name) ? h('span', { class: 'tag' + (a.same ? ' same' : '') }, zoneOf(a.name)) : null, a.load != null ? h('span', { class: 'small muted nowrap' }, deNum(a.load)) : null))),
     h('p', {}, h('button', { class: 'link', onclick: () => pickExercise('Andere Übung', (n) => doSwap(e, n, null)) }, icon('swap'), 'Andere Übung')));
 }
 
 // ---------- Ort einer Übung ----------
 function placeSheet(name) {
-  const places = (appdata && appdata.places) || {}, cur = exMeta(name).p || null;
-  let gym = (cur && cur[0]) || store.get(LS.gym, null) || Object.keys(places)[0] || '';
-  const gymIn = h('input', { 'aria-label': 'Studio', placeholder: 'Studio', value: gym }), box = h('div', { class: 'chips' }), add = h('input', { 'aria-label': 'Neuer Bereich', placeholder: 'Neuer Bereich, z. B. OG' });
+  const gym = gymNow(), zones = ((appdata && appdata.places) || {})[gym] || [], cur = zoneOf(name);
   const save = (zone) => {
-    gym = gymIn.value.trim(); store.set(LS.gym, gym);
     const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
     queue('inbox/app/catalog/' + stamp + '-' + rand4() + '.json', { schema: 'chad.catalog/1', at: isoLocal(new Date()), changes: [{ exercise: name, gym, zone }] });
-    if (appdata) {            // sofort anzeigen, bis das Repo nachgezogen hat
-      const p = zone ? [gym, zone] : undefined;
-      if (appdata.exercises && appdata.exercises[name]) { if (p) appdata.exercises[name].p = p; else delete appdata.exercises[name].p; }
-      (appdata.catalog || []).forEach(c => { if (c.n === name) { if (p) c.p = p; else delete c.p; } });
-      if (zone) { appdata.places = appdata.places || {}; appdata.places[gym] = [...new Set((appdata.places[gym] || []).concat(zone))].sort(); }
-      store.set(LS.appdata, appdata);
-    }
-    render(); flush();
+    const put = (o) => { if (!o) return; let p = o.p; if (!p || Array.isArray(p)) p = {}; if (zone) p[gym] = zone; else delete p[gym]; o.p = p; };   // sofort anzeigen, bis das Repo nachgezogen hat
+    if (appdata) { put(appdata.exercises && appdata.exercises[name]); (appdata.catalog || []).forEach(c => { if (c.n === name) put(c); }); store.set(LS.appdata, appdata); }
+    closeSheet(); render(); flush();
   };
-  const draw = () => box.replaceChildren(...(places[gymIn.value.trim()] || []).map(z => h('button', { class: 'chip' + (cur && cur[1] === z && cur[0] === gymIn.value.trim() ? ' on' : ''), onclick: () => save(z) }, z)));
-  gymIn.addEventListener('input', draw); draw();
-  sheet('Ort', h('p', { class: 'small muted' }, name), h('label', {}, 'Studio'), gymIn, h('label', {}, 'Bereich'), box,
-    h('div', { class: 'row' }, add, iconBtn('check', 'Bereich speichern', () => { const z = add.value.trim(); if (z) save(z); }, 'accent')),
-    cur ? h('p', {}, h('button', { class: 'link danger', onclick: () => save('') }, icon('trash'), 'Ort entfernen')) : null);
+  sheet(name, h('div', { class: 'small muted row' }, icon('pin', 'faint'), gym || 'Kein Studio hinterlegt'),
+    h('div', { class: 'chips' }, zones.map(z => h('button', { class: 'chip' + (cur === z ? ' on' : ''), 'aria-pressed': cur === z ? 'true' : 'false', onclick: () => save(cur === z ? '' : z) }, z))));
 }
 
 // ---------- Abschluss und Check-in ----------
@@ -742,14 +817,20 @@ function spark(vals) {
 }
 function viewExercises() {
   const items = exNames().map(n => ({ n, last: lastSession(n), g: groupOf(n) })).filter(x => x.last);
+  const zones = ((appdata && appdata.places) || {})[gymNow()] || [];
   const list = h('div', {}), q = h('input', { type: 'search', placeholder: 'Suchen', 'aria-label': 'Übung suchen', value: exQuery, autocomplete: 'off' }), filters = h('div', { class: 'gfilter' });
   const draw = () => {
     exQuery = q.value; const t = q.value.trim().toLowerCase();
-    filters.replaceChildren(...Object.keys(GROUPS).filter(g => items.some(x => x.g === g)).map(g => h('button', { class: 'gchip' + (exGroup === g ? ' on' : ''), 'aria-pressed': exGroup === g ? 'true' : 'false', onclick: () => { exGroup = exGroup === g ? '' : g; draw(); } }, h('i', { class: 'gdot g-' + g }), GROUPS[g])));
-    const shown = items.filter(x => (!t || x.n.toLowerCase().includes(t)) && (!exGroup || x.g === exGroup));
+    filters.replaceChildren(
+      ...zones.concat(zones.length ? ['?'] : []).map(z => h('button', { class: 'gchip' + (exZone === z ? ' on' : ''), 'aria-label': z === '?' ? 'Ohne Bereich' : 'Bereich ' + z, 'aria-pressed': exZone === z ? 'true' : 'false', onclick: () => { exZone = exZone === z ? '' : z; draw(); } }, icon('pin'), z)),
+      ...Object.keys(GROUPS).filter(g => items.some(x => x.g === g)).map(g => h('button', { class: 'gchip' + (exGroup === g ? ' on' : ''), 'aria-pressed': exGroup === g ? 'true' : 'false', onclick: () => { exGroup = exGroup === g ? '' : g; draw(); } }, h('i', { class: 'gdot g-' + g }), GROUPS[g])));
+    const shown = items.filter(x => (!t || x.n.toLowerCase().includes(t)) && (!exGroup || x.g === exGroup) && (!exZone || (exZone === '?' ? !zoneOf(x.n) : zoneOf(x.n) === exZone)));
     list.replaceChildren(...Object.keys(GROUPS).filter(g => shown.some(x => x.g === g)).map(g => h('section', {}, exGroup ? null : h('div', { class: 'kicker sep' }, h('i', { class: 'gdot g-' + g }), ' ' + GROUPS[g]),
-      h('div', { class: 'plist' }, shown.filter(x => x.g === g).sort((a, b) => b.last.d.localeCompare(a.last.d)).map(x => { const tr = trendOf(exHistory(x.n));
-        return h('button', { class: 'prow', onclick: () => { exName = x.n; backTo = 'exercises'; exPick = null; show('exercise'); } }, h('span', { class: 'grow' }, x.n), tr ? [spark(tr.pts), icon(tr.dir, 'tr ' + tr.dir)] : null); })))));
+      h('div', { class: 'plist' }, shown.filter(x => x.g === g).sort((a, b) => b.last.d.localeCompare(a.last.d)).map(x => { const tr = trendOf(exHistory(x.n)), z = zoneOf(x.n);
+        return h('div', { class: 'prow' },
+          h('button', { class: 'grow rowmain', onclick: () => { exName = x.n; backTo = 'exercises'; exPick = null; show('exercise'); } }, x.n),
+          tr ? [spark(tr.pts), icon(tr.dir, 'tr ' + tr.dir)] : null,
+          zones.length ? h('button', { class: 'tag ztag' + (z ? '' : ' none'), 'aria-label': 'Bereich von ' + x.n + (z ? ': ' + z : ' festlegen'), onclick: () => placeSheet(x.n) }, z || '+') : null); })))));
   };
   q.addEventListener('input', draw); draw();
   return h('div', { class: 'page' }, h('h1', {}, 'Verlauf'), items.length ? [q, filters] : h('p', { class: 'muted' }, 'Noch kein Verlauf.'), list);
@@ -786,7 +867,7 @@ function viewExercise() {
     h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { exPick = null; show(backTo); }, 'bare')),
     h('h1', { class: 'exname' }, exName),
     h('div', { class: 'metas' }, h('span', { class: 'meta' }, h('i', { class: 'gdot g-' + g }), GROUPS[g]), meta.u ? chip(null, meta.u) : null,
-      chip('pin', meta.p ? meta.p[1] : 'Ort', meta.p ? '' : 'dim', () => placeSheet(exName)), chip('calendar', String(hst.length))),
+      chip('pin', zoneOf(exName) || 'Bereich', zoneOf(exName) ? '' : 'dim', () => placeSheet(exName)), chip('calendar', String(hst.length))),
     cur != null ? h('div', { class: 'stat' }, h('span', { class: 'num' }, deNum(cur)), h('span', { class: 'unit' }, 'kg e1RM'),
       delta != null ? h('span', { class: 'delta ' + (delta >= 0 ? 'up' : 'dn') }, icon(delta >= 0 ? 'up' : 'dn'), deNum(Math.abs(delta))) : null) : null,
     pts.length > 1 ? [lineChart(pts, exPick, (p) => { exPick = exPick === p.d ? null : p.d; render(); }),
@@ -806,6 +887,13 @@ function viewSettings() {
   return h('div', { class: 'page' }, h('h1', {}, 'Einstellungen'),
     refresh,
     h('button', { class: 'rowbtn', onclick: () => flush(true), disabled: !n }, icon('cloud'), h('span', { class: 'grow' }, n ? n + ' warten' : 'Alles übertragen')),
+    h('button', { class: 'rowbtn', 'aria-pressed': opts.sound !== false ? 'true' : 'false', onclick: () => { opts.sound = opts.sound === false; store.set(LS.opts, opts); if (opts.sound) { ensureAudio(); scheduleBeep(0); setTimeout(() => { beeps = []; }, 1200); } render(); } }, icon('bolt'), h('span', { class: 'grow' }, 'Ton am Pausenende'), h('span', { class: 'toggle' + (opts.sound !== false ? ' on' : '') })),
+    h('button', { class: 'rowbtn', 'aria-pressed': canNotify() ? 'true' : 'false', onclick: async () => {
+      if (!('Notification' in window)) { toast('Mitteilungen werden hier nicht unterstützt'); return; }
+      if (Notification.permission === 'denied') { toast('In den Android-Einstellungen der App erlauben'); return; }
+      if (Notification.permission === 'default') { await Notification.requestPermission(); opts.notify = true; } else opts.notify = opts.notify === false;
+      store.set(LS.opts, opts); render();
+    } }, icon('info'), h('span', { class: 'grow' }, 'Mitteilung mit Restzeit'), h('span', { class: 'toggle' + (canNotify() ? ' on' : '') })),
     h('button', { class: 'rowbtn', onclick: () => show('connect') }, icon('sliders'), h('span', { class: 'grow' }, 'Verbindung'), h('span', { class: 'small muted' }, cfg.repo.split('/')[1])),
     h('button', { class: 'rowbtn danger', onclick: (ev) => {
       const b = ev.currentTarget;
@@ -817,13 +905,15 @@ function viewSettings() {
 
 // ---------- Start ----------
 window.addEventListener('online', () => flush());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { flush(); keepAwake(); if (view === 'session') render(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { flush(); keepAwake(); if (!active || !active.rest) clearNotify(); if (view === 'session') render(); } else if (active && active.rest) { lastSec = null; tickRest(); } });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller; let reloaded = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
   navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
+  navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'skip-rest') endRest(); });
 }
+if (active && active.rest) { if (restLeft() > 0) { clearInterval(restTick); restTick = setInterval(tickRest, 250); } else active.rest = null; }
 render();
 if (cfg && (!appdata || !appdata.places)) fetchData().then(() => { if (view !== 'session' && view !== 'finish') render(); }).catch(() => {});
 flush();

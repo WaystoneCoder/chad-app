@@ -6,17 +6,21 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.3.1 (Phase 6, Stufe 1):
+Version 0.4.0 (Phase 6, Stufe 1):
 
 - Heute: nächste Krafteinheit mit Typ-Symbol, nächste Ausdauereinheit, Check-in, freie Einheit
 - Vorschau: Einheit ansehen, ohne sie zu starten
-- Einheit: ein Satz im Fokus mit Plus und Minus für kg, Wiederholungen und RIR; Wiederholungen sind vorbelegt; Pausen-Ring, der die Zeit fürs Eintragen abzieht; Supersätze im Wechsel; Zeitstempel je Satz
-- Verlauf: Übungen nach Muskelgruppen mit Mini-Graph und Trend; e1RM-Graph, Antippen zeigt die Sätze des Tages
+- Einheit: ein Satz im Fokus mit Plus und Minus für kg, Wiederholungen und RIR; Supersätze im Wechsel; Zeitstempel je Satz
+- Folgesätze passen sich an: Last und Vorgabe richten sich nach dem letzten Satz (Regel aus `rules/strength.md` VI.1)
+- Wiederholungen: erst der Zielbereich, nach 15 Sekunden die vorbelegte Zahl
+- Pausen-Ring mit Ton am Ende und Mitteilung mit Restzeit; auch nach Aufwärmsätzen
+- „Besetzt“: später machen oder auf eine Ausweichübung wechseln
+- Verlauf: Übungen nach Muskelgruppen und Bereich im Studio, Mini-Graph und Trend; e1RM-Graph, Antippen zeigt die Sätze des Tages
 - Kalender mit Symbolen je Sportart
-- Ort je Übung (Studio und Bereich) für die Planung von Supersätzen
-- „Besetzt“: später machen oder auf eine Ausweichübung wechseln (aus dem Plan, sonst gleicher Hauptmuskel aus dem Verlauf; gleicher Bereich zuerst)
 
-Noch nicht enthalten: Wochenplaner, Ausdauer-Logging, Lastvorschlag nach dem Satz.
+Noch nicht enthalten: Wochenplaner, Ausdauer-Logging.
+
+Grenze: Ton und Mitteilung hängen davon ab, dass Android die App im Hintergrund weiterlaufen lässt. Eine Web-App kann keinen System-Wecker stellen.
 
 Gestaltungsregel: ein Thema je Bildschirm, Symbole und Kreise statt Text, keine Rohdaten; Details nur auf Antippen.
 
