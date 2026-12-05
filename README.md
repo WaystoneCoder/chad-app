@@ -6,14 +6,14 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.4.1 (Phase 6, Stufe 1):
+Version 0.4.2 (Phase 6, Stufe 1):
 
 - Heute: nächste Krafteinheit mit Typ-Symbol, nächste Ausdauereinheit, Check-in, freie Einheit
 - Vorschau: Einheit ansehen, ohne sie zu starten
 - Einheit: ein Satz im Fokus mit Plus und Minus für kg, Wiederholungen und RIR; Supersätze im Wechsel; Zeitstempel je Satz
 - Folgesätze passen sich an: Last und Vorgabe richten sich nach dem letzten Satz (Regel aus `rules/strength.md` VI.1)
 - Wiederholungen: erst der Zielbereich, nach 15 Sekunden die vorbelegte Zahl
-- Pausen-Ring mit Alarmton am Ende und Mitteilungen bei 10 Sekunden und von 5 abwärts; auch nach Aufwärmsätzen
+- Pausen-Ring mit einem weichen Ton am Ende und Mitteilungen bei 10 Sekunden und von 5 abwärts; auch nach Aufwärmsätzen
 - „Besetzt“: später machen oder auf eine Ausweichübung wechseln
 - Verlauf: Übungen nach Muskelgruppen und Bereich im Studio, Mini-Graph und Trend; e1RM-Graph, Antippen zeigt die Sätze des Tages
 - Kalender mit Symbolen je Sportart

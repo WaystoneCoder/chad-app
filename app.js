@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.4.1';
+const APP_VERSION = '0.4.2';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts' };
 const PAIN_FIELDS = [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']];
@@ -477,17 +477,21 @@ function replan(e) {              // offene Arbeitssätze neu vorbelegen; von Ha
 // ---------- Pause: Ring, Ton, Mitteilung ----------
 function restLeft() { return active && active.rest ? active.rest.total - (Date.now() - active.rest.start) : 0; }
 function fmt(sec) { const x = Math.max(0, Math.ceil(sec)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); }
-let audioCtx = null, beeps = [], restTick = null, lastSec = null;
-function ensureAudio() { try { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume(); } catch (e) { /* kein Ton möglich */ } }
-function cancelBeep() { beeps.forEach(o => { try { o.stop(); } catch (e) { /* schon vorbei */ } }); beeps = []; }
-function scheduleBeep(inSec) {    // Alarm am Pausenende: vier schnelle Doppeltöne, auf der Audio-Uhr geplant (unabhängig von gedrosselten Zeitgebern)
-  cancelBeep(); if (!audioCtx || opts.sound === false) return;
-  try { const t0 = audioCtx.currentTime + Math.max(0, inSec);
-    for (let k = 0; k < 8; k++) { const d = k * 0.17 + Math.floor(k / 2) * 0.12, o = audioCtx.createOscillator(), g = audioCtx.createGain();
-      o.type = 'square'; o.frequency.value = k % 2 ? 1568 : 1175;
-      g.gain.setValueAtTime(0.0001, t0 + d); g.gain.exponentialRampToValueAtTime(0.9, t0 + d + 0.01); g.gain.setValueAtTime(0.9, t0 + d + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.15);
-      o.connect(g); g.connect(audioCtx.destination); o.start(t0 + d); o.stop(t0 + d + 0.16); beeps.push(o); }
+let audioCtx = null, ding = null, restTick = null, lastSec = null;
+/* Ton am Pausenende: ein einzelner, weicher Ton. Er läuft als kurze Mediendatei, damit Android andere
+   Wiedergabe (z. B. Musik) dafür kurz leiser stellt; klappt das nicht, kommt derselbe Ton über Web Audio. */
+function ensureAudio() { try { if (!ding) { ding = new Audio('sounds/ding.wav'); ding.preload = 'auto'; } } catch (e) { /* kein Ton möglich */ } }
+function fallbackTone() {
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t0 = audioCtx.currentTime + 0.02, o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'sine'; o.frequency.value = 587.33;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.8, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 1.3);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + 1.35);
   } catch (e) { /* kein Ton möglich */ }
+}
+function playDing() {
+  if (opts.sound === false) return;
+  ensureAudio();
+  try { ding.muted = false; ding.currentTime = 0; const p = ding.play(); if (p && p.catch) p.catch(fallbackTone); } catch (e) { fallbackTone(); }
 }
 function canNotify() { return opts.notify !== false && 'Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator; }
 async function notify(title, body, final) {
@@ -499,11 +503,12 @@ async function notify(title, body, final) {
 async function clearNotify() { try { const reg = await navigator.serviceWorker.ready; (await reg.getNotifications({ tag: 'chad-rest' })).forEach(n => n.close()); } catch (e) { /* egal */ } }
 function armAlerts() {            // braucht einen Tipp: Ton freischalten, Mitteilungen einmal erfragen
   ensureAudio();
+  try { if (ding && ding.paused && !armAlerts.done) { armAlerts.done = true; ding.muted = true; const p = ding.play(); if (p && p.then) p.then(() => { ding.pause(); ding.currentTime = 0; ding.muted = false; }).catch(() => { ding.muted = false; }); } } catch (e) { /* egal */ }
   if (opts.notify !== false && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { /* egal */ } }
 }
 function startRest(start, total, label) {
   active.rest = { start, total, label: label || '' };
-  ensureAudio(); scheduleBeep((total - (Date.now() - start)) / 1000);
+  ensureAudio();
   lastSec = null; clearInterval(restTick); restTick = setInterval(tickRest, 250);
 }
 function tickRest() {
@@ -517,8 +522,8 @@ function tickRest() {
 function stopRest(natural) {
   if (!active || !active.rest) return;
   const label = active.rest.label; active.rest = null; clearInterval(restTick); saveActive();
-  if (natural) { if (!beeps.length) { ensureAudio(); scheduleBeep(0); } if (navigator.vibrate) navigator.vibrate([300, 150, 300]); notify('Pause vorbei', label, true); setTimeout(() => { beeps = []; }, 2500); }
-  else { cancelBeep(); clearNotify(); }
+  if (natural) { playDing(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); notify('Pause vorbei', label, true); }
+  else clearNotify();
   if (view === 'session') render();
 }
 function endRest() { stopRest(false); }
@@ -888,7 +893,7 @@ function viewSettings() {
   return h('div', { class: 'page' }, h('h1', {}, 'Einstellungen'),
     refresh,
     h('button', { class: 'rowbtn', onclick: () => flush(true), disabled: !n }, icon('cloud'), h('span', { class: 'grow' }, n ? n + ' warten' : 'Alles übertragen')),
-    h('button', { class: 'rowbtn', 'aria-pressed': opts.sound !== false ? 'true' : 'false', onclick: () => { opts.sound = opts.sound === false; store.set(LS.opts, opts); if (opts.sound) { ensureAudio(); scheduleBeep(0); setTimeout(() => { beeps = []; }, 2500); } render(); } }, icon('bolt'), h('span', { class: 'grow' }, 'Ton am Pausenende'), h('span', { class: 'toggle' + (opts.sound !== false ? ' on' : '') })),
+    h('button', { class: 'rowbtn', 'aria-pressed': opts.sound !== false ? 'true' : 'false', onclick: () => { opts.sound = opts.sound === false; store.set(LS.opts, opts); if (opts.sound) playDing(); render(); } }, icon('bolt'), h('span', { class: 'grow' }, 'Ton am Pausenende'), h('span', { class: 'toggle' + (opts.sound !== false ? ' on' : '') })),
     h('button', { class: 'rowbtn', 'aria-pressed': canNotify() ? 'true' : 'false', onclick: async () => {
       if (!('Notification' in window)) { toast('Mitteilungen werden hier nicht unterstützt'); return; }
       if (Notification.permission === 'denied') { toast('In den Android-Einstellungen der App erlauben'); return; }
