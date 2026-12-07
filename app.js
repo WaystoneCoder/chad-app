@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.8.0';
+const APP_VERSION = '0.8.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -466,7 +466,7 @@ function moveSheet(x, wk) {
       p ? [h('div', { class: 'mto' }, icon('right'), h('strong', {}, weekday(p.iso) + ' ' + shortDate(p.iso)), p.other ? h('span', { class: 'small muted' }, 'tauscht mit ' + p.other.label) : null),
         p.issues.map(t => h('div', { class: 'fact warnt' }, icon('info'), h('span', {}, t))),
         h('button', { class: 'primary', 'aria-label': p.other ? 'Tauschen' : 'Verschieben', onclick: () => applyChange(wk, { label: x.label, sport: x.sport, from: addDays(wk.w.from, fi), to: p.iso, swap: p.other ? p.other.label : null, issues: p.issues }) }, icon('move'), p.other ? 'Tauschen' : 'Verschieben')]
-        : h('p', { class: 'small muted' }, 'Tag antippen. Belegte Tage tauschen die Einheiten.'),
+        : h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'mdot' }), 'frei'), h('span', {}, icon('move'), 'Tausch'), h('span', {}, h('i', { class: 'mdot w' }), 'Hinweis')),
       h('p', { class: 'center' }, h('button', { class: 'link danger', 'aria-label': 'Diese Woche streichen', onclick: (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.replaceChildren(icon('trash'), (x.key ? 'Schlüsseleinheit ' : '') + 'wirklich streichen?'); return; }
         applyChange(wk, { label: x.label, sport: x.sport, from: addDays(wk.w.from, fi), to: null, swap: null, issues: x.key ? ['Schlüsseleinheit gestrichen'] : [] }); } }, icon('trash'), 'Diese Woche streichen'))));
   };
@@ -480,11 +480,11 @@ function weekSheet(wk) {            // Zahl der Einheiten für die Woche wünsch
   const cur = Object.assign({}, book.wish || {}, d.wish || {}), w = { strength: cur.strength != null ? cur.strength : (wk.planned ? have.strength : 4), run: cur.run != null ? cur.run : (wk.planned ? have.run : 2) }, box = h('div', {});
   const changes = d.changes.slice(-6).reverse();
   const draw = () => box.replaceChildren(h('div', {},
-    h('p', { class: 'small muted' }, wk.planned ? 'Geplant: ' + have.strength + ' × Kraft, ' + have.run + ' × Lauf.' : 'Noch kein Wochenplan. Dein Wunsch gilt für die Planung am Sonntagabend.'),
+    h('div', { class: 'metas' }, wk.planned ? [chip('dumbbell', String(have.strength)), chip('run', String(have.run)), chip(null, 'geplant')] : chip('calendar', 'Plan kommt Sonntagabend')),
     stepper('dumbbell', 'Krafteinheiten', String(w.strength), () => { w.strength = Math.max(0, w.strength - 1); draw(); }, () => { w.strength = Math.min(7, w.strength + 1); draw(); }, null, ''),
     stepper('run', 'Läufe', String(w.run), () => { w.run = Math.max(0, w.run - 1); draw(); }, () => { w.run = Math.min(6, w.run + 1); draw(); }, null, ''),
     h('button', { class: 'primary', 'aria-label': 'Wunsch senden', onclick: () => { d.wish = { strength: w.strength, run: w.run }; saveDraft(d); closeSheet(); render(); toast('Wunsch gesendet'); flush(); } }, icon('check'), 'Senden'),
-    h('p', { class: 'small muted' }, 'Chad plant die Woche beim nächsten Lauf neu: täglich gegen 19:15, den Wochenplan sonntags. Sofort geht es im Planungs-Chat.'),
+    h('div', { class: 'fact soft' }, icon('clock'), h('span', {}, 'Chad plant neu: täglich 19:15')),
     changes.length ? [h('div', { class: 'kicker sep' }, 'Deine Änderungen'), changes.map(c => h('div', { class: 'recline' }, h('span', { class: 'grow' }, c.label + ': ' + weekday(c.from) + (c.to ? ' → ' + weekday(c.to) : ' gestrichen') + (c.swap ? ' (Tausch mit ' + c.swap + ')' : '')),
       c.fail ? h('span', { class: 'small warnt' }, c.fail) : icon(c.ok ? 'check' : 'cloud', c.ok ? 'okc' : 'faint')))] : null));
   draw();
@@ -547,7 +547,7 @@ function anySetDone() { return !!active && active.exercises.some(e => e.sets.som
 function discardActive(quiet) { clearInterval(restTick); clearNotify(); active = null; store.del(LS.active); if (!quiet) toast('Verworfen'); }
 function leaveSession() {          // eine freie Einheit ohne einen einzigen Satz war nur ein Blick hinein
   if (active && active.free && !anySetDone()) discardActive(true);
-  show('home');
+  homeOff = 0; homeDay = null; show('home');
 }
 function lastDoneMs() { let t = 0; if (active) for (const e of active.exercises) for (const x of e.sets) if (x.done && x.done_at) t = Math.max(t, Date.parse(x.done_at) || 0); return t; }
 function sessionMinutes() {        // liegt der letzte Satz länger zurück (Einheit blieb offen), zählt die Zeit bis zu ihm
@@ -636,9 +636,19 @@ function syncDot() {
   const n = outbox().length;
   return h('button', { class: 'ib bare sync' + (n ? ' warn' : ''), 'aria-label': n ? n + ' warten auf Übertragung' : 'Alles übertragen', onclick: () => { if (n) flush(true); else toast('Alles übertragen'); } }, icon('cloud'), n ? h('span', { class: 'badge' }, String(n)) : null);
 }
-function hintsSheet(src) {
-  sheet('Hinweise', src.intro ? h('p', {}, src.intro) : null, (src.hints || []).map(x => h('p', {}, h('strong', {}, (x.l || '') + ': '), x.t || '')), src.checkpoint ? h('p', { class: 'muted' }, src.checkpoint) : null);
+function hintIcon(l) { const t = (l || '').toLowerCase(); return /schulter|ellbogen|arm/.test(t) ? 'g_shoulders' : /knie|bein|wade|achilles/.test(t) ? 'g_legs' : /readiness|energie|schlaf|check-in/.test(t) ? 'gauge' : /48|last|erhol/.test(t) ? 'flame' : /supers/.test(t) ? 'swap' : /lauf|gate|spike/.test(t) ? 'run' : /zeit|dauer|pause/.test(t) ? 'clock' : /puls|hf|zone/.test(t) ? 'pulse' : 'info'; }
+function hintState(t) { return /(→|:)\s*(grün|gruen)/i.test(t) ? 'ok' : /(→|:)\s*gelb/i.test(t) ? 'warn' : /(→|:)\s*rot/i.test(t) ? 'bad' : ''; }
+function fold(ic, label, text, state, open) {
+  return h('details', { class: 'fold', open: !!open }, h('summary', {}, icon(ic), h('span', { class: 'grow' }, label), state ? h('i', { class: 'sdot ' + state }) : null, icon('down', 'chev')), h('p', {}, text));
 }
+function hintsSheet(src) {
+  const intro = (src.intro || '').trim(), cut = intro.search(/[.!?]\s/), head = cut > 0 ? intro.slice(0, cut + 1) : intro, rest = cut > 0 ? intro.slice(cut + 2) : '';
+  const hints = src.hints || [], solo = hints.length === 1 && !rest;
+  sheet('Hinweise', head ? h('p', { class: 'lead' }, head) : null, h('div', { class: 'folds' }, rest ? fold('note', 'Aufbau', rest) : null, hints.map(x => fold(hintIcon(x.l), x.l || 'Hinweis', x.t || '', hintState(x.t || ''), solo))),
+    src.checkpoint ? h('p', { class: 'small muted' }, src.checkpoint) : null);
+}
+function nameOf(t) { const m = /^(.*?)\s*\((.+)\)\s*$/.exec(t || ''); return m && m[1] ? [m[1], m[2].replace(/,\s*/g, ' · ').replace(/^./, c => c.toUpperCase())] : [t || '', '']; }
+function titleKids(t, cls, tag) { const [n, sub] = nameOf(t); return [h(tag || 'div', { class: cls }, n), sub ? h('div', { class: 'subt' }, sub) : null]; }
 function planDay(plan) { return plan.date ? dayWord(plan.date) : ''; }
 function entryMeta(x) { return [x.m != null ? Math.round(x.m) + '′' : '', x.k != null ? deNum(x.k) + ' km' : ''].filter(Boolean).join(' · '); }
 function openEntry(x, iso) { if (x && x.id) openDone(x.id); else showDay(iso); }
@@ -665,7 +675,7 @@ function weekStrip(wk, sel) {
 }
 function itemSheet(x, iso, wk) {       // Krafteinheit, für die es noch keinen Plan mit Übungen gibt
   sheet(x.label || 'Einheit', h('div', { class: 'metas' }, iso ? chip('calendar', dayWord(iso)) : null, x.min && !x.info ? chip('clock', '~' + x.min + '′') : null, x.key ? chip('star', 'Schlüsseleinheit') : null, x.opt ? chip(null, 'optional') : null),
-    x.sport === 'strength' && iso && iso >= today() ? h('p', { class: 'small muted' }, 'Übungen und Lasten folgen mit dem Plan am Vorabend.') : null,
+    x.sport === 'strength' && iso && iso >= today() ? h('div', { class: 'fact soft' }, icon('clock'), h('span', {}, 'Übungen folgen am Vorabend')) : null,
     x.text && x.text !== x.label ? h('p', { class: 'small muted' }, x.text) : null, moveBtn(x, wk));
 }
 function openItem(x, iso, wk) { if (x.sport === 'strength' || x.info || !wk) itemSheet(x, iso, wk); else cardioSheet(cardioInfo(x, iso, wk), wk); }
@@ -689,23 +699,23 @@ function dayBlocks(iso, wk, compact) {
     const all = active.exercises.reduce((a, e) => a + e.sets.filter(x => x.set_type === 'work').length, 0), done = active.exercises.reduce((a, e) => a + e.sets.filter(x => x.set_type === 'work' && x.done).length, 0);
     const stale = active.date !== td, dup = active.plan ? planDone({ title: active.plan.title, date: active.plan.date }) : null;
     out.push(h('button', { class: 'hero live', 'aria-label': active.title + ' fortsetzen', onclick: () => { view = 'session'; render(); keepAwake(); armAlerts(); } },
-      h('span', { class: 'badge-ic' }, icon(typeIcon(active.title))), h('div', { class: 'kicker' }, (stale ? 'Offen seit ' + weekday(active.date) + ' ' + shortDate(active.date) : 'Läuft') + ' · ' + done + '/' + all), h('div', { class: 'big' }, active.title), h('span', { class: 'go' }, icon('play'))));
-    out.push(h('div', { class: 'livebar' }, dup ? h('span', { class: 'small warnt grow' }, 'Schon abgeschlossen (' + dayWord(dup.date) + '). Verwerfen, damit nichts doppelt gespeichert wird.') : stale ? h('span', { class: 'small muted grow' }, 'Nicht von heute. Fortsetzen oder verwerfen.') : h('span', { class: 'grow' }),
+      h('span', { class: 'badge-ic' }, icon(typeIcon(active.title))), h('div', { class: 'kicker' }, (stale ? 'Offen seit ' + weekday(active.date) + ' ' + shortDate(active.date) : 'Läuft') + ' · ' + done + '/' + all), titleKids(active.title, 'big'), h('span', { class: 'go' }, icon('play'))));
+    out.push(h('div', { class: 'livebar' }, dup ? h('span', { class: 'small warnt grow' }, 'Schon erledigt (' + dayWord(dup.date) + ') → verwerfen') : h('span', { class: 'grow' }),
       h('button', { class: 'link danger', 'aria-label': 'Laufende Einheit verwerfen', onclick: (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.replaceChildren(icon('trash'), 'Wirklich verwerfen?'); return; } discardActive(); render(); } }, icon('trash'), 'Verwerfen')));
   }
   if (planHere && !(isToday && liveSame)) {
     const min = planMinutes(plan);
     out.push(h('button', { class: compact ? 'tile wide' : 'hero', 'aria-label': plan.title + ' ansehen', onclick: () => show('preview') },
       h('span', { class: 'badge-ic' + (compact ? ' sm' : '') }, icon(typeIcon(plan.title))),
-      compact ? h('div', { class: 'grow' }, h('div', {}, plan.title), h('div', { class: 'small muted' }, min ? '~' + min + '′' : ''))
-        : [h('div', { class: 'kicker' }, [dayWord(pdate || iso), min ? min + '′' : ''].filter(Boolean).join(' · ')), h('div', { class: 'big' }, plan.title)],
+      compact ? h('div', { class: 'grow' }, h('div', {}, nameOf(plan.title)[0]), h('div', { class: 'small muted' }, [nameOf(plan.title)[1], min ? '~' + min + '′' : ''].filter(Boolean).join(' · ')))
+        : [h('div', { class: 'kicker' }, [dayWord(pdate || iso), min ? min + '′' : ''].filter(Boolean).join(' · ')), titleKids(plan.title, 'big')],
       compact ? icon('right', 'faint') : h('span', { class: 'go' }, icon('right'))));
   } else if (plan && pd && pd.date === iso) {       // abgehakt: nicht neu startbar, nur noch ansehen und korrigieren
     heroEntry = ents.find(x => x.s === 'strength' && (!pd.id || x.id === pd.id)) || null;
     if (!compact) out.push(h('button', { class: 'hero done', 'aria-label': plan.title + ' erledigt, ansehen', onclick: () => openEntry({ id: pd.id }, pd.date) },
       h('span', { class: 'badge-ic ok' }, icon('check')),
       h('div', { class: 'kicker' }, ['Erledigt', dayWord(pd.date), heroEntry && heroEntry.m != null ? Math.round(heroEntry.m) + '′' : ''].filter(Boolean).join(' · ')),
-      h('div', { class: 'big' }, plan.title), h('span', { class: 'go ghosted' }, icon(pd.id ? 'note' : 'right'))));
+      titleKids(plan.title, 'big'), h('span', { class: 'go ghosted' }, icon(pd.id ? 'note' : 'right'))));
     else heroEntry = null;
   }
   open.forEach(x => {
@@ -801,11 +811,11 @@ function viewPreview() {
   if (!plan) return viewHome();
   const min = planMinutes(plan), nSets = (plan.ex || []).filter(e => !e.opt).reduce((a, e) => a + (e.nsets || 0), 0);
   const row = (e) => h('button', { class: 'prow' + (e.opt ? ' opt' : ''), onclick: () => { exName = resolveName(e.n).name; backTo = 'preview'; show('exercise'); } },
-    h('i', { class: 'gdot g-' + groupOf(e.n) }), h('span', { class: 'grow' }, e.n), e.g ? h('span', { class: 'tag' }, e.g) : null, h('span', { class: 'small muted nowrap' }, (e.sets || '').replace(/\s/g, '')));
+    gIcon(groupOf(e.n), 'xs c-' + groupOf(e.n)), h('span', { class: 'grow' }, e.n), e.g ? h('span', { class: 'tag' }, e.g) : null, h('span', { class: 'small muted nowrap' }, (e.sets || '').replace(/\s/g, '')));
   return h('div', { class: 'page' },
     h('div', { class: 'row spread' }, iconBtn('left', 'Zurück', () => show('home'), 'bare'),
       h('div', { class: 'row' }, (() => { const pi = !planDone(plan) && !active ? planItem(plan) : null; return pi ? iconBtn('move', plan.title + ' verschieben', () => moveSheet(pi.it, pi.wk), 'bare') : null; })(), (plan.intro || (plan.hints || []).length) ? iconBtn('info', 'Hinweise', () => hintsSheet(plan), 'bare') : null)),
-    h('div', { class: 'row' }, h('span', { class: 'badge-ic' }, icon(typeIcon(plan.title))), h('h1', { class: 'exname' }, plan.title)),
+    h('div', { class: 'row' }, h('span', { class: 'badge-ic' }, icon(typeIcon(plan.title))), h('div', { class: 'grow' }, titleKids(plan.title, 'exname', 'h1'))),
     h('div', { class: 'metas' }, chip('calendar', (() => { const pd2 = planDate(plan); return pd2 ? dayWord(pd2) : planDay(plan); })()), min ? chip('clock', min + '′') : null, chip('dumbbell', String((plan.ex || []).filter(e => !e.opt).length)), chip('layers', String(nSets)), planDone(plan) ? chip('check', '', 'ok') : null),
     h('div', { class: 'plist' }, (plan.ex || []).filter(e => !e.opt).map(row)),
     (plan.ex || []).some(e => e.opt) ? [h('div', { class: 'kicker sep' }, 'Add-ons'), h('div', { class: 'plist' }, plan.ex.filter(e => e.opt).map(row))] : null);
@@ -1036,7 +1046,7 @@ function exerciseStep(e) {
   const cur = curSet(e), resting = !!active.rest && e.sel == null;
   const kick = [e.opt ? 'Add-on' : '', e.group ? 'Superset ' + e.group : '', e.swapped_from ? '⇄' : ''].filter(Boolean).join(' · ');
   return h('div', {},
-    h('div', { class: 'row top' }, h('i', { class: 'gdot lg g-' + groupOf(e.exercise) }), h('div', { class: 'grow' }, kick ? h('div', { class: 'kicker' }, kick) : null, h('h1', { class: 'exname' }, e.exercise))),
+    h('div', { class: 'row top' }, gIcon(groupOf(e.exercise), 'c-' + groupOf(e.exercise)), h('div', { class: 'grow' }, kick ? h('div', { class: 'kicker' }, kick) : null, h('h1', { class: 'exname' }, e.exercise))),
     setCircles(e, resting ? -1 : cur),
     resting ? restRing(e) : cur >= 0 ? setEditor(e, cur) : h('div', { class: 'alldone' }, icon('check')),
     h('div', { class: 'tools' },
@@ -1064,8 +1074,8 @@ function pickExercise(title, onPick, quick) {
   const list = h('div', { class: 'picklist' }), q = h('input', { type: 'search', placeholder: 'Suchen', 'aria-label': 'Übung suchen', autocomplete: 'off' }), filters = h('div', { class: 'gfilter' });
   const draw = () => {
     const t = q.value.trim().toLowerCase();
-    filters.replaceChildren(...Object.keys(GROUPS).filter(g => g !== 'other').map(g => h('button', { class: 'gchip' + (grp === g ? ' on' : ''), 'aria-label': GROUPS[g], 'aria-pressed': grp === g ? 'true' : 'false', onclick: () => { grp = grp === g ? '' : g; draw(); } }, h('i', { class: 'gdot g-' + g }), GROUPS[g])));
-    list.replaceChildren(...all.filter(n => (!t || n.toLowerCase().includes(t)) && (!grp || groupOf(n) === grp)).slice(0, 40).map(n => h('button', { class: 'pick', onclick: () => { closeSheet(); onPick(n); } }, h('i', { class: 'gdot g-' + groupOf(n) }), h('span', { class: 'grow' }, n), (zoneOf(n) ? h('span', { class: 'tag' }, zoneOf(n)) : null))));
+    filters.replaceChildren(...Object.keys(GROUPS).filter(g => g !== 'other').map(g => h('button', { class: 'gchip' + (grp === g ? ' on' : ''), 'aria-label': GROUPS[g], 'aria-pressed': grp === g ? 'true' : 'false', onclick: () => { grp = grp === g ? '' : g; draw(); } }, gIcon(g, 'xs c-' + g), GROUPS[g])));
+    list.replaceChildren(...all.filter(n => (!t || n.toLowerCase().includes(t)) && (!grp || groupOf(n) === grp)).slice(0, 40).map(n => h('button', { class: 'pick', onclick: () => { closeSheet(); onPick(n); } }, gIcon(groupOf(n), 'xs c-' + groupOf(n)), h('span', { class: 'grow' }, n), (zoneOf(n) ? h('span', { class: 'tag' }, zoneOf(n)) : null))));
   };
   q.addEventListener('input', draw); draw();
   sheet(title, quick && quick.length ? h('div', { class: 'chips' }, quick.map(n => h('button', { class: 'chip', onclick: () => { closeSheet(); onPick(n); } }, resolveName(n).name))) : null, q, filters, list);
@@ -1096,7 +1106,7 @@ function busySheet(e) {
     isLast ? null : h('button', { class: 'prow', 'aria-label': 'Später machen', onclick: () => moveLater(e) }, h('span', { class: 'badge-ic sm other' }, icon('clock')), h('span', { class: 'grow' }, 'Später'), icon('right', 'faint')),
     alts.length ? h('div', { class: 'kicker sep' }, 'Stattdessen') : null,
     h('div', { class: 'plist' }, alts.map(a => h('button', { class: 'prow', 'aria-label': 'Stattdessen ' + a.name, onclick: () => doSwap(e, a.name, a.load) },
-      h('i', { class: 'gdot g-' + groupOf(a.name) }), h('span', { class: 'grow' }, a.name), zoneOf(a.name) ? h('span', { class: 'tag' + (a.same ? ' same' : '') }, zoneOf(a.name)) : null, a.load != null ? h('span', { class: 'small muted nowrap' }, deNum(a.load)) : null))),
+      gIcon(groupOf(a.name), 'xs c-' + groupOf(a.name)), h('span', { class: 'grow' }, a.name), zoneOf(a.name) ? h('span', { class: 'tag' + (a.same ? ' same' : '') }, zoneOf(a.name)) : null, a.load != null ? h('span', { class: 'small muted nowrap' }, deNum(a.load)) : null))),
     h('p', {}, h('button', { class: 'link', onclick: () => pickExercise('Andere Übung', (n) => doSwap(e, n, null)) }, icon('swap'), 'Andere Übung')));
 }
 
@@ -1199,7 +1209,7 @@ function viewFinish() {
       cardio && sport !== 'other' ? stepper(SPORT[sport][0], 'km', f.distance_km == null ? '–' : deNum(f.distance_km), km(-0.5), km(0.5), (v) => { f.distance_km = v == null || v <= 0 ? null : Math.round(v * 100) / 100; render(); }, 'optional') : null,
       note, msg,
       h('button', { class: 'primary', 'aria-label': 'Senden', onclick: send }, icon('check'), 'Fertig'),
-      cardio ? h('p', { class: 'small muted center' }, 'Die FIT-Datei kannst du später nachreichen.')
+      cardio ? h('div', { class: 'fact soft mid' }, icon('cloud'), h('span', {}, 'FIT-Datei später möglich'))
         : h('p', { class: 'center' }, h('button', { class: 'link danger', 'aria-label': 'Einheit verwerfen', onclick: (ev) => {
             const b = ev.currentTarget;
             if (b.dataset.sure) { active = null; store.del(LS.active); view = 'home'; render(); }
@@ -1266,12 +1276,12 @@ function viewCheer() {
   if (!cheer.fired) { cheer.fired = true; setTimeout(() => confetti(cheer.hl.some(x => x.p <= 5) ? 70 : 28), 80); if (navigator.vibrate) navigator.vibrate(cheer.hl.length ? [40, 60, 40, 60, 120] : [40, 60, 80]); }
   return h('div', { class: 'page narrow cheer' },
     h('div', { class: 'bigcheck' + (cheer.hl.some(x => x.p <= 5) ? ' gold' : '') }, svg('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, svg('circle', { cx: 60, cy: 60, r: 52, class: 'bc-ring' }), svg('path', { d: 'M38 62l15 15 30-33', class: 'bc-tick' }))),
-    h('h1', { class: 'center' }, cheer.hl.some(x => x.p <= 2) ? 'Stark!' : 'Geschafft'), h('div', { class: 'center muted' }, ses.title),
+    h('h1', { class: 'center' }, cheer.hl.some(x => x.p <= 2) ? 'Stark!' : 'Geschafft'), h('div', { class: 'center muted' }, nameOf(ses.title)[0]),
     h('div', { class: 'metas center' }, ses.duration_min != null ? chip('clock', Math.round(ses.duration_min) + '′') : null, nWork ? chip('layers', String(nWork)) : null, ses.distance_km ? chip(SPORT[sport][0], deNum(ses.distance_km) + ' km') : null, ses.srpe != null ? chip('bolt', deNum(ses.srpe)) : null),
     cheer.hl.length ? h('div', { class: 'hls' }, cheer.hl.map(hlCard)) : null,
     nx ? nextCard(nx) : null,
     cheer.cooldown && cheer.cooldown.length ? h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => sheet('Cooldown', cheer.cooldown.map(c => h('p', {}, c))) }, icon('info'), 'Cooldown')) : null,
-    h('button', { class: 'primary', 'aria-label': 'Zur Übersicht', onclick: () => { cheer = null; show('home'); } }, icon('check')));
+    h('button', { class: 'primary', 'aria-label': 'Zur Übersicht', onclick: () => { cheer = null; homeOff = 0; homeDay = null; show('home'); } }, icon('check')));
 }
 
 // ---------- Erledigte Einheit: ansehen und korrigieren ----------
@@ -1337,17 +1347,17 @@ function viewDone() {
   const edit = () => summarySheet(ses), pain = Object.keys(ses.pain || {}).filter(k => ses.pain[k] > 0);
   return h('div', { class: 'page' },
     h('div', { class: 'row spread' }, iconBtn('left', 'Zurück', () => { clearTimeout(editTimer); flush(); show(doneBack); }, 'bare'), waiting ? chip('cloud', 'wartet', 'warnc') : null, iconBtn('note', 'Angaben korrigieren', edit, 'bare')),
-    h('div', { class: 'row' }, h('span', { class: 'badge-ic ok' }, icon('check')), h('div', { class: 'grow' }, h('div', { class: 'kicker' }, weekday(ses.date) + ' ' + shortDate(ses.date) + (ses.edited_at ? ' · korrigiert' : '')), h('h1', { class: 'exname' }, ses.title))),
+    h('div', { class: 'row' }, h('span', { class: 'badge-ic ok' }, icon('check')), h('div', { class: 'grow' }, h('div', { class: 'kicker' }, weekday(ses.date) + ' ' + shortDate(ses.date) + (ses.edited_at ? ' · korrigiert' : '')), titleKids(ses.title, 'exname', 'h1'))),
     h('div', { class: 'metas' }, chip('clock', ses.duration_min != null ? Math.round(ses.duration_min) + '′' : '–', '', edit), ses.distance_km ? chip(SPORT[sport][0], deNum(ses.distance_km) + ' km', '', edit) : null, chip('bolt', ses.srpe != null ? deNum(ses.srpe) : '–', '', edit),
       pain.map(k => chip('pulse', (PAIN_LABEL[k] || k) + ' ' + ses.pain[k], 'warnc', edit))),
     ((ses.app && ses.app.highlights) || []).length ? h('div', { class: 'hls' }, ses.app.highlights.map(t => h('div', { class: 'hl' }, h('span', { class: 'hl-ic' }, icon('star')), h('div', { class: 'grow hl-t' }, t)))) : null,
     ses.note ? h('p', { class: 'muted' }, ses.note) : null,
     exs.map(e => h('div', { class: 'pcard' },
-      h('button', { class: 'row rowmain', 'aria-label': 'Verlauf ' + e.exercise, onclick: () => { exName = e.exercise; backTo = 'done'; exPick = null; show('exercise'); } }, h('i', { class: 'gdot g-' + groupOf(e.exercise) }), h('strong', { class: 'grow' }, e.exercise), e.swapped_from ? h('span', { class: 'tag' }, '⇄') : null),
+      h('button', { class: 'row rowmain', 'aria-label': 'Verlauf ' + e.exercise, onclick: () => { exName = e.exercise; backTo = 'done'; exPick = null; show('exercise'); } }, gIcon(groupOf(e.exercise), 'xs c-' + groupOf(e.exercise)), h('strong', { class: 'grow' }, e.exercise), e.swapped_from ? h('span', { class: 'tag' }, '⇄') : null),
       h('div', { class: 'tokens' }, e.sets.map((x, i) => h('button', { class: 'tok edit' + (x.set_type === 'warmup' ? ' warm' : ''), 'aria-label': (x.set_type === 'warmup' ? 'Aufwärmsatz' : 'Satz') + ' ' + deNum(x.weight_kg || 0) + ' mal ' + x.reps + ' ändern', onclick: () => setSheet(ses, e, i) },
         deNum(x.weight_kg || 0) + ' × ' + x.reps, x.rir_min != null ? h('i', {}, rirText((x.rir_min + x.rir_max) / 2)) : null)),
         h('button', { class: 'tok edit add', 'aria-label': 'Satz ergänzen bei ' + e.exercise, onclick: () => setSheet(ses, e, null) }, '+')))),
-    !exs.length && ses.source === 'checkoff' ? h('p', { class: 'small muted' }, 'Abgehakt ohne Aufzeichnung. Die FIT-Datei ergänzt Puls und Zonen.') : null);
+    !exs.length && ses.source === 'checkoff' ? h('div', { class: 'fact soft' }, icon('cloud'), h('span', {}, 'Ohne Aufzeichnung · FIT ergänzt Puls und Zonen')) : null);
 }
 
 let ci = null;
@@ -1400,7 +1410,7 @@ function showDay(iso) {
       h('div', { class: 'metas tight' }, x.m != null ? chip('clock', Math.round(x.m) + '′') : null, x.k != null ? chip(null, deNum(x.k) + ' km') : null, x.r != null ? chip('bolt', deNum(x.r)) : null, x.local ? chip('cloud', '', 'warnc') : null), x.id ? icon('note', 'faint') : null); }),
     planned.map(x => h('div', { class: 'dayrow open' }, h('span', { class: 'badge-ic sm other' }, icon(typeIcon(x.label, x.sport))), h('div', { class: 'grow' }, h('div', {}, x.label), x.text && x.text !== x.label ? h('div', { class: 'small muted' }, x.text) : null), x.opt ? h('span', { class: 'tag' }, 'optional') : iso < today() ? h('span', { class: 'tag' }, 'offen') : null)),
     !ent.length && !planned.length ? h('p', { class: 'muted' }, 'Nichts geplant.') : null,
-    exs.length && !ent.some(x => x.id && x.s === 'strength') ? h('div', { class: 'plist' }, exs.map(n => h('button', { class: 'prow', onclick: () => { exName = n; backTo = 'calendar'; show('exercise'); } }, h('i', { class: 'gdot g-' + groupOf(n) }), h('span', { class: 'grow' }, n), icon('right', 'faint')))) : null);
+    exs.length && !ent.some(x => x.id && x.s === 'strength') ? h('div', { class: 'plist' }, exs.map(n => h('button', { class: 'prow', onclick: () => { exName = n; backTo = 'calendar'; show('exercise'); } }, gIcon(groupOf(n), 'xs c-' + groupOf(n)), h('span', { class: 'grow' }, n), icon('right', 'faint')))) : null);
 }
 
 // ---------- Verlauf ----------
@@ -1568,7 +1578,7 @@ function recordsSheet(name, R) {
     R.rep.some(Boolean) ? [h('div', { class: 'kicker sep' }, 'Je Wiederholungszahl'),
       h('div', { class: 'reptab' }, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => { const x = R.rep[n];
         return h('div', { class: 'reprow' + (x ? (x.r === n ? '' : ' der') : ' none') }, h('span', { class: 'rn' }, n + ' Wdh.'), h('strong', { class: 'grow' }, x ? deNum(x.w) + ' kg' : '–'), x && x.r !== n ? h('span', { class: 'small muted' }, 'aus ' + x.r + ' Wdh.') : null, x ? h('span', { class: 'small muted rd' }, dt(x.d)) : null); })),
-      h('p', { class: 'small muted' }, 'Schwerstes Gewicht, das du mindestens so oft bewegt hast. Nur Arbeitssätze.')] : null);
+      h('p', { class: 'small muted' }, 'Schwerstes Gewicht für mindestens so viele Wdh.')] : null);
 }
 function pointCard(p, fmt) {
   const work = p.sets.filter(s => s[3] === 'w');
