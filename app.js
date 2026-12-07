@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.6.0';
+const APP_VERSION = '0.7.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -67,6 +67,14 @@ const ICONS = {
   star: ['M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z'],
   route: ['M4 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0', 'M16 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0', 'M8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7'],
   limit: ['M5 5h14', 'M12 20V10', 'M8 14l4-4 4 4'],
+  g_chest: ['M12 7v10', 'M12 8.5C10 6.5 5.5 6.5 4 9.5c-1 4 2.5 7.5 8 7.5', 'M12 8.5c2-2 6.5-2 8 1c1 4-2.5 7.5-8 7.5'],
+  g_back: ['M5 4c1 7 3 12 7 16c4-4 6-9 7-16', 'M12 4v16', 'M8.5 9.5l3.5 2 3.5-2'],
+  g_shoulders: ['M3 18c0-5 3.5-9 9-9s9 4 9 9', 'M9 6.5a3 3 0 1 0 6 0a3 3 0 1 0-6 0', 'M8 18v-3', 'M16 18v-3'],
+  g_arms: ['M5 20v-4.5L7.5 6h3.5l.5 4.5', 'M11.5 10.5c3.500-2 8 0 8 4.500S16 20 12 20H5', 'M9 14.500c1.500-1.500 4-1.500 5.500 0'],
+  g_legs: ['M7 3h10', 'M7 3l1.5 9L7 21', 'M17 3l-1.500 9L17 21', 'M12 3v7'],
+  g_calves: ['M9 3c2.500 4 2.500 9 .5 13L9 21h4', 'M15.500 3c.5 5 0 9-1 13'],
+  g_core: ['M8 4h8a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z', 'M12 4v16', 'M6 9.500h12', 'M6 14.500h12'],
+  g_other: ['M6 12h.01', 'M12 12h.01', 'M18 12h.01'],
 };
 
 // ---------- Speicher ----------
@@ -90,6 +98,7 @@ let calYM = null, exName = null, exQuery = '', exGroup = '', exRange = 365, exPi
 let dateIndex = null;
 let opts = store.get(LS.opts, { sound: true, notify: true });
 let exZone = '';
+let prog = { lvl: 'hub', g: '', sport: 'run' }, exMetric = 'e1rm', spMetric = '', spPick = null;     // Fortschritt: Ebene, Muskelgruppe, Sportart, gewählte Kurven
 let homeOff = 0, homeDay = null, swipe = null;     // Startseite: Woche relativ zur aktuellen, gewählter Tag
 let fin = null, cheer = null, doneId = null, doneBack = 'home';     // Abhaken ohne Aufzeichnung, Abschlussbild, geöffnete erledigte Einheit
 
@@ -460,7 +469,7 @@ async function keepAwake() {
 }
 
 // ---------- Rahmen ----------
-const TABS = [['home', 'home', 'Heute'], ['calendar', 'calendar', 'Kalender'], ['exercises', 'chart', 'Verlauf'], ['settings', 'sliders', 'Einstellungen']];
+const TABS = [['home', 'home', 'Heute'], ['calendar', 'calendar', 'Kalender'], ['exercises', 'chart', 'Fortschritt'], ['settings', 'sliders', 'Einstellungen']];
 function tabbar() {
   const cur = view === 'exercise' ? (backTo === 'calendar' ? 'calendar' : backTo === 'preview' || backTo === 'done' ? 'home' : 'exercises') : view === 'preview' ? 'home' : view;
   return h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(([v, ic, label]) =>
@@ -1289,38 +1298,180 @@ function spark(vals) {
   const W = 56, H = 22, lo = Math.min(...vals), hi = Math.max(...vals), sp = hi - lo || 1;
   return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'spark', 'aria-hidden': 'true' }, svg('polyline', { points: vals.map((v, i) => (2 + i * (W - 4) / (vals.length - 1)).toFixed(1) + ',' + (H - 3 - (v - lo) / sp * (H - 6)).toFixed(1)).join(' ') }));
 }
-function viewExercises() {
-  const items = exNames().map(n => ({ n, last: lastSession(n), g: groupOf(n) })).filter(x => x.last);
-  const zones = ((appdata && appdata.places) || {})[gymNow()] || [];
-  const list = h('div', {}), q = h('input', { type: 'search', placeholder: 'Suchen', 'aria-label': 'Übung suchen', value: exQuery, autocomplete: 'off' }), filters = h('div', { class: 'gfilter' });
+function pbar(cls, w, l) { const el = h('i', { class: cls }); el.style.width = Math.max(0, Math.min(100, w)).toFixed(1) + '%'; if (l != null) el.style.left = Math.max(0, Math.min(100, l)).toFixed(1) + '%'; return el; }     // Breite über das Element setzen, nicht als style-Attribut (CSP)
+function gIcon(g, cls) { return h('span', { class: 'gic ' + (cls || '') }, icon('g_' + (GROUPS[g] ? g : 'other'))); }
+function weekSums(sport, n, pick) {      // Summen der letzten n Wochen (Mo–So), älteste zuerst
+  const mon = mondayOf(today()), out = [];
+  for (let i = n - 1; i >= 0; i--) { let v = 0; for (let d = 0; d < 7; d++) dayEntries(addDays(mon, -7 * i + d)).forEach(x => { if (x.s === sport) v += pick(x) || 0; }); out.push(v); }
+  return out;
+}
+function recentBests() {           // e1RM-Höchstwerte der letzten 30 Tage, neueste zuerst
+  const since = addDays(today(), -30), out = [];
+  for (const n of exNames()) { const hst = exHistory(n).filter(x => x.e != null); if (hst.length < 4) continue;
+    let best = hst[0]; for (const x of hst) if (x.e > best.e) best = x;
+    if (best.d >= since && best !== hst[0]) out.push({ n, v: best.e, d: best.d }); }
+  return out.sort((a, b) => b.d.localeCompare(a.d)).slice(0, 5);
+}
+function progHub() {
+  const k4 = weekSums('strength', 8, () => 1), r4 = weekSums('run', 8, x => x.k), b4 = weekSums('ride', 8, x => x.m), sum4 = (a) => a.slice(-4).reduce((x, y) => x + y, 0);
+  const tile = (ic, cls, title, val, unit, vals, go) => h('button', { class: 'ptile', 'aria-label': title + ' ansehen', onclick: go },
+    h('span', { class: 'badge-ic ' + cls }, icon(ic)),
+    h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, title), h('div', { class: 'pt-v' }, val, h('span', { class: 'tc-u' }, unit))),
+    vals.some(v => v > 0) ? miniBars(vals) : null, icon('right', 'faint'));
+  const bests = recentBests();
+  return h('div', { class: 'page' }, h('h1', {}, 'Fortschritt'),
+    h('div', { class: 'kicker sep' }, 'Letzte 4 Wochen'),
+    tile('dumbbell', '', 'Kraft', String(sum4(k4)), 'Einheiten', k4, () => { prog = { lvl: 'strength', g: '', sport: prog.sport }; render(); window.scrollTo(0, 0); }),
+    tile('run', 'run', 'Lauf', deNum(Math.round(sum4(r4) * 10) / 10), 'km', r4, () => { prog = { lvl: 'sport', g: '', sport: 'run' }; spMetric = ''; spPick = null; render(); window.scrollTo(0, 0); }),
+    tile('bike', 'ride', 'Rad', deNum(Math.round(sum4(b4) / 6) / 10), 'h', b4, () => { prog = { lvl: 'sport', g: '', sport: 'ride' }; spMetric = ''; spPick = null; render(); window.scrollTo(0, 0); }),
+    bests.length ? [h('div', { class: 'kicker sep' }, 'Neue Bestwerte'), h('div', { class: 'plist' }, bests.map(x => h('button', { class: 'prow', 'aria-label': 'Bestwert ' + x.n, onclick: () => { exName = x.n; backTo = 'exercises'; exPick = x.d; exMetric = 'e1rm'; exRange = 0; show('exercise'); } },
+      h('span', { class: 'hl-ic sm' }, icon('trophy')), h('span', { class: 'grow' }, x.n), h('span', { class: 'nowrap' }, h('strong', {}, deNum(x.v)), h('span', { class: 'small muted' }, ' kg · ' + shortDate(x.d))))))] : null);
+}
+function miniBars(vals) {
+  const W = 64, H = 30, hi = Math.max(...vals, 1e-9), bw = W / vals.length;
+  return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'minibars', 'aria-hidden': 'true' }, vals.map((v, i) => svg('rect', { x: (i * bw + 1.5).toFixed(1), y: (H - Math.max(2, v / hi * H)).toFixed(1), width: (bw - 3).toFixed(1), height: Math.max(2, v / hi * H).toFixed(1), rx: 2, class: i === vals.length - 1 ? 'cur' : '' })));
+}
+function volumeCard() {            // Sätze je Muskel aus dem Repo (scripts/volume.py, Sekundärmuskel halb), gegen den Zielbereich
+  const data = (cockpit && cockpit.data) || {}, meta = data['cockpit/meta'], targets = (data['cockpit/strength'] || {}).targets || [];
+  const ids = Object.keys(data).filter(k => k.startsWith('weeks/')).sort(), curId = meta ? 'weeks/' + meta.currentWeek : ids[ids.length - 1];
+  let doc = data[curId]; const ci = ids.indexOf(curId);
+  if ((!doc || !doc.hardSets) && ci > 0) doc = data[ids[ci - 1]];
+  if (!doc || !doc.vol || !targets.length) return null;
+  const rows = targets.filter(t => t.lo != null || doc.vol[t.k]).map(t => ({ t, v: doc.vol[t.k] || 0 })), top = Math.max(...rows.map(r => Math.max(r.v, r.t.hi || r.t.lo || 0)), 1);
+  return h('div', { class: 'volcard' }, h('div', { class: 'kicker' }, 'Sätze je Muskel · ' + (doc.id || '').replace(/^\d{4}-KW/, 'KW ') + (doc === data[curId] ? '' : ' (letzte Woche)')),
+    rows.map(({ t, v }) => { const ok = t.lo == null ? '' : v >= t.lo ? ' ok' : ' low';
+      return h('div', { class: 'volrow' }, h('span', { class: 'vol-l' }, t.label), h('span', { class: 'vol-bar' },
+        t.lo != null ? pbar('vol-goal', ((t.hi || top) - t.lo) / top * 100, t.lo / top * 100) : null,
+        pbar('vol-fill' + ok, v / top * 100)), h('span', { class: 'vol-v' }, deNum(v))); }),
+    h('div', { class: 'small muted vol-n' }, 'Hell hinterlegt: Zielbereich je Woche.'));
+}
+function exRow(x, zones) {
+  const tr = trendOf(exHistory(x.n)), z = zoneOf(x.n);
+  return h('div', { class: 'prow' },
+    h('button', { class: 'grow rowmain', onclick: () => { exName = x.n; backTo = 'exercises'; exPick = null; show('exercise'); } }, x.n),
+    tr ? [spark(tr.pts), icon(tr.dir, 'tr ' + tr.dir)] : null,
+    zones.length ? h('button', { class: 'tag ztag' + (z ? '' : ' none'), 'aria-label': 'Bereich von ' + x.n + (z ? ': ' + z : ' festlegen'), onclick: () => placeSheet(x.n) }, z || '+') : null);
+}
+function progStrength() {
+  const items = exNames().map(n => ({ n, last: lastSession(n), g: groupOf(n) })).filter(x => x.last), zones = ((appdata && appdata.places) || {})[gymNow()] || [];
+  const body = h('div', {}), q = h('input', { type: 'search', placeholder: 'Übung suchen', 'aria-label': 'Übung suchen', value: exQuery, autocomplete: 'off' });
   const draw = () => {
     exQuery = q.value; const t = q.value.trim().toLowerCase();
-    filters.replaceChildren(
-      ...zones.concat(zones.length ? ['?'] : []).map(z => h('button', { class: 'gchip' + (exZone === z ? ' on' : ''), 'aria-label': z === '?' ? 'Ohne Bereich' : 'Bereich ' + z, 'aria-pressed': exZone === z ? 'true' : 'false', onclick: () => { exZone = exZone === z ? '' : z; draw(); } }, icon('pin'), z)),
-      ...Object.keys(GROUPS).filter(g => items.some(x => x.g === g)).map(g => h('button', { class: 'gchip' + (exGroup === g ? ' on' : ''), 'aria-pressed': exGroup === g ? 'true' : 'false', onclick: () => { exGroup = exGroup === g ? '' : g; draw(); } }, h('i', { class: 'gdot g-' + g }), GROUPS[g])));
-    const shown = items.filter(x => (!t || x.n.toLowerCase().includes(t)) && (!exGroup || x.g === exGroup) && (!exZone || (exZone === '?' ? !zoneOf(x.n) : zoneOf(x.n) === exZone)));
-    list.replaceChildren(...Object.keys(GROUPS).filter(g => shown.some(x => x.g === g)).map(g => h('section', {}, exGroup ? null : h('div', { class: 'kicker sep' }, h('i', { class: 'gdot g-' + g }), ' ' + GROUPS[g]),
-      h('div', { class: 'plist' }, shown.filter(x => x.g === g).sort((a, b) => b.last.d.localeCompare(a.last.d)).map(x => { const tr = trendOf(exHistory(x.n)), z = zoneOf(x.n);
-        return h('div', { class: 'prow' },
-          h('button', { class: 'grow rowmain', onclick: () => { exName = x.n; backTo = 'exercises'; exPick = null; show('exercise'); } }, x.n),
-          tr ? [spark(tr.pts), icon(tr.dir, 'tr ' + tr.dir)] : null,
-          zones.length ? h('button', { class: 'tag ztag' + (z ? '' : ' none'), 'aria-label': 'Bereich von ' + x.n + (z ? ': ' + z : ' festlegen'), onclick: () => placeSheet(x.n) }, z || '+') : null); })))));
+    if (t) { body.replaceChildren(h('div', { class: 'plist' }, items.filter(x => x.n.toLowerCase().includes(t)).sort((a, b) => b.last.d.localeCompare(a.last.d)).map(x => exRow(x, zones)))); return; }
+    body.replaceChildren(h('div', {}, volumeCard(), h('div', { class: 'kicker sep' }, 'Muskelgruppen'),
+      h('div', { class: 'gtiles' }, Object.keys(GROUPS).filter(g => items.some(x => x.g === g)).map(g => { const its = items.filter(x => x.g === g), trs = its.map(x => trendOf(exHistory(x.n))).filter(Boolean), up = trs.filter(x => x.dir === 'up').length, dn = trs.filter(x => x.dir === 'dn').length;
+        return h('button', { class: 'gtile', 'aria-label': GROUPS[g] + ', ' + its.length + ' Übungen', onclick: () => { prog = { lvl: 'group', g, sport: prog.sport }; exZone = ''; render(); window.scrollTo(0, 0); } },
+          gIcon(g, 'lg'), h('div', { class: 'gt-t' }, GROUPS[g]), h('div', { class: 'small muted' }, its.length + ' Übungen'),
+          h('div', { class: 'gt-tr' }, up ? h('span', { class: 'up' }, icon('up'), String(up)) : null, dn ? h('span', { class: 'dn' }, icon('dn'), String(dn)) : null)); }))));
   };
   q.addEventListener('input', draw); draw();
-  return h('div', { class: 'page' }, h('h1', {}, 'Verlauf'), items.length ? [q, filters] : h('p', { class: 'muted' }, 'Noch kein Verlauf.'), list);
+  return h('div', { class: 'page' }, h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; exQuery = ''; render(); }, 'bare'), h('h1', { class: 'exname grow' }, 'Kraft')),
+    items.length ? q : h('p', { class: 'muted' }, 'Noch kein Verlauf.'), body);
 }
-function pointCard(p) {
+function progGroup() {
+  const g = prog.g, zones = ((appdata && appdata.places) || {})[gymNow()] || [];
+  const items = exNames().map(n => ({ n, last: lastSession(n), g: groupOf(n) })).filter(x => x.last && x.g === g).sort((a, b) => b.last.d.localeCompare(a.last.d));
+  const shown = items.filter(x => !exZone || (exZone === '?' ? !zoneOf(x.n) : zoneOf(x.n) === exZone));
+  return h('div', { class: 'page' }, h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'strength'; render(); }, 'bare'), gIcon(g), h('h1', { class: 'exname grow' }, GROUPS[g] || 'Übungen')),
+    zones.length ? h('div', { class: 'gfilter' }, zones.concat(['?']).map(z => h('button', { class: 'gchip' + (exZone === z ? ' on' : ''), 'aria-label': z === '?' ? 'Ohne Bereich' : 'Bereich ' + z, 'aria-pressed': exZone === z ? 'true' : 'false', onclick: () => { exZone = exZone === z ? '' : z; render(); } }, icon('pin'), z))) : null,
+    h('div', { class: 'plist' }, shown.map(x => exRow(x, zones))));
+}
+function durText(min) { min = Math.round(min); return min > 90 ? Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0') + ' h' : min + '′'; }
+function paceText2(minPerKm) { const sec = Math.round(minPerKm * 60); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+function barChart(vals, labels, fmt) {
+  const W = 320, H = 130, T = 18, B = 20, n = vals.length, hi = Math.max(...vals, 1e-9), bw = W / n, y = (v) => T + (1 - v / hi) * (H - T - B);
+  const imax = vals.indexOf(Math.max(...vals));
+  return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart bars', role: 'img', 'aria-label': 'Wochenwerte, zuletzt ' + fmt(vals[n - 1]) },
+    vals.map((v, i) => svg('rect', { x: (i * bw + 3).toFixed(1), y: (v > 0 ? y(v) : H - B - 2).toFixed(1), width: (bw - 6).toFixed(1), height: (v > 0 ? H - B - y(v) : 2).toFixed(1), rx: 3, class: 'bar' + (i === n - 1 ? ' cur' : '') })),
+    [...new Set([imax, n - 1])].filter(i => vals[i] > 0).map(i => svg('text', { x: (i * bw + bw / 2).toFixed(1), y: (y(vals[i]) - 4).toFixed(1), class: 'lbl mid' }, fmt(vals[i]))),
+    svg('text', { x: 3, y: H - 4, class: 'lbl' }, labels[0]), svg('text', { x: W - 3, y: H - 4, class: 'lbl end' }, labels[n - 1]));
+}
+function sportSessions(sport) {    // Messwerte je Einheit aus dem Repo (cockpit/endurance), sonst aus dem Tagesverlauf
+  const en = (cockpit && cockpit.data && cockpit.data['cockpit/endurance']) || {}, out = [];
+  if (sport === 'run' && en.runs) en.runs.forEach(r => out.push({ d: r[0], km: r[1], min: r[2], hr: r[3] || null, limit: r[4] }));
+  else if (sport === 'ride' && en.rides) en.rides.forEach(r => out.push({ d: r[0], km: r[1], min: r[2], hr: r[3] || null, w: r[4] || null }));
+  const have = new Set(out.map(x => x.d));
+  for (const d of allDates()) if (!have.has(d)) dayEntries(d).forEach(x => { if (x.s === sport && (x.m || x.k)) out.push({ d, km: x.k != null ? x.k : null, min: x.m != null ? x.m : null, hr: null }); });
+  return out.sort((a, b) => a.d.localeCompare(b.d));
+}
+function progSport() {
+  const sport = prog.sport, run = sport === 'run', ses = sportSessions(sport), mon = mondayOf(today()), en = (cockpit && cockpit.data && cockpit.data['cockpit/endurance']) || {};
+  const head = h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; spPick = null; render(); }, 'bare'), h('span', { class: 'badge-ic sm ' + sport }, icon(SPORT[sport][0])), h('h1', { class: 'exname grow' }, SPORT[sport][1]));
+  if (!ses.length) return h('div', { class: 'page' }, head, h('p', { class: 'muted' }, 'Noch keine Einheiten.'));
+  const wk = [], lab = [];
+  for (let i = 11; i >= 0; i--) { const from = addDays(mon, -7 * i), to = addDays(from, 6); wk.push(ses.filter(x => x.d >= from && x.d <= to).reduce((a, x) => a + (run ? (x.km || 0) : (x.min || 0) / 60), 0)); lab.push('KW ' + isoWeek(from)); }
+  const wfmt = (v) => deNum(Math.round(v * 10) / 10) + (run ? ' km' : ' h'), avg4 = wk.slice(-5, -1).reduce((a, b) => a + b, 0) / 4;
+  const metrics = run ? [['pace', 'Pace'], ['hr', 'Puls'], ['km', 'Distanz']] : [['w', 'Leistung'], ['hr', 'Puls'], ['min', 'Dauer']];
+  const m = metrics.some(x => x[0] === spMetric) ? spMetric : metrics[0][0];
+  const val = (x) => m === 'pace' ? (x.km >= 1 && x.min ? x.km / x.min * 60 : null) : x[m];
+  const fmt = (v) => m === 'pace' ? paceText2(60 / v) : m === 'km' ? deNum(Math.round(v * 10) / 10) : String(Math.round(v));
+  const unit = { pace: 'min/km', hr: 'bpm', km: 'km', w: 'W', min: 'min' }[m];
+  const pts = ses.filter(x => val(x) != null && val(x) > 0).slice(-30).map(x => ({ d: x.d, v: val(x), x }));
+  const picked = spPick ? pts.find(p => p.d === spPick) : null;
+  const long = ses.filter(x => x.km).reduce((a, x) => !a || x.km > a.km ? x : a, null), longT = ses.filter(x => x.min).reduce((a, x) => !a || x.min > a.min ? x : a, null);
+  const fast = run ? ses.filter(x => x.km >= 3 && x.min).reduce((a, x) => !a || x.min / x.km < a.min / a.km ? x : a, null) : null;
+  const pow = !run ? ses.filter(x => x.w && x.min >= 30).reduce((a, x) => !a || x.w > a.w ? x : a, null) : null;
+  const rec = (ic, t, v, x) => x ? h('button', { class: 'rec', 'aria-label': t + ' ' + v, onclick: () => openEntry(dayEntries(x.d).find(e => e.s === sport) || {}, x.d) }, h('span', { class: 'hl-ic sm' }, icon(ic)), h('div', { class: 'grow' }, h('div', { class: 'small muted' }, t), h('div', { class: 'rec-v' }, v)), h('span', { class: 'small muted nowrap' }, shortDate(x.d) + x.d.slice(2, 4))) : null;
+  const z = (en.z || []).slice(-4).filter(Boolean).reduce((a, w) => [a[0] + w[0], a[1] + w[1], a[2] + w[2]], [0, 0, 0]), zs = z[0] + z[1] + z[2];
+  const lim = run && ses.length ? ses[ses.length - 1].limit : null;
+  return h('div', { class: 'page' }, head,
+    h('div', { class: 'tcards' }, targetCard(run ? 'route' : 'clock', sport, deNum(Math.round(wk[11] * 10) / 10), run ? 'km' : 'h', null), targetCard('chart', 'other', deNum(Math.round(avg4 * 10) / 10), run ? 'km' : 'h', null)),
+    h('div', { class: 'row spread small muted tcl' }, h('span', {}, 'diese Woche'), h('span', {}, 'Ø letzte 4 Wochen')),
+    h('div', { class: 'kicker sep' }, (run ? 'Kilometer' : 'Stunden') + ' je Woche'), barChart(wk, lab, wfmt),
+    h('div', { class: 'kicker sep' }, 'Je Einheit'),
+    h('div', { class: 'seg' }, metrics.map(([k, l]) => h('button', { class: 'segb' + (m === k ? ' on' : ''), 'aria-pressed': m === k ? 'true' : 'false', onclick: () => { spMetric = k; spPick = null; render(); } }, l))),
+    pts.length > 1 ? lineChart(pts, spPick, (p) => { spPick = spPick === p.d ? null : p.d; render(); }, fmt, unit) : h('p', { class: 'muted small' }, 'Noch zu wenig Daten.'),
+    picked ? h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(picked.d) + ' ' + shortDate(picked.d) + picked.d.slice(2, 4)), chip('chart', fmt(picked.v) + ' ' + unit)),
+      h('div', { class: 'metas' }, picked.x.km ? chip('route', deNum(picked.x.km) + ' km') : null, picked.x.min ? chip('clock', Math.round(picked.x.min) + '′') : null, run && picked.x.km >= 1 && picked.x.min ? chip('gauge', paceText2(picked.x.min / picked.x.km) + ' /km') : null, picked.x.hr ? chip('heart', String(picked.x.hr)) : null, picked.x.w ? chip('bolt', picked.x.w + ' W') : null)) : null,
+    h('div', { class: 'kicker sep' }, 'Bestwerte'),
+    h('div', { class: 'recs' }, rec('route', run ? 'Längster Lauf' : 'Längste Ausfahrt', long ? deNum(long.km) + ' km' : '', long), fast ? rec('gauge', 'Schnellster Schnitt (ab 3 km)', paceText2(fast.min / fast.km) + ' /km', fast) : null,
+      pow ? rec('bolt', 'Höchste Ø-Leistung (ab 30 min)', pow.w + ' W', pow) : null, rec('clock', 'Längste Dauer', longT ? durText(longT.min) : '', longT)),
+    lim ? h('div', { class: 'facts' }, h('div', { class: 'fact' }, icon('limit'), h('span', {}, 'Grenze nächster Lauf: ' + deNum(Math.round(lim * 10) / 10) + ' km'))) : null,
+    zs > 0 ? [h('div', { class: 'kicker sep' }, 'Zonen · 4 Wochen, alle Ausdauer'), h('div', { class: 'zbar' }, z.map((v, i) => v > 0 ? pbar('z' + (i + 1), v / zs * 100) : null)),
+      h('div', { class: 'row spread small muted' }, z.map((v, i) => h('span', {}, h('i', { class: 'zdot z' + (i + 1) }), 'Z' + (i + 1) + ' ' + Math.round(v / zs * 100) + ' %')))] : null,
+    h('div', { class: 'kicker sep' }, 'Letzte Einheiten'),
+    h('div', { class: 'plist' }, ses.slice(-6).reverse().map(x => h('button', { class: 'prow', onclick: () => openEntry(dayEntries(x.d).find(e => e.s === sport) || {}, x.d) },
+      h('span', { class: 'grow' }, weekday(x.d) + ' ' + shortDate(x.d)), h('span', { class: 'small muted nowrap' }, [x.km ? deNum(Math.round(x.km * 10) / 10) + ' km' : '', x.min ? Math.round(x.min) + '′' : '', run && x.km >= 1 && x.min ? paceText2(x.min / x.km) : '', x.hr ? '♥ ' + x.hr : '', x.w ? x.w + ' W' : ''].filter(Boolean).join(' · ')), icon('right', 'faint')))));
+}
+function viewExercises() { return prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : progHub(); }
+/* Bestwerte einer Übung aus allen Arbeitssätzen: schwerster Satz, bester Satz und beste Einheit nach Volumen, je Wiederholungszahl. */
+function exRecords(name) {
+  const hst = exHistory(name), rep = Array(13).fill(null); let top = null, set = null, reps = null, day = null, e = null;
+  for (const s of hst) { let vol = 0;
+    for (const x of s.sets) { if (x[3] !== 'w' || !(x[1] > 0)) continue; const w = x[0] || 0, r = x[1]; vol += w * r;
+      if (w > 0 && (!top || w > top.w || (w === top.w && r > top.r))) top = { w, r, d: s.d };
+      if (w > 0 && (!set || w * r > set.v)) set = { w, r, v: w * r, d: s.d };
+      if (!reps || r > reps.r || (r === reps.r && w > reps.w)) reps = { w, r, d: s.d };
+      if (w > 0) for (let n = 1; n <= Math.min(12, r); n++) if (!rep[n] || w > rep[n].w || (w === rep[n].w && rep[n].r !== n && r === n)) rep[n] = { w, r, d: s.d }; }
+    if (s.e != null && (!e || s.e > e.v)) e = { v: s.e, d: s.d };
+    if (vol > 0 && (!day || vol > day.v)) day = { v: vol, d: s.d }; }
+  return { top, set, reps, day, e, rep };
+}
+function recordsSheet(name, R) {
+  const dt = (d) => shortDate(d) + d.slice(2, 4), row = (l, v, d) => h('div', { class: 'recline' }, h('span', { class: 'grow' }, l), h('strong', {}, v), h('span', { class: 'small muted rd' }, dt(d)));
+  sheet('Bestwerte',
+    h('div', { class: 'small muted' }, name),
+    h('div', { class: 'reclist' }, R.e ? row('e1RM', deNum(R.e.v) + ' kg', R.e.d) : null, R.top ? row('Schwerster Satz', deNum(R.top.w) + ' kg × ' + R.top.r, R.top.d) : null,
+      R.set ? row('Bester Satz (Volumen)', deNum(R.set.w) + ' × ' + R.set.r + ' = ' + deNum(Math.round(R.set.v)) + ' kg', R.set.d) : null,
+      R.day ? row('Beste Einheit (Volumen)', deNum(Math.round(R.day.v)) + ' kg', R.day.d) : null, R.reps ? row('Meiste Wdh.', R.reps.r + (R.reps.w ? ' × ' + deNum(R.reps.w) + ' kg' : ''), R.reps.d) : null),
+    R.rep.some(Boolean) ? [h('div', { class: 'kicker sep' }, 'Je Wiederholungszahl'),
+      h('div', { class: 'reptab' }, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(n => { const x = R.rep[n];
+        return h('div', { class: 'reprow' + (x ? (x.r === n ? '' : ' der') : ' none') }, h('span', { class: 'rn' }, n + ' Wdh.'), h('strong', { class: 'grow' }, x ? deNum(x.w) + ' kg' : '–'), x && x.r !== n ? h('span', { class: 'small muted' }, 'aus ' + x.r + ' Wdh.') : null, x ? h('span', { class: 'small muted rd' }, dt(x.d)) : null); })),
+      h('p', { class: 'small muted' }, 'Schwerstes Gewicht, das du mindestens so oft bewegt hast. Nur Arbeitssätze.')] : null);
+}
+function pointCard(p, fmt) {
   const work = p.sets.filter(s => s[3] === 'w');
-  return h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(p.d) + ' ' + shortDate(p.d) + p.d.slice(2, 4)), chip('chart', deNum(p.v))),
+  return h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(p.d) + ' ' + shortDate(p.d) + p.d.slice(2, 4)), chip('chart', (fmt || deNum)(p.v))),
     h('div', { class: 'tokens' }, work.map(s => h('span', { class: 'tok' }, deNum(s[0]) + ' × ' + s[1], s[2] != null ? h('i', {}, rirText(s[2])) : null))));
 }
-function lineChart(points, picked, onPick) {     // [{d, v, sets}], v = e1RM aus dem Repo
+function lineChart(points, picked, onPick, fmt, unit) {     // [{d, v, …}]; fmt und unit für andere Größen als e1RM
   const W = 320, H = 150, L = 10, R = 10, T = 16, B = 22;
   const t = points.map(p => Date.parse(p.d)), vs = points.map(p => p.v);
   const t0 = Math.min(...t), t1 = Math.max(...t), v0 = Math.min(...vs), v1 = Math.max(...vs), pad = Math.max((v1 - v0) * 0.15, 1);
   const x = (ms) => L + (t1 === t0 ? 0.5 : (ms - t0) / (t1 - t0)) * (W - L - R), y = (v) => T + (1 - (v - (v0 - pad)) / ((v1 + pad) - (v0 - pad))) * (H - T - B);
-  const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart', role: 'img', 'aria-label': 'e1RM-Verlauf von ' + deNum(vs[0]) + ' auf ' + deNum(vs[vs.length - 1]) + ' kg' },
-    svg('line', { x1: L, x2: W - R, y1: y(v1), y2: y(v1), class: 'grid' }), svg('text', { x: W - R, y: y(v1) - 4, class: 'lbl end' }, deNum(v1)),
+  fmt = fmt || deNum;
+  const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart', role: 'img', 'aria-label': 'Verlauf von ' + fmt(vs[0]) + ' auf ' + fmt(vs[vs.length - 1]) + ' ' + (unit || 'kg') },
+    svg('line', { x1: L, x2: W - R, y1: y(v1), y2: y(v1), class: 'grid' }), svg('text', { x: W - R, y: y(v1) - 4, class: 'lbl end' }, fmt(v1)),
     svg('polyline', { points: points.map((p, i) => x(t[i]).toFixed(1) + ',' + y(p.v).toFixed(1)).join(' '), class: 'line' }),
     points.map((p, i) => svg('circle', { cx: x(t[i]).toFixed(1), cy: y(p.v).toFixed(1), r: (picked === p.d || i === points.length - 1) ? 4.5 : 2.5, class: 'pt' + (i === points.length - 1 ? ' last' : '') + (picked === p.d ? ' sel' : '') + (p.v === v1 ? ' best' : '') })),
     svg('text', { x: L, y: H - 4, class: 'lbl' }, shortDate(points[0].d)), svg('text', { x: W - R, y: H - 4, class: 'lbl end' }, shortDate(points[points.length - 1].d)));
@@ -1332,22 +1483,31 @@ function lineChart(points, picked, onPick) {     // [{d, v, sets}], v = e1RM aus
   return el;
 }
 function viewExercise() {
-  const hst = exHistory(exName), meta = exMeta(exName), g = groupOf(exName);
+  const hst = exHistory(exName), meta = exMeta(exName), g = groupOf(exName), R = exRecords(exName);
   const since = exRange ? new Date(Date.now() - exRange * 864e5).toLocaleDateString('sv-SE') : '';
-  const pts = hst.filter(s => s.e != null && s.d >= since).map(s => ({ d: s.d, v: s.e, sets: s.sets }));
+  const work = (x) => x.sets.filter(y => y[3] === 'w' && y[1] > 0);
+  const val = { e1rm: (x) => x.e, top: (x) => Math.max(0, ...work(x).map(y => y[0] || 0)) || null, vol: (x) => work(x).reduce((a, y) => a + (y[0] || 0) * y[1], 0) || null }[exMetric] || ((x) => x.e);
+  const unit = exMetric === 'vol' ? 'kg Volumen' : exMetric === 'top' ? 'kg Höchstlast' : 'kg e1RM', fmt = exMetric === 'vol' ? (v) => deNum(Math.round(v)) : deNum;
+  const pts = hst.filter(x => x.d >= since && val(x) != null).map(x => ({ d: x.d, v: val(x), sets: x.sets }));
   const cur = pts.length ? pts[pts.length - 1].v : null, delta = pts.length > 1 ? Math.round((cur - pts[0].v) * 10) / 10 : null;
-  const picked = exPick ? pts.find(p => p.d === exPick) : null;
+  const picked = exPick ? pts.find(p => p.d === exPick) : null, dt = (d) => shortDate(d) + d.slice(2, 4);
   return h('div', { class: 'page' },
     h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { exPick = null; show(backTo); }, 'bare')),
     h('h1', { class: 'exname' }, exName),
-    h('div', { class: 'metas' }, h('span', { class: 'meta' }, h('i', { class: 'gdot g-' + g }), GROUPS[g]), meta.u ? chip(null, meta.u) : null,
+    h('div', { class: 'metas' }, h('span', { class: 'meta' }, gIcon(g, 'xs'), GROUPS[g]), meta.u ? chip(null, meta.u) : null,
       chip('pin', zoneOf(exName) || 'Bereich', zoneOf(exName) ? '' : 'dim', () => placeSheet(exName)), chip('calendar', String(hst.length))),
-    cur != null ? h('div', { class: 'stat' }, h('span', { class: 'num' }, deNum(cur)), h('span', { class: 'unit' }, 'kg e1RM'),
-      delta != null ? h('span', { class: 'delta ' + (delta >= 0 ? 'up' : 'dn') }, icon(delta >= 0 ? 'up' : 'dn'), deNum(Math.abs(delta))) : null) : null,
-    pts.length > 1 ? [lineChart(pts, exPick, (p) => { exPick = exPick === p.d ? null : p.d; render(); }),
+    cur != null ? h('div', { class: 'stat' }, h('span', { class: 'num' }, fmt(cur)), h('span', { class: 'unit' }, unit),
+      delta != null ? h('span', { class: 'delta ' + (delta >= 0 ? 'up' : 'dn') }, icon(delta >= 0 ? 'up' : 'dn'), fmt(Math.abs(delta))) : null) : null,
+    h('div', { class: 'seg' }, [['e1rm', 'e1RM'], ['top', 'Gewicht'], ['vol', 'Volumen']].map(([k, l]) => h('button', { class: 'segb' + (exMetric === k ? ' on' : ''), 'aria-pressed': exMetric === k ? 'true' : 'false', onclick: () => { exMetric = k; exPick = null; render(); } }, l))),
+    pts.length > 1 ? [lineChart(pts, exPick, (p) => { exPick = exPick === p.d ? null : p.d; render(); }, fmt, unit),
       h('div', { class: 'seg' }, [[90, '3M'], [365, '1J'], [0, 'Alle']].map(([d, l]) => h('button', { class: 'segb' + (exRange === d ? ' on' : ''), 'aria-pressed': exRange === d ? 'true' : 'false', onclick: () => { exRange = d; exPick = null; render(); } }, l))),
-      picked ? pointCard(picked) : null]
-      : h('p', { class: 'muted small' }, 'Noch zu wenig Daten für einen Graphen.'));
+      picked ? pointCard(picked, fmt) : null]
+      : h('p', { class: 'muted small' }, 'Noch zu wenig Daten für einen Graphen.'),
+    R.top || R.e || R.reps ? [h('div', { class: 'kicker sep' }, 'Bestwerte'),
+      h('div', { class: 'recs' },
+        R.e ? h('button', { class: 'rec', 'aria-label': 'e1RM-Bestwert zeigen', onclick: () => { exMetric = 'e1rm'; exRange = 0; exPick = R.e.d; render(); window.scrollTo(0, 0); } }, h('span', { class: 'hl-ic sm' }, icon('trophy')), h('div', { class: 'grow' }, h('div', { class: 'small muted' }, 'e1RM'), h('div', { class: 'rec-v' }, deNum(R.e.v) + ' kg')), h('span', { class: 'small muted nowrap' }, dt(R.e.d))) : null,
+        R.top ? h('button', { class: 'rec', 'aria-label': 'Bestwerte je Wiederholungszahl', onclick: () => recordsSheet(exName, R) }, h('span', { class: 'hl-ic sm' }, icon('weight')), h('div', { class: 'grow' }, h('div', { class: 'small muted' }, 'Schwerster Satz'), h('div', { class: 'rec-v' }, deNum(R.top.w) + ' kg × ' + R.top.r)), h('span', { class: 'small muted nowrap' }, dt(R.top.d)), icon('right', 'faint'))
+          : R.reps ? h('button', { class: 'rec', 'aria-label': 'Bestwerte', onclick: () => recordsSheet(exName, R) }, h('span', { class: 'hl-ic sm' }, icon('repeat')), h('div', { class: 'grow' }, h('div', { class: 'small muted' }, 'Meiste Wdh.'), h('div', { class: 'rec-v' }, String(R.reps.r))), h('span', { class: 'small muted nowrap' }, dt(R.reps.d)), icon('right', 'faint')) : null)] : null);
 }
 
 // ---------- Einstellungen ----------

@@ -6,7 +6,12 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.6.0 (Phase 6, Stufe 1):
+Version 0.7.0 (Phase 6, Stufe 1):
+
+- Fortschritt (früher Verlauf): Einstieg über Kraft, Lauf und Rad; neue Bestwerte der letzten 30 Tage
+- Kraft: Sätze je Muskel gegen den Zielbereich, Muskelgruppen als Kacheln mit Symbol, Übungen mit Mini-Graph
+- Übung: Graph für e1RM, Höchstlast oder Volumen; Bestwerte (e1RM, schwerster Satz, bester Satz, beste Einheit) und Bestwerte je Wiederholungszahl 1–12
+- Lauf und Rad: Wochenumfang, Verlauf je Einheit (Pace, Puls, Distanz bzw. Leistung, Puls, Dauer), Bestwerte, Zonenverteilung, letzte Einheiten
 
 - Heute: Wochenleiste mit Haken je Einheit; wischen oder Pfeile blättern zur vorigen und nächsten Woche; ein Tag antippen zeigt seine Einheiten in den großen Kacheln
 - Ausdauereinheit als Blatt mit Zielkarten (Distanz, Puls, Dauer, Leistung), Grenzen, Hinweisen und den letzten drei Einheiten

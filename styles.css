@@ -371,3 +371,53 @@ button.dayrow { cursor: pointer; }
 .lastrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
 .lastc { background: var(--card2); border-radius: 14px; padding: 10px 12px; min-width: 0; }
 .lc-v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0; }
+
+/* 0.7.0: Fortschritt */
+.ptile { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; background: var(--card); border-radius: var(--radius); padding: 18px 16px; margin-top: 10px; min-height: 92px; }
+.pt-t { font-size: 14px; color: var(--muted); font-weight: 600; }
+.pt-v { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.minibars { width: 64px; height: 30px; flex: none; }
+.minibars rect { fill: var(--faint); }
+.minibars rect.cur { fill: var(--accent); }
+.hl-ic.sm { width: 32px; height: 32px; }
+.hl-ic.sm .ic { width: 17px; height: 17px; }
+.gic { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 50%; background: var(--card2); color: var(--text); flex: none; }
+.gic .ic { width: 22px; height: 22px; stroke-width: 1.7; }
+.gic.lg { width: 46px; height: 46px; background: rgba(25, 224, 163, 0.12); color: var(--accent); }
+.gic.lg .ic { width: 26px; height: 26px; }
+.gic.xs { width: 20px; height: 20px; background: none; }
+.gic.xs .ic { width: 16px; height: 16px; }
+.gtiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.gtile { position: relative; text-align: left; background: var(--card); border-radius: var(--radius); padding: 16px 14px 14px; min-height: 124px; }
+.gt-t { font-size: 17px; font-weight: 700; margin-top: 12px; }
+.gt-tr { position: absolute; top: 16px; right: 14px; display: flex; gap: 8px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.gt-tr span { display: inline-flex; align-items: center; gap: 2px; }
+.gt-tr .ic { width: 14px; height: 14px; }
+.gt-tr .up { color: var(--accent); } .gt-tr .dn { color: var(--warn); }
+.volcard { background: var(--card); border-radius: var(--radius); padding: 16px 16px 12px; margin-top: 6px; }
+.volrow { display: grid; grid-template-columns: 92px 1fr 34px; align-items: center; gap: 10px; min-height: 26px; font-size: 13px; }
+.vol-l { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vol-bar { position: relative; height: 8px; border-radius: 4px; background: var(--card2); }
+.vol-goal { position: absolute; top: -3px; bottom: -3px; border-radius: 3px; background: rgba(255, 255, 255, 0.09); }
+.vol-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--muted); }
+.vol-fill.ok { background: var(--accent); } .vol-fill.low { background: var(--warn); }
+.vol-v { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.recs { display: grid; gap: 8px; }
+.rec { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: var(--card); border-radius: var(--radius); padding: 12px 14px; min-height: 60px; }
+.rec-v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.reclist { margin-top: 10px; }
+.recline, .reprow { display: flex; align-items: baseline; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.rd { min-width: 62px; text-align: right; }
+.rn { width: 62px; color: var(--muted); font-size: 14px; }
+.reprow.der strong { color: var(--muted); font-weight: 600; }
+.reprow.none strong { color: var(--faint); }
+.chart.bars .bar { fill: var(--faint); }
+.chart.bars .bar.cur { fill: var(--accent); }
+.chart .lbl.mid { text-anchor: middle; }
+.tcl { margin: 6px 4px 0; }
+.tcl span { flex: 1; }
+.zbar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--card2); margin: 4px 0 8px; }
+.zbar i { display: block; height: 100%; }
+.z1 { background: var(--accent); } .z2 { background: var(--warn); } .z3 { background: var(--bad); }
+.zdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.vol-n { margin-top: 8px; }
