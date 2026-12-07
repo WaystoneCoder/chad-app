@@ -6,9 +6,12 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.5.1 (Phase 6, Stufe 1):
+Version 0.6.0 (Phase 6, Stufe 1):
 
-- Heute: Wochenleiste mit Haken je Einheit, nächste Krafteinheit, nächste Ausdauereinheit, „Als Nächstes“, Check-in, freie Einheit
+- Heute: Wochenleiste mit Haken je Einheit; wischen oder Pfeile blättern zur vorigen und nächsten Woche; ein Tag antippen zeigt seine Einheiten in den großen Kacheln
+- Ausdauereinheit als Blatt mit Zielkarten (Distanz, Puls, Dauer, Leistung), Grenzen, Hinweisen und den letzten drei Einheiten
+- Schutz vor doppelten Einheiten: kein Start bei abgeschlossenem Plan oder laufender Einheit, Rückfrage bei einem Plan für einen späteren Tag, laufende Einheit verwerfen, freie Einheit ohne Satz zählt nicht, erledigte Einheit löschen
+- nächste Krafteinheit, „Als Nächstes“, Check-in, freie Einheit
 - Erledigt: abgeschlossene Einheiten sind grün umrandet und abgehakt, lassen sich nicht neu starten, aber ansehen und korrigieren (Sätze, Härte, Minuten, Beschwerden, Notiz)
 - Abhaken: Ausdauer und andere Aktivitäten ohne Aufzeichnung als erledigt melden; die FIT-Datei kann später folgen
 - Abschluss in drei Schritten (Härte, Beschwerden, Umfang und Notiz), je nach Sportart andere Fragen

@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.5.1';
+const APP_VERSION = '0.6.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
 const PAIN_LABEL = { knee_right: 'Knie', shoulder_right: 'Schulter', achilles_right: 'Achilles' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -65,6 +65,8 @@ const ICONS = {
   trophy: ['M8 4h8v5a4 4 0 0 1-8 0z', 'M8 6H5a3 3 0 0 0 3 4', 'M16 6h3a3 3 0 0 1-3 4', 'M12 13v4', 'M8.5 20h7', 'M10 17h4'],
   flame: ['M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.2 2-4.2 0 2 1 3 2 3 .5-3-1-5 1-8.8z'],
   star: ['M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z'],
+  route: ['M4 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0', 'M16 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0', 'M8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7'],
+  limit: ['M5 5h14', 'M12 20V10', 'M8 14l4-4 4 4'],
 };
 
 // ---------- Speicher ----------
@@ -88,6 +90,7 @@ let calYM = null, exName = null, exQuery = '', exGroup = '', exRange = 365, exPi
 let dateIndex = null;
 let opts = store.get(LS.opts, { sound: true, notify: true });
 let exZone = '';
+let homeOff = 0, homeDay = null, swipe = null;     // Startseite: Woche relativ zur aktuellen, gewählter Tag
 let fin = null, cheer = null, doneId = null, doneBack = 'home';     // Abhaken ohne Aufzeichnung, Abschlussbild, geöffnete erledigte Einheit
 
 // ---------- kleine Helfer ----------
@@ -127,6 +130,8 @@ function toNum(s) { const t = String(s == null ? '' : s).trim().replace(',', '.'
 function addDays(iso, n) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + n); return d.toLocaleDateString('sv-SE'); }
 function dayDiff(a, b) { return Math.round((Date.parse(b + 'T12:00') - Date.parse(a + 'T12:00')) / 864e5); }
 function dayWord(iso) { const td = today(); return iso === td ? 'Heute' : iso === addDays(td, 1) ? 'Morgen' : iso === addDays(td, -1) ? 'Gestern' : weekday(iso) + ' ' + shortDate(iso); }
+function mondayOf(iso) { return addDays(iso, -((new Date(iso + 'T12:00').getDay() + 6) % 7)); }
+function isoWeek(iso) { const d = new Date(iso + 'T12:00'); d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7)); const y0 = new Date(d.getFullYear(), 0, 4, 12); return 1 + Math.round(((d - y0) / 864e5 - 3 + ((y0.getDay() + 6) % 7)) / 7); }
 function shortDate(iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.'; }
 function weekday(iso) { return new Date(iso + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', ''); }
 function parseLoad(s) { const m = String(s || '').match(/(\d+(?:[.,]\d+)?)/); return m ? parseFloat(m[1].replace(',', '.')) : null; }
@@ -182,7 +187,10 @@ async function fetchData() {
   store.set(LS.cockpit, cockpit);
   try { appdata = await getJson('data/app.json'); store.set(LS.appdata, appdata); dateIndex = null; }
   catch (e) { if (e.status !== 404) throw e; }
+  const waiting = new Set(outbox().map(x => x.path));       // gelöschte Einheiten vergessen, sobald das Repo sie nicht mehr führt
+  store.set(LS.gone, goneList().filter(g => waiting.has('inbox/app/sessions/' + g.id + '.json') || (((appdata && appdata.days) || {})[g.date] || []).some(x => x.id === g.id)));
 }
+function goneList() { return store.get(LS.gone, []); }
 let refreshing = false;
 async function refresh(force) {     // Plan und Verlauf nachziehen, ohne eine laufende Einheit oder ein offenes Blatt zu stören
   if (refreshing || !cfg || navigator.onLine === false) return;
@@ -285,7 +293,8 @@ function exercisesOn(date) {
   return dateIndex[date] || [];
 }
 function dayEntries(date) {         // Einheiten eines Tages: Repo, ergänzt um das, was nur das Gerät schon kennt
-  const repo = ((appdata && appdata.days && appdata.days[date]) || []).map(x => Object.assign({}, x));
+  const gone = new Set(goneList().map(g => g.id));
+  const repo = ((appdata && appdata.days && appdata.days[date]) || []).filter(x => !x.id || !gone.has(x.id)).map(x => Object.assign({}, x));
   for (const ses of localSessions()) {
     if (ses.date !== date) continue;
     const sport = ses.sport || 'strength', e = repo.find(x => x.id === ses.id) || repo.find(x => !x.id && x.s === sport && (!x.t || x.t === ses.title));
@@ -332,6 +341,7 @@ function planDone(plan) {
   const loc = localSessions().find(x => (x.sport || 'strength') === 'strength' && x.plan && x.plan.title === plan.title && (plan.date ? x.plan.date === plan.date : x.date === td));
   if (loc) return { date: loc.date, id: loc.id };
   if (plan.date && plan.date <= td) for (let d = plan.date < addDays(td, -21) ? addDays(td, -21) : plan.date; d <= td; d = addDays(d, 1)) { const e = dayEntries(d).find(x => x.s === 'strength' && x.t === plan.title); if (e) return { date: d, id: e.id || null }; }
+  if (goneList().some(g => g.title === plan.title)) return null;     // gerade gelöscht: wieder startbar, auch wenn das Repo noch nicht nachgezogen hat
   return plan.done ? { date: plan.date || td, id: null } : null;
 }
 function cardioDone(c) {
@@ -343,21 +353,28 @@ function cardioDone(c) {
   return null;
 }
 /* Wochenplan aus dem Repo, ergänzt um Einheiten, die bisher nur das Gerät kennt. */
-function weekItems() {
+function weekData(off) {            // off = 0 aktuelle Woche, -1 vorige, 1 nächste
   const doc = cockpit && cockpit.data && cockpit.data['cockpit/weekplan'], td = today();
-  const w = ((doc && doc.weeks) || []).find(x => x.from <= td && td <= x.to);
-  if (!w) return null;
+  const from = addDays(mondayOf(td), 7 * off), to = addDays(from, 6), tdi = dayDiff(from, td);
+  const w = ((doc && doc.weeks) || []).find(x => x.from === from);
+  if (!w) {                        // kein Wochenplan (mehr): zeigen, was gemacht wurde
+    const items = [];
+    for (let i = 0; i < 7; i++) dayEntries(addDays(from, i)).forEach(x => { const sp = SPORT[x.s] ? x.s : 'other'; items.push({ sport: sp, label: x.t || SPORT[sp][1], day: i, done: true }); });
+    return { w: { from, to, goals: {} }, items, today: tdi, planned: false };
+  }
   const items = (w.items || []).map(x => Object.assign({}, x)), known = new Set();
   for (let i = 0; i < 7; i++) (((appdata && appdata.days) || {})[addDays(w.from, i)] || []).forEach(x => { if (x.id) known.add(x.id); });
   for (const ses of localSessions()) {
     if (ses.date < w.from || ses.date > w.to || known.has(ses.id)) continue;
     const sport = ses.sport || 'strength', di = dayDiff(w.from, ses.date), open = items.filter(x => x.sport === sport && !x.done);
-    const hit = open.find(x => x.label === ses.title || (ses.plan && x.label === ses.plan.title)) || open.find(x => x.day === di || x.altDay === di);
+    const hit = open.find(x => x.label === ses.title || (ses.plan && labelMatch(ses.plan.title, x.label))) || open.find(x => x.day === di || x.altDay === di);
     if (hit) { hit.done = true; hit.missed = false; hit.day = di; }
     else if (!items.some(x => x.sport === sport && x.done && x.day === di)) items.push({ sport, label: ses.title, day: di, done: true, extra: true });
   }
-  return { w, items, today: dayDiff(w.from, td) };
+  return { w, items, today: tdi, planned: true };
 }
+function weekItems() { const d = weekData(0); return d.planned ? d : null; }
+function labelMatch(title, label) { return !!title && !!label && title.toLowerCase().startsWith(label.toLowerCase()); }
 function placeDay(x, td) { return (!x.done && x.day < td && x.altDay != null && x.altDay >= td) ? x.altDay : x.day; }
 function nextUp(withToday) {       // was als Nächstes ansteht: erst der Wochenplan, dann die nächste Krafteinheit, dann der Block
   const wk = weekItems(), td = today(), meta = cockpit && cockpit.data && cockpit.data['cockpit/meta'];
@@ -370,8 +387,8 @@ function nextUp(withToday) {       // was als Nächstes ansteht: erst der Wochen
   if (st && st.upcoming && st.upcoming.date > td) return { date: st.upcoming.date, items: [{ sport: 'strength', label: st.upcoming.title }] };
   if (st && st.date && st.date > td) return { date: st.date, items: [{ sport: 'strength', label: st.title }] };
   const seg = meta && meta.block && (meta.block.segments || []).find(x => x.from > td);
-  if (seg) return { date: seg.from, items: [{ sport: 'other', label: seg.deload ? 'Deload-Woche' : meta.block.name + ' · ' + seg.label }] };
-  if (meta && meta.block && meta.block.next && meta.block.next.date > td) return { date: meta.block.next.date, items: [{ sport: 'other', label: meta.block.next.label }] };
+  if (seg) return { date: seg.from, items: [{ sport: 'other', info: true, label: seg.deload ? 'Deload-Woche' : meta.block.name + ' · ' + seg.label }] };
+  if (meta && meta.block && meta.block.next && meta.block.next.date > td) return { date: meta.block.next.date, items: [{ sport: 'other', info: true, label: meta.block.next.label }] };
   return null;
 }
 function cardioLabel(c) {          // „Lauf 1“ statt des Zellentexts aus dem Wochenplan
@@ -397,6 +414,8 @@ function exerciseFromHistory(name) {
            swapped_from: null, swap_reason: null, note: '', sel: null, planW: w, sets };
 }
 function startSession(plan) {
+  if (active) { toast('Es läuft schon eine Einheit'); return; }
+  if (plan && planDone(plan)) { toast('Schon abgeschlossen'); return; }
   const now = new Date(), title = plan ? plan.title : 'Freie Einheit';
   active = {
     id: today() + '-' + slug(title) + '-' + rand4(), date: today(), title, free: !plan, plan: plan ? { title: plan.title, date: plan.date || null } : null,
@@ -408,6 +427,17 @@ function startSession(plan) {
   saveActive(); view = 'session'; render(); keepAwake(); armAlerts();
 }
 function saveActive() { store.set(LS.active, active); }
+function anySetDone() { return !!active && active.exercises.some(e => e.sets.some(x => x.done)); }
+function discardActive(quiet) { clearInterval(restTick); clearNotify(); active = null; store.del(LS.active); if (!quiet) toast('Verworfen'); }
+function leaveSession() {          // eine freie Einheit ohne einen einzigen Satz war nur ein Blick hinein
+  if (active && active.free && !anySetDone()) discardActive(true);
+  show('home');
+}
+function lastDoneMs() { let t = 0; if (active) for (const e of active.exercises) for (const x of e.sets) if (x.done && x.done_at) t = Math.max(t, Date.parse(x.done_at) || 0); return t; }
+function sessionMinutes() {        // liegt der letzte Satz länger zurück (Einheit blieb offen), zählt die Zeit bis zu ihm
+  const last = lastDoneMs(), end = last && Date.now() - last > 20 * 60000 ? last + 2 * 60000 : Date.now();
+  return Math.max(1, Math.round((end - active.startedMs) / 60000));
+}
 function exportSession(extra) {
   return {
     schema: 'chad.session/1', id: active.id, date: active.date, sport: 'strength', title: extra.title || active.title, plan: active.plan,
@@ -496,74 +526,154 @@ function hintsSheet(src) {
 function planDay(plan) { return plan.date ? dayWord(plan.date) : ''; }
 function entryMeta(x) { return [x.m != null ? Math.round(x.m) + '′' : '', x.k != null ? deNum(x.k) + ' km' : ''].filter(Boolean).join(' · '); }
 function openEntry(x, iso) { if (x && x.id) openDone(x.id); else showDay(iso); }
-function weekStrip(wk) {
-  return h('div', { class: 'wstrip', role: 'group', 'aria-label': 'Woche' }, [0, 1, 2, 3, 4, 5, 6].map(i => {
-    const iso = addDays(wk.w.from, i), its = wk.items.filter(x => placeDay(x, wk.today) === i);
-    return h('button', { class: 'wday' + (i === wk.today ? ' today' : ''), 'aria-label': weekday(iso) + ' ' + shortDate(iso) + ': ' + (its.map(x => x.label + (x.done ? ' erledigt' : '')).join(', ') || 'nichts geplant'), onclick: () => showDay(iso) },
-      h('span', { class: 'wl' }, 'MDMDFSS'[i]),
-      h('span', { class: 'wmarks' }, its.length ? its.slice(0, 3).map(x => h('i', { class: 'wm ' + (SPORT[x.sport] ? x.sport : 'other') + (x.done ? ' done' : i < wk.today ? ' missed' : '') + (x.opt && !x.done ? ' opt' : '') }, x.done ? icon('check') : null)) : h('i', { class: 'wm none' })));
-  }));
+function weekNav(d) { const n = Math.max(-26, Math.min(1, homeOff + d)); if (n === homeOff) return; homeOff = n; homeDay = null; render(); }
+function weekStrip(wk, sel) {
+  const box = h('div', { class: 'wkbox' },
+    h('div', { class: 'whead' }, iconBtn('left', 'Vorige Woche', () => weekNav(-1), 'bare sm', { disabled: homeOff <= -26 }),
+      h('button', { class: 'wtitle', 'aria-label': 'Zur aktuellen Woche', onclick: () => { homeOff = 0; homeDay = null; render(); } }, 'KW ' + isoWeek(wk.w.from) + ' · ' + (wk.w.from.slice(5, 7) === wk.w.to.slice(5, 7) ? shortDate(wk.w.from).slice(0, 3) : shortDate(wk.w.from)) + '–' + shortDate(wk.w.to)),
+      iconBtn('right', 'Nächste Woche', () => weekNav(1), 'bare sm', { disabled: homeOff >= 1 })),
+    h('div', { class: 'wstrip', role: 'group', 'aria-label': 'Woche' }, [0, 1, 2, 3, 4, 5, 6].map(i => {
+      const iso = addDays(wk.w.from, i), its = wk.items.filter(x => placeDay(x, wk.today) === i);
+      return h('button', { class: 'wday' + (i === wk.today ? ' today' : '') + (iso === sel ? ' sel' : ''), 'aria-pressed': iso === sel ? 'true' : 'false', 'aria-label': weekday(iso) + ' ' + shortDate(iso) + ': ' + (its.map(x => x.label + (x.done ? ' erledigt' : '')).join(', ') || 'nichts geplant'), onclick: () => { homeDay = iso; render(); } },
+        h('span', { class: 'wl' }, 'MDMDFSS'[i]), h('span', { class: 'wn' }, String(+iso.slice(8, 10))),
+        h('span', { class: 'wmarks' }, its.length ? its.slice(0, 3).map(x => h('i', { class: 'wm ' + (SPORT[x.sport] ? x.sport : 'other') + (x.done ? ' done' : i < wk.today ? ' missed' : '') + (x.opt && !x.done ? ' opt' : '') }, x.done ? icon('check') : null)) : h('i', { class: 'wm none' })));
+    })));
+  box.addEventListener('touchstart', (ev) => { const t = ev.touches[0]; swipe = [t.clientX, t.clientY]; }, { passive: true });
+  box.addEventListener('touchend', (ev) => {       // wischen: nächste oder vorige Woche
+    if (!swipe) return;
+    const t = ev.changedTouches[0], dx = t.clientX - swipe[0], dy = t.clientY - swipe[1]; swipe = null;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > 1.5 * Math.abs(dy)) { ev.preventDefault(); weekNav(dx < 0 ? 1 : -1); }
+  });
+  return box;
 }
-function itemSheet(x) { sheet(x.label || 'Einheit', x.text && x.text !== x.label ? h('p', {}, x.text) : null, h('div', { class: 'metas' }, x.km ? chip(null, deNum(x.km[0]) + '–' + deNum(x.km[1]) + ' km', 'big') : null, x.min && !x.info ? chip('clock', '~' + x.min + '′') : null, x.opt ? chip(null, 'optional') : null, x.key ? chip('star', 'Schlüsseleinheit') : null)); }
+function itemSheet(x, iso) {       // Krafteinheit, für die es noch keinen Plan mit Übungen gibt
+  sheet(x.label || 'Einheit', h('div', { class: 'metas' }, iso ? chip('calendar', dayWord(iso)) : null, x.min && !x.info ? chip('clock', '~' + x.min + '′') : null, x.key ? chip('star', 'Schlüsseleinheit') : null, x.opt ? chip(null, 'optional') : null),
+    x.sport === 'strength' && iso && iso >= today() ? h('p', { class: 'small muted' }, 'Übungen und Lasten folgen mit dem Plan am Vorabend.') : null,
+    x.text && x.text !== x.label ? h('p', { class: 'small muted' }, x.text) : null);
+}
+function openItem(x, iso, wk) { if (x.sport === 'strength' || x.info || !wk) itemSheet(x, iso); else cardioSheet(cardioInfo(x, iso, wk)); }
 function nextCard(nx) {
+  const wk = weekItems();
   return h('div', { class: 'next' }, h('div', { class: 'kicker' }, 'Als Nächstes · ' + dayWord(nx.date)),
-    nx.items.slice(0, 3).map(x => h('button', { class: 'nrow', 'aria-label': 'Als Nächstes: ' + x.label, onclick: () => itemSheet(x) },
+    nx.items.slice(0, 3).map(x => h('button', { class: 'nrow', 'aria-label': 'Als Nächstes: ' + x.label, onclick: () => openItem(x, nx.date, wk) },
       h('span', { class: 'badge-ic sm ' + (x.sport === 'strength' ? '' : SPORT[x.sport] ? x.sport : 'other') }, icon(typeIcon(x.label, x.sport))),
       h('span', { class: 'grow' }, x.label), x.opt ? h('span', { class: 'tag' }, 'optional') : null,
       h('span', { class: 'small muted nowrap' }, x.km ? deNum(x.km[0]) + '–' + deNum(x.km[1]) + ' km' : ''))));
 }
-function viewHome() {
-  const plan = planStrength(), cardio = planCardio(), meta = cockpit && cockpit.data && cockpit.data['cockpit/meta'], td = today();
-  const pd = planDone(plan), cd = cardio && cardio.title ? cardioDone(cardio) : null, wk = weekItems(), todays = dayEntries(td);
-  const kids = [h('div', { class: 'row spread' },
-    h('div', {}, h('div', { class: 'kicker' }, new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })),
-      meta && meta.block ? h('div', { class: 'small muted' }, meta.block.name + ' · ' + meta.block.week + '/' + meta.block.weeks) : null), syncDot())];
-  if (wk) kids.push(weekStrip(wk));
+/* Was an einem Tag ansteht und was gemacht wurde, in den großen Kacheln der Startseite. compact: Wochenübersicht. */
+function dayBlocks(iso, wk, compact) {
+  const td = today(), isToday = iso === td, plan = planStrength(), pd = planDone(plan), out = [], ents = dayEntries(iso), di = dayDiff(wk.w.from, iso);
+  const open = wk.items.filter(x => !x.done && placeDay(x, wk.today) === di), past = iso < td;
+  const planHere = !!plan && !pd && (plan.date ? (plan.date === iso || (isToday && plan.date < td)) : isToday);
+  const liveSame = !!active && !!active.plan && !!plan && active.plan.title === plan.title;
   let heroEntry = null;
-  if (active) {
-    const all = active.exercises.reduce((a, e) => a + e.sets.filter(s => s.set_type === 'work').length, 0), done = active.exercises.reduce((a, e) => a + e.sets.filter(s => s.set_type === 'work' && s.done).length, 0);
-    kids.push(h('button', { class: 'hero live', 'aria-label': active.title + ' fortsetzen', onclick: () => { view = 'session'; render(); keepAwake(); armAlerts(); } },
-      h('span', { class: 'badge-ic' }, icon(typeIcon(active.title))), h('div', { class: 'kicker' }, 'Läuft · ' + done + '/' + all), h('div', { class: 'big' }, active.title), h('span', { class: 'go' }, icon('play'))));
-  } else if (plan && pd) {         // abgehakt: nicht neu startbar, nur noch ansehen und korrigieren
-    heroEntry = (pd.date === td ? todays : dayEntries(pd.date)).find(x => x.s === 'strength' && (!pd.id || x.id === pd.id)) || {};
-    kids.push(h('button', { class: 'hero done', 'aria-label': plan.title + ' erledigt, ansehen', onclick: () => openEntry({ id: pd.id }, pd.date) },
-      h('span', { class: 'badge-ic ok' }, icon('check')),
-      h('div', { class: 'kicker' }, ['Erledigt', dayWord(pd.date), heroEntry.m != null ? Math.round(heroEntry.m) + '′' : ''].filter(Boolean).join(' · ')),
-      h('div', { class: 'big' }, plan.title), h('span', { class: 'go ghosted' }, icon(pd.id ? 'note' : 'right'))));
-  } else if (plan) {
+  if (isToday && active) {
+    const all = active.exercises.reduce((a, e) => a + e.sets.filter(x => x.set_type === 'work').length, 0), done = active.exercises.reduce((a, e) => a + e.sets.filter(x => x.set_type === 'work' && x.done).length, 0);
+    const stale = active.date !== td, dup = active.plan ? planDone({ title: active.plan.title, date: active.plan.date }) : null;
+    out.push(h('button', { class: 'hero live', 'aria-label': active.title + ' fortsetzen', onclick: () => { view = 'session'; render(); keepAwake(); armAlerts(); } },
+      h('span', { class: 'badge-ic' }, icon(typeIcon(active.title))), h('div', { class: 'kicker' }, (stale ? 'Offen seit ' + weekday(active.date) + ' ' + shortDate(active.date) : 'Läuft') + ' · ' + done + '/' + all), h('div', { class: 'big' }, active.title), h('span', { class: 'go' }, icon('play'))));
+    out.push(h('div', { class: 'livebar' }, dup ? h('span', { class: 'small warnt grow' }, 'Schon abgeschlossen (' + dayWord(dup.date) + '). Verwerfen, damit nichts doppelt gespeichert wird.') : stale ? h('span', { class: 'small muted grow' }, 'Nicht von heute. Fortsetzen oder verwerfen.') : h('span', { class: 'grow' }),
+      h('button', { class: 'link danger', 'aria-label': 'Laufende Einheit verwerfen', onclick: (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.replaceChildren(icon('trash'), 'Wirklich verwerfen?'); return; } discardActive(); render(); } }, icon('trash'), 'Verwerfen')));
+  }
+  if (planHere && !(isToday && liveSame)) {
     const min = planMinutes(plan);
-    kids.push(h('button', { class: 'hero', 'aria-label': plan.title + ' ansehen', onclick: () => show('preview') },
-      h('span', { class: 'badge-ic' }, icon(typeIcon(plan.title))),
-      h('div', { class: 'kicker' }, [planDay(plan), min ? min + '′' : ''].filter(Boolean).join(' · ')),
-      h('div', { class: 'big' }, plan.title), h('span', { class: 'go' }, icon('right'))));
-  } else {
-    kids.push(h('div', { class: 'hero flat' }, h('span', { class: 'badge-ic' }, icon('dumbbell')), h('div', { class: 'big muted' }, 'Kein Plan')));
+    out.push(h('button', { class: compact ? 'tile wide' : 'hero', 'aria-label': plan.title + ' ansehen', onclick: () => show('preview') },
+      h('span', { class: 'badge-ic' + (compact ? ' sm' : '') }, icon(typeIcon(plan.title))),
+      compact ? h('div', { class: 'grow' }, h('div', {}, plan.title), h('div', { class: 'small muted' }, min ? '~' + min + '′' : ''))
+        : [h('div', { class: 'kicker' }, [dayWord(plan.date || iso), min ? min + '′' : ''].filter(Boolean).join(' · ')), h('div', { class: 'big' }, plan.title)],
+      compact ? icon('right', 'faint') : h('span', { class: 'go' }, icon('right'))));
+  } else if (plan && pd && pd.date === iso) {       // abgehakt: nicht neu startbar, nur noch ansehen und korrigieren
+    heroEntry = ents.find(x => x.s === 'strength' && (!pd.id || x.id === pd.id)) || null;
+    if (!compact) out.push(h('button', { class: 'hero done', 'aria-label': plan.title + ' erledigt, ansehen', onclick: () => openEntry({ id: pd.id }, pd.date) },
+      h('span', { class: 'badge-ic ok' }, icon('check')),
+      h('div', { class: 'kicker' }, ['Erledigt', dayWord(pd.date), heroEntry && heroEntry.m != null ? Math.round(heroEntry.m) + '′' : ''].filter(Boolean).join(' · ')),
+      h('div', { class: 'big' }, plan.title), h('span', { class: 'go ghosted' }, icon(pd.id ? 'note' : 'right'))));
+    else heroEntry = null;
   }
-  if (cardio && cardio.title && !cd && (!cardio.date || cardio.date <= td)) {      // spätere Ausdauereinheiten stehen unter „Als Nächstes“
-    const t = (cardio.targets || [])[0];
-    kids.push(h('button', { class: 'tile wide', 'aria-label': cardioLabel(cardio) + ' ansehen', onclick: () => cardioSheet(cardio) },
-      h('span', { class: 'badge-ic sm ' + (cardio.sport || 'other') }, icon(typeIcon('', cardio.sport || 'other'))),
-      h('div', { class: 'grow' }, h('div', {}, cardioLabel(cardio)), h('div', { class: 'small muted' }, [cardio.when, t ? deNum(t.lo) + '–' + deNum(t.hi) + ' ' + (t.unit || '') : ''].filter(Boolean).join(' · '))), icon('right', 'faint')));
+  open.forEach(x => {
+    const str = x.sport === 'strength', sp = str ? '' : SPORT[x.sport] ? x.sport : 'other';
+    if (str && ((planHere && labelMatch(plan.title, x.label)) || (isToday && active && labelMatch(active.title, x.label)))) return;      // steht schon oben
+    const sub = [x.km ? deNum(x.km[0]) + '–' + deNum(x.km[1]) + ' km' : '', x.min ? '~' + x.min + '′' : '', past ? 'offen' : ''].filter(Boolean).join(' · ');
+    if (str && !compact) out.push(h('button', { class: 'hero soft' + (past ? ' missed' : ''), 'aria-label': x.label + ' ansehen', onclick: () => openItem(x, iso, wk) },
+      h('span', { class: 'badge-ic' }, icon(typeIcon(x.label))), h('div', { class: 'kicker' }, [dayWord(iso), sub].filter(Boolean).join(' · ')), h('div', { class: 'big' }, x.label), h('span', { class: 'go ghosted' }, icon('right'))));
+    else out.push(h('button', { class: 'tile wide' + (past ? ' missed' : ''), 'aria-label': x.label + ' ansehen', onclick: () => openItem(x, iso, wk) },
+      h('span', { class: 'badge-ic sm ' + sp }, icon(typeIcon(x.label, x.sport))),
+      h('div', { class: 'grow' }, h('div', {}, x.label), h('div', { class: 'small muted' }, sub)), x.opt ? h('span', { class: 'tag' }, 'optional') : null, icon('right', 'faint')));
+  });
+  if (isToday && !wk.planned) {    // ohne Wochenplan: die nächste Ausdauereinheit aus dem Repo
+    const c = planCardio();
+    if (c && c.title && !cardioDone(c) && (!c.date || c.date <= td)) { const x = { sport: c.sport || 'other', label: cardioLabel(c), text: c.text }, sp = SPORT[x.sport] ? x.sport : 'other';
+      out.push(h('button', { class: 'tile wide', 'aria-label': x.label + ' ansehen', onclick: () => cardioSheet(cardioInfo(x, c.date || td, wk)) }, h('span', { class: 'badge-ic sm ' + sp }, icon(typeIcon('', x.sport))), h('div', { class: 'grow' }, x.label), icon('right', 'faint'))); }
   }
-  todays.filter(x => x !== heroEntry).forEach(x => {      // sonst heute erledigt
+  ents.filter(x => x !== heroEntry).forEach(x => {
     const sp = SPORT[x.s] ? x.s : 'other';
-    kids.push(h('button', { class: 'tile wide donerow', 'aria-label': (x.t || SPORT[sp][1]) + ' erledigt, ansehen', onclick: () => openEntry(x, td) },
+    out.push(h('button', { class: 'tile wide donerow', 'aria-label': (x.t || SPORT[sp][1]) + ' erledigt, ansehen', onclick: () => openEntry(x, iso) },
       h('span', { class: 'badge-ic sm ' + (sp === 'strength' ? '' : sp) }, icon(typeIcon(x.t, x.s))),
       h('div', { class: 'grow' }, h('div', {}, x.t || SPORT[sp][1]), h('div', { class: 'small muted' }, entryMeta(x))), icon('check', 'okc')));
   });
-  const nx = nextUp(false);
-  if (nx) kids.push(nextCard(nx));
-  kids.push(h('div', { class: 'tiles three' },
-    h('button', { class: 'tile', 'aria-label': 'Check-in', onclick: () => show('checkin') }, icon('heart'), h('span', {}, 'Check-in')),
-    active ? null : h('button', { class: 'tile', 'aria-label': 'Freie Einheit', onclick: () => startSession(null) }, icon('dumbbell'), h('span', {}, 'Frei')),
-    h('button', { class: 'tile', 'aria-label': 'Aktivität abhaken', onclick: () => sheet('Abhaken', h('div', { class: 'tiles three' }, ['run', 'ride', 'other'].map(k => h('button', { class: 'tile', 'aria-label': SPORT[k][1] + ' abhaken', onclick: () => startCheckoff(k, null) }, icon(SPORT[k][0]), h('span', {}, SPORT[k][1]))))) }, icon('check'), h('span', {}, 'Abhaken'))));
+  if (!out.length && !compact) out.push(h('div', { class: 'hero flat' }, h('span', { class: 'badge-ic other' }, icon('moon')), h('div', { class: 'big muted' }, past ? 'Nichts eingetragen' : 'Frei')));
+  return out;
+}
+function viewHome() {
+  const meta = cockpit && cockpit.data && cockpit.data['cockpit/meta'], td = today(), wk = weekData(homeOff);
+  const sel = homeDay || (homeOff === 0 ? td : null), onToday = sel === td;
+  const head = sel ? new Date(sel + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : (homeOff < 0 ? 'Vergangene Woche' : 'Kommende Woche');
+  const kids = [h('div', { class: 'row spread' },
+    h('div', {}, h('div', { class: 'kicker' }, head),
+      meta && meta.block && onToday ? h('div', { class: 'small muted' }, meta.block.name + ' · ' + meta.block.week + '/' + meta.block.weeks) : null,
+      onToday ? null : h('button', { class: 'link back', 'aria-label': 'Zurück zu heute', onclick: () => { homeOff = 0; homeDay = null; render(); } }, icon('undo'), 'Heute')), syncDot()),
+    weekStrip(wk, sel)];
+  if (sel) kids.push(dayBlocks(sel, wk, false));
+  else {                           // andere Woche ohne gewählten Tag: alle Tage untereinander
+    let any = false;
+    for (let i = 0; i < 7; i++) { const iso = addDays(wk.w.from, i), bl = dayBlocks(iso, wk, true); if (bl.length) { any = true; kids.push(h('div', { class: 'kicker sep' }, weekday(iso) + ' ' + shortDate(iso)), bl); } }
+    if (!any) kids.push(h('div', { class: 'hero flat' }, h('span', { class: 'badge-ic other' }, icon('calendar')), h('div', { class: 'big muted' }, homeOff > 0 ? 'Noch nicht geplant' : 'Keine Einträge')));
+  }
+  if (onToday) {
+    const nx = nextUp(false);
+    if (nx) kids.push(nextCard(nx));
+    kids.push(h('div', { class: 'tiles three' },
+      h('button', { class: 'tile', 'aria-label': 'Check-in', onclick: () => show('checkin') }, icon('heart'), h('span', {}, 'Check-in')),
+      active ? null : h('button', { class: 'tile', 'aria-label': 'Freie Einheit', onclick: () => startSession(null) }, icon('dumbbell'), h('span', {}, 'Frei')),
+      h('button', { class: 'tile', 'aria-label': 'Aktivität abhaken', onclick: () => sheet('Abhaken', h('div', { class: 'tiles three' }, ['run', 'ride', 'other'].map(k => h('button', { class: 'tile', 'aria-label': SPORT[k][1] + ' abhaken', onclick: () => startCheckoff(k, null) }, icon(SPORT[k][0]), h('span', {}, SPORT[k][1]))))) }, icon('check'), h('span', {}, 'Abhaken'))));
+  }
   return h('div', { class: 'page' }, kids);
 }
-function cardioSheet(c) {
-  sheet(cardioLabel(c), h('div', { class: 'metas' }, (c.targets || []).map(x => chip(null, deNum(x.lo) + '–' + deNum(x.hi) + ' ' + (x.unit || ''), 'big'))),
-    (c.targets || []).filter(x => x.max != null).map(x => h('p', { class: 'small muted' }, x.l + ' höchstens ' + deNum(x.max) + ' ' + (x.unit || ''))),
-    c.text ? h('p', { class: 'small muted' }, c.text) : null,
-    h('button', { class: 'primary', 'aria-label': 'Als erledigt abhaken', onclick: () => startCheckoff(c.sport || 'other', c) }, icon('check'), 'Erledigt'));
+/* Ausdauereinheit aus dem Wochenplan, ergänzt um die Zielwerte der nächsten Einheit aus dem Repo, wenn es dieselbe ist. */
+function cardioInfo(x, iso, wk) {
+  const c = planCardio(), same = !!c && c.sport === x.sport && c.date === iso, tg = (l) => (same ? (c.targets || []).find(t => t.l === l) : null) || null;
+  const d = tg('Distanz'), p = tg('Puls'), du = tg('Dauer'), w = tg('Leistung'), goal = (wk && wk.w.goals && wk.w.goals.run && wk.w.goals.run.text) || '';
+  const hr = x.sport === 'run' ? goal.match(/Puls (\d+)\s*[–-]\s*(\d+)(?:[^;|]*?nie über (\d+))?/) : null, pace = x.sport === 'run' ? goal.match(/km 1[^;·|]*?(\d:\d\d(?:\s*[–-]\s*\d:\d\d)?)/) : null;
+  const tags = [];
+  ((x.text || '').match(/\(([^()]+)\)/g) || []).forEach(m => m.slice(1, -1).split(/[;,]/).forEach(t => { t = t.trim(); if (t && t.length <= 44) tags.push(t); }));
+  const last = same && (c.last || []).length ? c.last : allDates().reverse().reduce((a, dt) => { if (a.length < 3 && dt <= today()) dayEntries(dt).forEach(e => { if (e.s === x.sport && a.length < 3 && (e.k || e.m)) a.push({ d: dt, km: e.k, min: e.m, srpe: e.r }); }); return a; }, []);
+  const spike = d && (d.marks || []).find(m => /Spike/.test(m.l));
+  return { x, iso, sport: x.sport, label: x.label, opt: !!x.opt, key: !!x.key, est: x.min || null,
+    km: x.km || (d ? [d.lo, d.hi] : null), kmMax: x.max != null ? x.max : d ? d.max : null, spike: spike ? spike.v : null,
+    hr: p ? [p.lo, p.hi] : hr ? [+hr[1], +hr[2]] : null, hrMax: p ? p.max : hr && hr[3] ? +hr[3] : null,
+    min: du ? [du.lo, du.hi] : null, w: w ? [w.lo, w.hi] : null, wMax: w ? w.max : null,
+    pace: pace ? pace[1].replace(/\s/g, '') : null, over: same ? c.over : null, tags, last, text: x.text || '', c: same ? c : null };
+}
+function targetCard(ic, cls, value, unit, max) {
+  return h('div', { class: 'tcard ' + cls }, h('span', { class: 'tc-ic' }, icon(ic)), h('div', { class: 'tc-v' }, value, h('span', { class: 'tc-u' }, unit)),
+    max != null ? h('div', { class: 'tc-max' }, icon('limit'), 'max ' + deNum(max)) : null);
+}
+function cardioSheet(ci) {
+  const sp = SPORT[ci.sport] ? ci.sport : 'other', rng = (a) => a[0] == null ? '≤ ' + deNum(a[1]) : deNum(a[0]) + '–' + deNum(a[1]);
+  const cards = [ci.km ? targetCard('route', sp, rng(ci.km), 'km', ci.kmMax) : null, ci.min ? targetCard('clock', sp, rng(ci.min), 'min', null) : null,
+    ci.w ? targetCard('bolt', sp, rng(ci.w), 'W', ci.wMax) : null, ci.hr ? targetCard('heart', 'hr', rng(ci.hr), 'bpm', ci.hrMax) : null].filter(Boolean);
+  const facts = [ci.est && !ci.min ? ['clock', '~' + ci.est + '′'] : null, ci.pace ? ['gauge', 'km 1: ' + ci.pace + ' /km'] : null,
+    ci.over && ci.hrMax ? ['heart', 'über ' + ci.hrMax + ': ' + ci.over] : null, ci.spike ? ['limit', 'Grenze ' + deNum(Math.round(ci.spike * 10) / 10) + ' km'] : null].filter(Boolean);
+  sheet(ci.label,
+    h('div', { class: 'row csh' }, h('span', { class: 'badge-ic ' + sp }, icon(typeIcon(ci.label, ci.sport))),
+      h('div', { class: 'grow' }, h('div', { class: 'kicker' }, weekday(ci.iso) + ' ' + shortDate(ci.iso) + (ci.iso === today() ? ' · heute' : '')), h('div', { class: 'metas tight' }, ci.key ? chip('star', 'Schlüssel') : null, ci.opt ? chip(null, 'optional') : null))),
+    cards.length ? h('div', { class: 'tcards n' + Math.min(cards.length, 3) }, cards) : null,
+    facts.length ? h('div', { class: 'facts' }, facts.map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))) : null,
+    ci.tags.length ? h('div', { class: 'ctags' }, ci.tags.map(t => h('span', { class: 'tag' }, t))) : null,
+    ci.last.length ? [h('div', { class: 'kicker sep' }, 'Zuletzt'), h('div', { class: 'lastrow' }, ci.last.map(l => h('div', { class: 'lastc' }, h('div', { class: 'small muted' }, weekday(l.d) + ' ' + shortDate(l.d)),
+      h('div', { class: 'lc-v' }, l.km != null ? deNum(Math.round(l.km * 10) / 10) + ' km' : Math.round(l.min) + '′'), h('div', { class: 'small muted' }, [l.km != null && l.min ? Math.round(l.min) + '′' : '', l.hr ? '♥ ' + Math.round(l.hr) : ''].filter(Boolean).join(' · ')))))] : null,
+    !cards.length && ci.text ? h('p', { class: 'small muted' }, ci.text) : null,
+    ci.iso <= today() ? h('button', { class: 'primary', 'aria-label': 'Als erledigt abhaken', onclick: () => startCheckoff(ci.sport || 'other', { sport: ci.sport, date: ci.iso, title: ci.label, targets: ci.km ? [{ unit: 'km', lo: ci.km[0] }] : [], label: ci.label, est: ci.est }) }, icon('check'), 'Erledigt') : null);
 }
 
 // ---------- Vorschau ----------
@@ -581,9 +691,19 @@ function viewPreview() {
     (plan.ex || []).some(e => e.opt) ? [h('div', { class: 'kicker sep' }, 'Add-ons'), h('div', { class: 'plist' }, plan.ex.filter(e => e.opt).map(row))] : null);
 }
 function previewNav() {
-  const plan = planStrength(), pd = planDone(plan);
+  const plan = planStrength(), pd = planDone(plan), td = today();
   if (pd) return h('nav', { class: 'stepnav' }, h('button', { class: 'primary quiet', 'aria-label': 'Erledigt, ansehen', onclick: () => openEntry({ id: pd.id }, pd.date) }, icon('check'), 'Erledigt'));
-  return h('nav', { class: 'stepnav' }, h('button', { class: 'primary', 'aria-label': 'Starten', onclick: () => startSession(plan) }, icon('play', 'fill'), 'Start'));
+  if (active) {
+    const same = active.plan && active.plan.title === plan.title;
+    return h('nav', { class: 'stepnav' }, h('button', { class: 'primary' + (same ? '' : ' quiet'), 'aria-label': same ? 'Fortsetzen' : 'Laufende Einheit zuerst beenden', onclick: () => { if (same) { view = 'session'; render(); keepAwake(); armAlerts(); } else show('home'); } },
+      icon(same ? 'play' : 'info', same ? 'fill' : ''), same ? 'Fortsetzen' : 'Erst „' + active.title + '“ beenden'));
+  }
+  const early = plan.date && plan.date > td;
+  return h('nav', { class: 'stepnav' }, h('button', { class: 'primary', 'aria-label': 'Starten', onclick: (ev) => {
+    const b = ev.currentTarget;
+    if (early && !b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('warn'); b.replaceChildren(icon('play', 'fill'), 'Für ' + dayWord(plan.date) + ' geplant. Jetzt starten?'); return; }
+    startSession(plan);
+  } }, icon('play', 'fill'), 'Start'));
 }
 
 // ---------- Einheit: ein Satz im Fokus ----------
@@ -686,7 +806,7 @@ function viewSession() {
   const clock = h('span', { class: 'clock small' }), tick = () => { clock.textContent = Math.floor((Date.now() - active.startedMs) / 60000) + (active.plannedMin ? '/' + active.plannedMin : '') + '′'; };
   clearInterval(clockInt); clockInt = setInterval(tick, 15000); tick();
   return h('div', { class: 'page' },
-    h('div', { class: 'row spread' }, iconBtn('down', 'Zur Übersicht', () => show('home'), 'bare'),
+    h('div', { class: 'row spread' }, iconBtn('down', 'Zur Übersicht', leaveSession, 'bare'),
       h('div', { class: 'dots' }, all.map((s, i) => h('button', { class: 'dot' + (i === active.step ? ' cur' : '') + (stepDone(s) ? ' done' : ''), 'aria-label': 'Schritt ' + (i + 1), onclick: () => go(i) }))), clock),
     !st ? h('div', { class: 'empty' }, h('button', { class: 'ib accent xl', 'aria-label': 'Übung hinzufügen', onclick: () => pickExercise('Übung', addExercise) }, icon('plus')))
       : st.type === 'warmup' ? warmupStep() : exerciseStep(st.e));
@@ -889,15 +1009,16 @@ function bigScale(values, get, set) {
 }
 function startCheckoff(sport, c) {   // Ausdauer oder andere Aktivität ohne Aufzeichnung abhaken; die FIT-Datei kann später folgen
   const wk = weekItems(), it = wk && wk.items.find(x => x.sport === sport && !x.done && placeDay(x, wk.today) === wk.today);
-  fin = { sport, title: c ? cardioLabel(c) : (it && it.label) || SPORT[sport][1], named: !!(c || it), plan: c ? { title: cardioLabel(c), date: c.date || null } : it ? { title: it.label, date: null } : null,
-          date: today(), step: 0, srpe: null, duration_min: (it && it.min) || (sport === 'ride' ? 60 : sport === 'run' ? 35 : 45), distance_km: null,
+  const name = c ? (c.label || cardioLabel(c)) : (it && it.label) || SPORT[sport][1];
+  fin = { sport, title: name, named: !!(c || it), plan: c ? { title: name, date: c.date || null } : it ? { title: it.label, date: null } : null,
+          date: today(), step: 0, srpe: null, duration_min: (c && c.est) || (it && it.min) || (sport === 'ride' ? 60 : sport === 'run' ? 35 : 45), distance_km: null,
           kmStart: (c && (c.targets || []).find(x => x.unit === 'km') || {}).lo || (it && it.km && it.km[0]) || (sport === 'ride' ? 30 : 5), pain: {}, note: '' };
   closeSheet(); show('finish');
 }
 /* Abschluss in drei Schritten, je eine Frage: Härte, Beschwerden, Umfang und Notiz. */
 function viewFinish() {
   const cardio = !!fin;
-  const f = fin || active.finish || (active.finish = { srpe: null, duration_min: Math.max(1, Math.round((Date.now() - active.startedMs) / 60000)), note: '', pain: {}, title: active.title });
+  const f = fin || active.finish || (active.finish = { srpe: null, duration_min: sessionMinutes(), note: '', pain: {}, title: active.title });
   if (f.step == null) f.step = 0;
   const sport = cardio ? f.sport : 'strength', pains = PAIN_BY_SPORT[sport] || PAIN_BY_SPORT.other;
   const keep = () => { if (!cardio) saveActive(); };
@@ -938,6 +1059,8 @@ function viewFinish() {
         if (f.distance_km) out.distance_km = f.distance_km;
       } else {
         if (!nSets) { msg.textContent = 'Noch kein Satz.'; return; }
+        const dup = active.plan ? planDone({ title: active.plan.title, date: active.plan.date }) : null;
+        if (dup && !f.dupOk) { f.dupOk = true; msg.textContent = 'Diese Einheit ist schon abgeschlossen (' + dayWord(dup.date) + '). Nochmal tippen speichert sie zusätzlich; sonst unten verwerfen.'; return; }
         out = exportSession({ duration_min: f.duration_min, srpe: f.srpe, note: f.note, pain: f.pain, title: active.free ? f.title : null });
         const must = active.exercises.filter(e => !e.opt);
         complete = !active.free && must.length > 0 && must.every(e => !e.swapped_from && e.sets.filter(x => x.set_type === 'work').every(x => x.done));
@@ -1076,12 +1199,14 @@ function summarySheet(ses) {
     pains.map(([key, label]) => field('pulse', label, scale(R0, () => (key in d.pain ? d.pain[key] : null), v => { if (v == null) delete d.pain[key]; else d.pain[key] = v; }))),
     note,
     h('button', { class: 'primary', 'aria-label': 'Änderung speichern', onclick: () => { ses.srpe = d.srpe; ses.duration_min = d.duration_min; if (d.distance_km) ses.distance_km = d.distance_km; else delete ses.distance_km; ses.pain = d.pain; ses.note = note.value.trim(); commitEdit(ses); } }, icon('check')),
-    !(ses.exercises || []).length ? h('p', { class: 'center' }, h('button', { class: 'link danger', 'aria-label': 'Eintrag löschen', onclick: (ev) => {
-      const b = ev.currentTarget;
-      if (!b.dataset.sure) { b.dataset.sure = '1'; b.replaceChildren(icon('trash'), 'Wirklich löschen?'); return; }
+    h('p', { class: 'center' }, h('button', { class: 'link danger', 'aria-label': 'Eintrag löschen', onclick: (ev) => {
+      const b = ev.currentTarget, n = (ses.exercises || []).reduce((a, e) => a + e.sets.length, 0), step = +(b.dataset.sure || 0);
+      if (step === 0) { b.dataset.sure = '1'; b.replaceChildren(icon('trash'), n ? 'Einheit mit ' + n + ' Sätzen löschen?' : 'Wirklich löschen?'); return; }
+      if (step === 1 && n) { b.dataset.sure = '2'; b.replaceChildren(icon('trash'), 'Endgültig löschen'); return; }
       store.set(LS.sessions, localSessions().filter(x => x.id !== ses.id)); dateIndex = null; queueDelete('inbox/app/sessions/' + ses.id + '.json');
+      store.set(LS.gone, goneList().filter(g => g.id !== ses.id).concat([{ id: ses.id, date: ses.date, title: (ses.plan && ses.plan.title) || ses.title }]));
       closeSheet(); view = doneBack; render(); toast('Gelöscht'); flush();
-    } }, icon('trash'), 'Löschen')) : null));
+    } }, icon('trash'), 'Löschen'))));
   draw();
   sheet('Korrigieren', box);
 }
@@ -1262,6 +1387,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
   navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'skip-rest') endRest(); });
 }
+if (active && active.free && !anySetDone() && Date.now() - active.startedMs > 30 * 60000) discardActive(true);
 if (active && active.rest) { if (restLeft() > 0) { clearInterval(restTick); restTick = setInterval(tickRest, 250); } else active.rest = null; }
 render();
 if (cfg) refresh(!appdata || !appdata.places);

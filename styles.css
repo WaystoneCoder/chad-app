@@ -326,3 +326,48 @@ button.dayrow { cursor: pointer; }
 .ib.sure { color: var(--bad); }
 
 @media (prefers-reduced-motion: reduce) { .bigcheck, .bc-ring, .bc-tick, .hl { animation: none; stroke-dashoffset: 0; } #confetti { display: none; } }
+
+/* 0.6.0: Wochen blättern, Tag wählen, Laufansicht */
+.wkbox { margin-top: 14px; touch-action: pan-y; }
+.whead { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.wtitle { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.wtitle .tag { background: var(--accent); color: var(--accent-ink); }
+.ib.sm { width: 40px; height: 40px; }
+.ib.sm .ic { width: 20px; height: 20px; }
+.wkbox .wstrip { margin-top: 4px; }
+.wday { gap: 3px; padding: 8px 0 9px; min-height: 72px; }
+.wn { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.wday.sel { background: var(--card2); box-shadow: inset 0 0 0 2px var(--accent); }
+.wday.today .wn { color: var(--accent); }
+.wday.today:not(.sel) { box-shadow: inset 0 0 0 1.5px var(--faint); }
+.link.back { min-height: 36px; color: var(--accent); font-weight: 600; }
+.hero.soft { background: var(--card); padding-bottom: 26px; }
+.hero.soft .badge-ic { background: var(--card2); color: var(--text); }
+.missed { opacity: 0.55; }
+.livebar { display: flex; align-items: center; gap: 12px; margin: 0 4px 6px; }
+.warnt { color: var(--warn); }
+.primary.warn { background: var(--warn); font-size: 15px; }
+
+.csh { margin-bottom: 14px; }
+.tcards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tcards.n1 { grid-template-columns: 1fr; }
+.tcards.n3 { grid-template-columns: 1fr 1fr 1fr; }
+.tcard { background: var(--card2); border-radius: var(--radius); padding: 14px 14px 12px; min-width: 0; }
+.tc-ic { width: 34px; height: 34px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 157, 77, 0.16); color: var(--run); margin-bottom: 10px; }
+.tcard.ride .tc-ic { background: rgba(90, 169, 255, 0.16); color: var(--ride); }
+.tcard.other .tc-ic { background: var(--card); color: var(--muted); }
+.tcard.hr .tc-ic { background: rgba(255, 107, 107, 0.16); color: var(--bad); }
+.tc-ic .ic { width: 18px; height: 18px; }
+.tc-v { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tcards.n3 .tc-v { font-size: 19px; }
+.tc-u { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+.tc-max { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 13px; color: var(--warn); font-variant-numeric: tabular-nums; }
+.tc-max .ic { width: 15px; height: 15px; }
+.facts { display: grid; gap: 2px; margin-top: 14px; }
+.fact { display: flex; align-items: center; gap: 12px; min-height: 36px; font-size: 15px; }
+.fact .ic { width: 20px; height: 20px; color: var(--muted); flex: none; }
+.ctags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.ctags .tag { font-size: 12px; font-weight: 600; padding: 5px 9px; border-radius: 10px; }
+.lastrow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+.lastc { background: var(--card2); border-radius: 14px; padding: 10px 12px; min-width: 0; }
+.lc-v { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0; }
