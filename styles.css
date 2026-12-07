@@ -421,3 +421,20 @@ button.dayrow { cursor: pointer; }
 .z1 { background: var(--accent); } .z2 { background: var(--warn); } .z3 { background: var(--bad); }
 .zdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
 .vol-n { margin-top: 8px; }
+
+/* 0.8.0: Verschieben und Einheiten je Woche */
+.pill.wide.move { margin-top: 14px; }
+.pill.wide.move .ic { color: var(--text); }
+.mdays { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 6px 0 14px; }
+.mday { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 9px; border-radius: 14px; background: var(--card2); min-height: 72px; }
+.mday:disabled { opacity: 0.32; }
+.mday.cur { opacity: 1; box-shadow: inset 0 0 0 1.5px var(--faint); background: none; }
+.mday.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+.mdot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-top: 5px; }
+.mday.warn .mdot { background: var(--warn); }
+.mday .mi { width: 14px; height: 14px; color: var(--muted); margin-top: 1px; }
+.mday.warn .mi { color: var(--warn); }
+.mto { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; font-size: 16px; }
+.mto .ic { width: 18px; height: 18px; color: var(--accent); }
+.fact.warnt .ic { color: var(--warn); }
+.wtitle .ic { width: 16px; height: 16px; }

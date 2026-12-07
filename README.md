@@ -6,7 +6,10 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.7.0 (Phase 6, Stufe 1):
+Version 0.8.0 (Phase 6, Stufe 1):
+
+- Einheiten verschieben, tauschen oder für die Woche streichen (im Blatt der Einheit und in der Vorschau), mit Hinweisen nach den Regeln zur Wochenverteilung; die App zeigt die Änderung sofort, das Repo übernimmt sie in den Wochenplan
+- Zahl der Kraft- und Laufeinheiten je Woche wünschen (Tipp auf die Wochenzeile); geplant wird von Chad
 
 - Fortschritt (früher Verlauf): Einstieg über Kraft, Lauf und Rad; neue Bestwerte der letzten 30 Tage
 - Kraft: Sätze je Muskel gegen den Zielbereich, Muskelgruppen als Kacheln mit Symbol, Übungen mit Mini-Graph
