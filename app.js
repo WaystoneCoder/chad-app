@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.10.1';
+const APP_VERSION = '0.11.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
 const PAIN_LABEL = { knee_right: 'Knie', shoulder_right: 'Schulter', achilles_right: 'Achilles' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -56,6 +56,11 @@ const ICONS = {
   // Einheitentypen
   dumbbell: ['M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12'],
   disc: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z', 'M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z'],
+  eq_bar: ['M2 12h20', 'M5.5 8v8', 'M8.5 6v12', 'M15.5 6v12', 'M18.5 8v8'],
+  eq_ez: ['M2 12h4l1.5-1.5 2 3 2.5-3 2.5 3 2-3L18 12h4', 'M5 9v6', 'M19 9v6'],
+  eq_db: ['M5 9v6', 'M8 7v10', 'M16 7v10', 'M19 9v6', 'M8 12h8'],
+  eq_stack: ['M6 4h9v4H6z', 'M6 10h9v4H6z', 'M6 16h9v4H6z', 'M15 12h5'],
+  eq_body: ['M12 3.5a2 2 0 1 0 0 4a2 2 0 1 0 0-4z', 'M12 8.5v6.5', 'M7 11h10', 'M9 21l3-6 3 6'],
   push: ['M12 20V6', 'M6 12l6-6 6 6'],
   pull: ['M12 4v14', 'M6 12l6 6 6-6'],
   upper: ['M8 20V7M4 11l4-4 4 4', 'M16 4v13M12 13l4 4 4-4'],
@@ -1128,7 +1133,7 @@ function exerciseStep(e) {
       e.cue ? iconBtn('info', 'Hinweise', () => sheet('Hinweise', e.cue.split(' · ').map(c => h('p', {}, c))), 'bare') : null,
       iconBtn('chart', 'Verlauf', () => chartSheet(e.exercise), 'bare'),
       iconBtn('note', 'Notiz', () => editNote(e), 'bare' + (e.note ? ' has' : '')),
-      iconBtn('disc', 'Scheiben und Aufwärmsätze', () => plateSheet(e), 'bare'),
+      !equipOf(e.exercise) || PLATED.includes(equipOf(e.exercise)) ? iconBtn('disc', 'Scheiben und Aufwärmsätze', () => plateSheet(e), 'bare' + (equipOf(e.exercise) ? '' : ' dim')) : null,
       e.sets.some(x => x.done) ? h('span', { class: 'ib bare ghost' }) : h('button', { class: 'pill', 'aria-label': 'Gerät besetzt', onclick: () => busySheet(e) }, icon('swap'), 'Besetzt')));
 }
 function chartSheet(name) {
@@ -1480,31 +1485,99 @@ function pbCheck(e, s) {            // Bestwert im Moment des Satzes: gegen alle
   if (msg) { s.pb = 1; flash('trophy', msg); }
 }
 
-/* Scheiben je Seite und Aufwärmsätze aus der Arbeitslast (rules/strength.md VIII: bis 8 Wdh. 40/60/80 %, sonst 50/75 %). */
-const PLATES = [25, 20, 15, 10, 5, 2.5, 1.25];
-function platesFor(side) { const out = []; let rest = Math.round(side * 100) / 100; for (const p of PLATES) while (rest >= p - 1e-9) { out.push(p); rest = Math.round((rest - p) * 100) / 100; } return { out, rest }; }
-function barMode(name) { const m = store.get(LS.bars, {})[name]; if (m != null) return m; return /\bez\b/i.test(name) ? 10 : /barbell|langhantel|deadlift/i.test(name) && !/smith|machine/i.test(name) ? 20 : /pro seite/i.test(exMeta(name).u || '') ? 'side' : 'none'; }
-function plateRow(load, mode) {
-  if (mode === 'none') return null;
-  const side = mode === 'side' ? load : (load - mode) / 2;
-  if (side < 0) return h('span', { class: 'small muted' }, 'leichter als die Stange');
-  const p = platesFor(side);
-  return h('span', { class: 'plates' }, p.out.length ? p.out.map(x => h('i', { class: 'plate p' + String(x).replace('.', '_') }, deNum(x))) : h('span', { class: 'small muted' }, 'nur Stange'), p.rest > 0 ? h('span', { class: 'small warnt' }, '+' + deNum(p.rest)) : null);
+/* Gerät je Übung (lernt die App, Repo: data/exercises.csv, Spalte equipment) und Scheibenplan vom Aufwärmen zur Arbeitslast:
+   große Scheiben zuerst (innen) und möglichst drauf lassen, gewechselt wird außen; Aufwärmlasten dürfen dafür etwas abweichen. */
+const EQUIP = { barbell: ['eq_bar', 'Langhantel', 20], ez: ['eq_ez', 'SZ-Stange', 10], plates: ['disc', 'Scheiben je Seite', 0],
+  dumbbell: ['eq_db', 'Kurzhanteln'], stack: ['eq_stack', 'Steckgewichte'], bodyweight: ['eq_body', 'Körpergewicht'] };
+const PLATED = ['barbell', 'ez', 'plates'];
+function equipOf(name) {
+  const loc = store.get(LS.equip, {})[name], meta = exMeta(name).eq || '';
+  const gen = Date.parse((appdata && appdata.generated) || '') || 0, pending = outbox().some(x => x.path.includes('/catalog/'));
+  if (loc && (!meta || meta === loc.v || pending || loc.at > gen)) return loc.v;
+  if (meta) return meta;
+  const old = store.get(LS.bars, {})[name];     // Wahl aus 0.9.0
+  return old === 20 ? 'barbell' : old === 10 ? 'ez' : old === 'side' ? 'plates' : '';
 }
+function setEquip(name, v) {
+  const all = store.get(LS.equip, {}); all[name] = { v, at: Date.now() }; store.set(LS.equip, all);
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
+  queue('inbox/app/catalog/' + stamp + '-' + rand4() + '.json', { schema: 'chad.catalog/1', at: isoLocal(new Date()), changes: [{ exercise: name, equipment: v }] });
+  if (appdata) { if (appdata.exercises && appdata.exercises[name]) appdata.exercises[name].eq = v; (appdata.catalog || []).forEach(c => { if (c.n === name) c.eq = v; }); store.set(LS.appdata, appdata); }
+  flush();
+}
+function equipSheet(name, after) {
+  const cur = equipOf(name);
+  sheet(name, h('div', { class: 'kicker' }, 'Gerät'),
+    h('div', { class: 'tiles three eqtiles' }, Object.keys(EQUIP).map(k => h('button', { class: 'tile' + (cur === k ? ' on' : ''), 'aria-pressed': cur === k ? 'true' : 'false', 'aria-label': EQUIP[k][1],
+      onclick: () => { closeSheet(); if (k !== cur) { setEquip(name, k); toast('Gemerkt: ' + EQUIP[k][1]); } if (after) after(k); else render(); } }, icon(EQUIP[k][0]), h('span', {}, EQUIP[k][1])))));
+}
+const PL = [25, 20, 15, 10, 5, 2.5, 1.25];
+let stackCache = null;
+function allStacks() {               // alle Belegungen einer Seite, groß nach klein, höchstens 6 Scheiben
+  if (stackCache) return stackCache;
+  const PU = PL.map(x => Math.round(x / 1.25)), out = [], cur = [];
+  const rec = (i, u) => { out.push({ p: cur.slice(), u }); if (cur.length >= 6) return;
+    for (let j = i; j < PU.length; j++) { if (u + PU[j] > 96) continue; if (cur.filter(x => x === j).length >= (j < 2 ? 4 : 3)) continue; cur.push(j); rec(j, u + PU[j]); cur.pop(); } };
+  rec(0, 0); return (stackCache = out);
+}
+function lcp(a, b) { let k = 0; while (k < a.length && k < b.length && a[k] === b[k]) k++; return k; }
+function swaps(a, b) { const k = lcp(a, b); return a.length - k + b.length - k; }
+/* tg: [{ u: Ziel je Seite in 1,25-kg-Schritten, tol, inc }] → Belegungen mit wenigsten Wechseln (Abweichung kostet etwas). */
+function stackPlan(tg) {
+  const S = allStacks();
+  let layer = [{ s: { p: [], u: -1 }, c: 0, back: null }];
+  for (const t of tg) {
+    let cands = S.filter(s => Math.abs(s.u - t.u) <= t.tol);
+    if (!cands.length) { const best = Math.min(...S.map(s => Math.abs(s.u - t.u))); cands = S.filter(s => Math.abs(s.u - t.u) === best); }
+    const next = [];
+    for (const s of cands) {
+      let bc = Infinity, bb = null; const d = s.u - t.u, dev = d > 0 ? 0.9 * d : -0.5 * d;      // schwerer aufwärmen kostet mehr als leichter
+      for (const o of layer) { if (t.inc && s.u <= o.s.u) continue; const c = o.c + swaps(o.s.p, s.p) + dev + 0.05 * s.p.length; if (c < bc) { bc = c; bb = o; } }
+      if (bb) next.push({ s, c: bc, back: bb });
+    }
+    if (!next.length) return null;
+    layer = next;
+  }
+  layer.forEach(o => { o.c += o.s.p.length; });       // am Ende wieder abräumen: wenige große Scheiben gewinnen
+  let end = layer.reduce((a, b) => b.c < a.c ? b : a); const out = [];
+  while (end && end.back) { out.unshift(end.s); end = end.back; }
+  return out;
+}
+function greedyStack(u) { const PU = PL.map(x => Math.round(x / 1.25)), p = []; let r = Math.round(u); PU.forEach((v, j) => { while (r >= v) { p.push(j); r -= v; } }); return p; }
 function plateSheet(e) {
-  const cur = curSet(e), s = e.sets[cur >= 0 ? cur : e.sets.length - 1] || {}, work = [...e.sets].find(x => x.set_type === 'work' && !x.done) || [...e.sets].reverse().find(x => x.set_type === 'work') || s;
-  const box = h('div', {}), st = stepSize(e);
-  const draw = () => {
-    const mode = barMode(e.exercise), W = work.weight_kg || 0, floor = typeof mode === 'number' ? mode : 0, lo = e.repsLo || work.reps || 10;
-    const rnd = (v) => Math.max(floor, Math.round(v / st) * st);
-    const warm = (lo <= 8 ? [[0.4, 10], [0.6, 5], [0.8, 3]] : [[0.5, 8], [0.75, 4]]).map(([f, r]) => [Math.round(rnd(W * f) * 100) / 100, r]).filter(([w], i, a) => w > 0 && w < W && (i === 0 || w > a[i - 1][0]));
-    box.replaceChildren(h('div', {},
-      h('div', { class: 'seg' }, [[20, '20 kg'], [10, '10 kg'], ['side', 'je Seite'], ['none', 'ohne']].map(([k, l]) => h('button', { class: 'segb' + (mode === k ? ' on' : ''), 'aria-pressed': mode === k ? 'true' : 'false', 'aria-label': 'Stange ' + l, onclick: () => { const all = store.get(LS.bars, {}); all[e.exercise] = k; store.set(LS.bars, all); draw(); } }, l))),
-      h('div', { class: 'prow2' }, h('strong', { class: 'pw' }, deNum(W)), h('span', { class: 'grow' }, plateRow(W, mode))),
-      warm.length ? [h('div', { class: 'kicker sep' }, icon('flame'), 'Aufwärmen'), warm.map(([w, r]) => h('div', { class: 'prow2' }, h('span', { class: 'pw' }, deNum(w), h('i', {}, ' × ' + r)), h('span', { class: 'grow' }, plateRow(w, mode))))] : null,
-      mode === 'none' ? null : h('div', { class: 'small muted' }, 'Scheiben je Seite')));
-  };
-  draw(); sheet('Scheiben', box);
+  const eq = equipOf(e.exercise);
+  if (!PLATED.includes(eq)) { equipSheet(e.exercise, (v) => { if (PLATED.includes(v)) plateSheet(e); else render(); }); return; }
+  const bar = EQUIP[eq][2], toU = (w) => Math.max(0, (eq === 'plates' ? w : (w - bar) / 2) / 1.25), toW = (u) => Math.round((eq === 'plates' ? u * 1.25 : bar + 2 * u * 1.25) * 100) / 100;
+  const work = e.sets.find(x => x.set_type === 'work' && !x.done) || [...e.sets].reverse().find(x => x.set_type === 'work');
+  const W = work ? work.weight_kg || 0 : 0;
+  let tg = e.sets.map((x, i) => ({ x, i })).filter(o => o.x.set_type === 'warmup' && (o.x.weight_kg || 0) < W).map(o => ({ w: o.x.weight_kg || 0, r: o.x.reps, i: o.i, done: !!o.x.done }));
+  if (!tg.length && W) {             // ohne Aufwärmsätze im Plan: rules/strength.md VIII
+    const lo = e.repsLo || (work && work.reps) || 10;
+    tg = (lo <= 8 ? [[0.4, 10], [0.6, 5], [0.8, 3]] : [[0.5, 8], [0.75, 4]]).map(([f, r]) => ({ w: W * f, r, i: null, done: false }));
+  }
+  tg = tg.concat(work ? [{ w: W, r: work.reps, i: e.sets.indexOf(work), done: false, work: true }] : []);
+  const T = tg.map(t => ({ u: toU(t.w), tol: t.work || t.done ? 0 : Math.max(2, Math.round(toU(t.w) * 0.12)), inc: true }));
+  const plan = stackPlan(T) || stackPlan(T.map(t => Object.assign({}, t, { inc: false }))) || T.map(t => ({ p: greedyStack(t.u), u: Math.round(t.u) }));
+  let n = 0, prev = [], base = 0, gprev = [];
+  tg.forEach((t, k) => { base += swaps(gprev, greedyStack(T[k].u)); gprev = greedyStack(T[k].u); });
+  const chipKg = (j, cls) => h('i', { class: 'pchg ' + cls }, (cls === 'add' ? '+' : '−') + deNum(PL[j]));
+  const rows = tg.map((t, k) => {
+    const s = plan[k], kk = lcp(prev, s.p), rem = prev.slice(kk).reverse(), add = s.p.slice(kk), w = toW(s.u), moved = Math.abs(w - t.w) > 0.01;
+    n += rem.length + add.length; prev = s.p;
+    return h('div', { class: 'prow2 stk' + (t.done ? ' done' : '') },
+      h('div', { class: 'pw' }, t.work ? icon('dumbbell', 'pwi') : null, deNum(w), h('i', {}, ' × ' + (t.r == null ? '–' : t.r)), moved ? h('s', { class: 'was' }, deNum(t.w)) : null),
+      h('div', { class: 'grow' }, h('div', { class: 'stack' }, h('i', { class: 'sleeve' }), s.p.length ? s.p.map((j, q) => h('i', { class: 'plate p' + String(PL[j]).replace('.', '_') + (q >= kk ? ' new' : '') }, deNum(PL[j]))) : h('span', { class: 'small muted' }, eq === 'plates' ? 'leer' : 'nur Stange')),
+        rem.length || add.length ? h('div', { class: 'chg' }, rem.map(j => chipKg(j, 'rem')), add.map(j => chipKg(j, 'add'))) : h('div', { class: 'chg' }, h('i', { class: 'pchg same' }, '='))));
+  });
+  const adopt = tg.filter((t, k) => t.i != null && !t.done && !t.work && Math.abs(toW(plan[k].u) - t.w) > 0.01);
+  sheet('Scheiben',
+    h('div', { class: 'row spread' }, chip(EQUIP[eq][0], EQUIP[eq][1] + (bar ? ' · ' + bar + ' kg' : ''), '', () => equipSheet(e.exercise, (v) => { if (PLATED.includes(v)) plateSheet(e); else render(); })),
+      h('span', { class: 'small muted' }, eq === 'plates' ? 'je Seite' : 'Scheiben je Seite')),
+    h('div', { class: 'stklist' }, rows),
+    h('div', { class: 'fact soft' }, icon('swap'), h('span', {}, n + ' Wechsel' + (base > n ? ' statt ' + base : ''))),
+    adopt.length ? h('button', { class: 'primary', 'aria-label': 'Aufwärmlasten übernehmen', onclick: () => {
+      tg.forEach((t, k) => { if (adopt.includes(t)) e.sets[t.i].weight_kg = toW(plan[k].u); });
+      saveActive(); closeSheet(); render(); toast('Aufwärmlasten angepasst'); } }, icon('check'), 'Übernehmen') : null);
 }
 
 /* Check-ins: Repo (appdata.daily) plus die am Gerät gesendeten, bis das Repo nachgezogen hat. */
@@ -1897,7 +1970,8 @@ function viewExercise() {
     h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { exPick = null; show(backTo); }, 'bare')),
     h('h1', { class: 'exname' }, exName),
     h('div', { class: 'metas' }, h('span', { class: 'meta' }, gIcon(g, 'xs'), GROUPS[g]), meta.u ? chip(null, meta.u) : null,
-      chip('pin', zoneOf(exName) || 'Bereich', zoneOf(exName) ? '' : 'dim', () => placeSheet(exName)), chip('calendar', String(hst.length))),
+      chip('pin', zoneOf(exName) || 'Bereich', zoneOf(exName) ? '' : 'dim', () => placeSheet(exName)),
+      (() => { const q = equipOf(exName); return chip(q ? EQUIP[q][0] : 'disc', q ? EQUIP[q][1] : 'Gerät', q ? '' : 'dim', () => equipSheet(exName)); })(), chip('calendar', String(hst.length))),
     cur != null ? h('div', { class: 'stat' }, h('span', { class: 'num' }, fmt(cur)), h('span', { class: 'unit' }, unit),
       delta != null ? h('span', { class: 'delta ' + (delta >= 0 ? 'up' : 'dn') }, icon(delta >= 0 ? 'up' : 'dn'), fmt(Math.abs(delta))) : null) : null,
     h('div', { class: 'seg' }, [['e1rm', 'e1RM'], ['top', 'Gewicht'], ['vol', 'Volumen']].map(([k, l]) => h('button', { class: 'segb' + (exMetric === k ? ' on' : ''), 'aria-pressed': exMetric === k ? 'true' : 'false', onclick: () => { exMetric = k; exPick = null; render(); } }, l))),

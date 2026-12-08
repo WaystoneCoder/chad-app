@@ -6,8 +6,10 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.10.1 (Phase 6, Stufe 1):
+Version 0.11.0 (Phase 6, Stufe 1):
 
+- Gerät je Übung (Langhantel, SZ-Stange, Scheiben je Seite, Kurzhanteln, Steckgewichte, Körpergewicht): die App fragt einmal und merkt es sich im Repo (`data/exercises.csv`, Spalte `equipment`); den Scheibenplan gibt es nur bei Scheiben
+- Scheibenplan vom Aufwärmen zur Arbeitslast: große Scheiben innen und möglichst drauf lassen, gewechselt wird außen; Aufwärmlasten dürfen dafür leicht abweichen und lassen sich übernehmen
 - In der Einheit nach links und rechts wischen, um durch die Übungen zu blättern; eine laufende Pause bleibt oben als kleine Anzeige stehen, Tipp führt zurück
 - Vorgeplante Krafteinheiten der Woche (`strength_plans`): an jedem Kraft-Tag die Kachel mit den Übungen, Vorschau und Start auch vorab mit Rückfrage; Stand „Vorplan“ oder „neu“ als Chip, was sich geändert hat in den Hinweisen
 - Einheiten verschieben, tauschen oder für die Woche streichen (im Blatt der Einheit und in der Vorschau), mit Hinweisen nach den Regeln zur Wochenverteilung; die App zeigt die Änderung sofort, das Repo übernimmt sie in den Wochenplan

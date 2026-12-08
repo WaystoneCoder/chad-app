@@ -516,3 +516,24 @@ button.dayrow { cursor: pointer; }
 .pill.restpill.peek .pk-n { color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
 .pill.restpill.peek .ic.pk-b { color: var(--muted); width: 16px; height: 16px; }
 @media (prefers-reduced-motion: reduce) { .page.slide-l > *, .page.slide-r > * { animation: none !important; } }
+
+/* 0.11.0: Gerät und Scheibenplan */
+.eqtiles .tile.on { box-shadow: inset 0 0 0 2px var(--accent); }
+.eqtiles .tile .ic { width: 26px; height: 26px; }
+.tools .ib.dim .ic { opacity: .45; }
+.stklist { margin: 6px 0 4px; }
+.prow2.stk { align-items: center; min-height: 76px; padding: 6px 0; }
+.prow2.stk.done { opacity: .5; }
+.prow2.stk .pw { min-width: 92px; display: flex; flex-direction: column; line-height: 1.15; }
+.prow2.stk .pw i { font-size: 13px; }
+.prow2.stk .pw .was { font-size: 12px; font-weight: 500; color: var(--faint); }
+.prow2.stk .pw .pwi { width: 16px; height: 16px; color: var(--accent); margin-bottom: 2px; }
+.stack { display: flex; align-items: center; gap: 3px; min-height: 58px; }
+.stack .sleeve { width: 14px; height: 10px; border-radius: 3px; background: var(--faint); margin-right: 2px; flex: none; }
+.stack .plate { min-width: 26px; font-size: 11px; }
+.stack .plate.new { outline: 2px solid var(--text); outline-offset: 1px; }
+.chg { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+.pchg { font-style: normal; font-size: 12px; font-weight: 700; padding: 2px 7px; border-radius: 9px; background: var(--card2); }
+.pchg.add { color: var(--accent); } .pchg.rem { color: #ff8a96; } .pchg.same { color: var(--muted); }
+.tiles.eqtiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tiles.eqtiles .tile { padding: 12px 10px; font-size: 13px; min-height: 84px; overflow-wrap: anywhere; hyphens: auto; }
