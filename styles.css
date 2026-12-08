@@ -181,7 +181,7 @@ input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--acc
 .tabbar, .stepnav { max-width: 520px; margin: 0 auto; display: flex; gap: 10px; align-items: center; }
 .tabbar { justify-content: space-around; background: var(--card); border-radius: 26px; padding: 6px; }
 .tab { flex: 1; height: 52px; border-radius: 20px; color: var(--muted); display: flex; align-items: center; justify-content: center; }
-.tab.on { color: var(--accent); background: var(--card2); }
+.tab.on { color: var(--accent); }
 .stepnav .ib { height: 58px; }
 .stepnav .ib:not(.wide):not(.bare) { width: 58px; }
 .stepnav .primary { margin-top: 0; }
@@ -307,7 +307,7 @@ input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--acc
 @keyframes cf-fall { 0% { transform: translate(0, 0) rotate(0); opacity: 1; } 80% { opacity: 1; } 100% { transform: translate(var(--dx), 105vh) rotate(var(--rot)); opacity: 0; } }
 
 .hls { display: grid; gap: 8px; margin: 18px 0 4px; }
-.hl { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--card); animation: hl-in 0.4s 0.8s both; }
+.hl { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: var(--radius); background: var(--card); }
 .hl:nth-child(2) { animation-delay: 0.95s; } .hl:nth-child(3) { animation-delay: 1.1s; } .hl:nth-child(4) { animation-delay: 1.25s; } .hl:nth-child(5) { animation-delay: 1.4s; }
 .page:not(.cheer) .hl { animation: none; }
 .hl-ic { width: 38px; height: 38px; border-radius: 50%; background: rgba(255, 182, 72, 0.14); color: var(--warn); display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -337,7 +337,7 @@ button.dayrow { cursor: pointer; }
 .wkbox .wstrip { margin-top: 4px; }
 .wday { gap: 3px; padding: 8px 0 9px; min-height: 72px; }
 .wn { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
-.wday.sel { background: var(--card2); box-shadow: inset 0 0 0 2px var(--accent); }
+.wday.sel { background: var(--card); box-shadow: none; }
 .wday.today .wn { color: var(--accent); }
 .wday.today:not(.sel) { box-shadow: inset 0 0 0 1.5px var(--faint); }
 .link.back { min-height: 36px; color: var(--accent); font-weight: 600; }
@@ -602,3 +602,86 @@ button.grung { padding: 0; }
 .gr-d { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .gr-d.ok { color: inherit; }
 
+
+/* ---------- 0.14.0: Bewegung ----------
+   Kurven: Erscheinen ease-out, Umformen ease-in-out, Blätter wie eine Schublade, Erfolg mit leichtem Überschwingen. */
+:root { --e-out: cubic-bezier(0.23, 1, 0.32, 1); --e-inout: cubic-bezier(0.77, 0, 0.175, 1); --e-drawer: cubic-bezier(0.32, 0.72, 0, 1); --e-spring: cubic-bezier(0.34, 1.56, 0.64, 1); }
+
+/* Druck: das Element gibt unter dem Finger nach */
+.hero, .tile, .ptile, .gtile, .gcard, .recap, .primary, .pill, .rowbtn, .wday, .mday, .tab, .ib, .sc, .checkrow, .gchip, .meta { transition: transform .14s var(--e-out); }
+.hero:active, .tile:active, .ptile:active, .gtile:active, .gcard:active, .recap:active, .checkrow:active { transform: scale(.975); }
+.primary:active, .pill:active, .wday:active, .mday:active, .gchip:active, button.meta:active { transform: scale(.96); }
+.ib:active, .tab:active, .sc:active { transform: scale(.92); }
+.toggle::after { transition: transform .18s var(--e-out), background-color .18s; }
+.toggle.on::after { left: 3px; transform: translateX(18px); }
+
+/* 1. Puls bestätigt Erfolg */
+@keyframes pulse-ok { 0% { transform: scale(.88); box-shadow: 0 0 0 0 rgba(25, 224, 163, .55); } 45% { transform: scale(1.14); } 100% { transform: scale(1); box-shadow: 0 0 0 16px rgba(25, 224, 163, 0); } }
+@keyframes pulse-soft { 0% { transform: scale(1); } 40% { transform: scale(1.07); } 100% { transform: scale(1); } }
+.sc.pulse, .tick.pulse, .badge-ic.pulse, .wm.pulse { animation: pulse-ok .55s var(--e-out); }
+.ic.pulse { animation: pulse-soft .5s var(--e-spring); }
+.wday.pulse { animation: pulse-soft .5s var(--e-spring); }
+.wday.pulse .selring { animation: pulse-ok .6s var(--e-out); }
+.circles.wave .sc.done { animation: pulse-ok .55s var(--e-out) both; }
+.circles.wave .sc:nth-child(2) { animation-delay: 45ms; } .circles.wave .sc:nth-child(3) { animation-delay: 90ms; } .circles.wave .sc:nth-child(4) { animation-delay: 135ms; }
+.circles.wave .sc:nth-child(5) { animation-delay: 180ms; } .circles.wave .sc:nth-child(6) { animation-delay: 225ms; } .circles.wave .sc:nth-child(7) { animation-delay: 270ms; } .circles.wave .sc:nth-child(n+8) { animation-delay: 315ms; }
+.alldone .ic { animation: xf-in .4s var(--e-spring) both; }
+#toast.in { animation: toast-in .28s var(--e-out); }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+#toast.ok { display: flex; align-items: center; gap: 8px; } #toast.ok[hidden] { display: none; }
+#toast .tk { width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: inline-flex; align-items: center; justify-content: center; animation: pulse-ok .6s .08s var(--e-out) both; }
+#toast .tk .ic { width: 13px; height: 13px; stroke-width: 3.5; }
+
+/* 2. Dasselbe Element wächst: Kachel → Seite (View Transitions) */
+.pvcard { background: linear-gradient(160deg, #18332b, var(--card) 62%); border-radius: 26px; padding: 18px 18px 4px; margin: 10px 0 14px; }
+.pvcard.done { background: var(--card); box-shadow: inset 0 0 0 2px var(--accent); }
+.pvcard .metas { margin: 14px 0 12px; } .pvcard .meta { background: rgba(255, 255, 255, .06); }
+.tab { position: relative; } .tab .ic { position: relative; }
+.tabpill { position: absolute; inset: 0; border-radius: 20px; background: rgba(255, 255, 255, .06); view-transition-name: tabpill; }
+.wday > * { position: relative; }
+.wday > .selring { position: absolute; inset: 0; border-radius: 14px; background: rgba(255, 255, 255, .045); box-shadow: inset 0 0 0 2px var(--accent); view-transition-name: daysel; pointer-events: none; }
+.wday > .wav { position: absolute; }
+.stepnav { view-transition-name: stepnav; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; animation-timing-function: var(--e-out); }
+::view-transition-group(morph) { animation-duration: .36s; animation-timing-function: var(--e-drawer); border-radius: 26px; overflow: clip; }
+::view-transition-old(morph), ::view-transition-new(morph) { width: 100%; height: 100%; object-fit: none; object-position: left top; animation-duration: .24s; }
+::view-transition-group(tabpill), ::view-transition-group(daysel) { animation-duration: .3s; animation-timing-function: var(--e-drawer); }
+::view-transition-old(tabpill), ::view-transition-new(tabpill), ::view-transition-old(daysel), ::view-transition-new(daysel) { height: 100%; width: 100%; }
+
+/* 3. Icons blenden mit Unschärfe über */
+.xf { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.xf > .xf-out { position: absolute; }
+.xf-in { animation: xf-in .26s var(--e-out) both; }
+.xf-out { animation: xf-out .2s var(--e-out) both; }
+@keyframes xf-in { from { opacity: 0; transform: scale(.5); filter: blur(4px); } to { opacity: 1; transform: scale(1); filter: blur(0); } }
+@keyframes xf-out { from { opacity: 1; transform: scale(1); filter: blur(0); } to { opacity: 0; transform: scale(.5); filter: blur(4px); } }
+::view-transition-old(stepnav) { animation: vt-out .16s var(--e-out) both; }
+::view-transition-new(stepnav) { animation: vt-in .26s var(--e-out) both; }
+@keyframes vt-in { from { opacity: 0; transform: scale(.94); filter: blur(5px); } }
+@keyframes vt-out { to { opacity: 0; transform: scale(.94); filter: blur(5px); } }
+
+/* 4. Über den Rand hinaus: gedämpft folgen, zurückfedern */
+.wkbox, body[data-view="session"] .page { touch-action: pan-y; }
+.wstrip { will-change: transform; }
+.wstrip.slide-l { animation: sl-l .26s var(--e-out); } .wstrip.slide-r { animation: sl-r .26s var(--e-out); }
+.sheethead { touch-action: none; margin: -6px 0 0; }
+.grab { display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 8px; }
+#sheet .panel { animation: sheet-in .4s var(--e-drawer); }
+#sheet .backdrop { animation: fade-in .24s ease; }
+#sheet.still .panel, #sheet.still .backdrop, .sheetghost .panel, .sheetghost .backdrop { animation: none; }
+.sheetghost { position: fixed; inset: 0; z-index: 19; pointer-events: none; }
+@keyframes sheet-in { from { transform: translateY(100%); } }
+@keyframes fade-in { from { opacity: 0; } }
+
+/* 5. Mit Maske aufdecken */
+@keyframes mask-x { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+@keyframes mask-y { from { -webkit-mask-position: 0 100%; mask-position: 0 100%; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+.rv-x, .panel svg.chart, .cheer .hl { -webkit-mask-image: linear-gradient(90deg, #000 55%, transparent 66%); mask-image: linear-gradient(90deg, #000 55%, transparent 66%); -webkit-mask-size: 300% 100%; mask-size: 300% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: mask-x .75s var(--e-out) both; }
+.rv-y, .fold[open] > p, .fold[open] > .foldb { -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 66%); mask-image: linear-gradient(180deg, #000 55%, transparent 66%); -webkit-mask-size: 100% 300%; mask-size: 100% 300%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: mask-y .5s var(--e-out) both; }
+.cheer .hl { animation-delay: .75s; } .cheer .hl:nth-child(2) { animation-delay: .82s; } .cheer .hl:nth-child(3) { animation-delay: .89s; } .cheer .hl:nth-child(4) { animation-delay: .96s; } .cheer .hl:nth-child(n+5) { animation-delay: 1.03s; }
+
+/* Aus: System meldet „Bewegung reduzieren“ oder Schalter in den Einstellungen */
+html[data-motion="off"] *, html[data-motion="off"] *::before, html[data-motion="off"] *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+html[data-motion="off"] #confetti { display: none; }
+::view-transition-group(morphrow) { animation-duration: .32s; animation-timing-function: var(--e-drawer); overflow: clip; }
+::view-transition-old(morphrow), ::view-transition-new(morphrow) { width: 100%; height: 100%; object-fit: none; object-position: left top; animation-duration: .22s; }

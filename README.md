@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.13.1 (Phase 6, Stufe 1):
+Version 0.14.0 (Phase 6, Stufe 1):
 
+- Bewegung mit System: Puls bei Erfolg (Satz, Übung, Speichern), Kacheln wachsen in ihre Seite (View Transitions), Icons blenden mit Unschärfe über, Wischen federt am Rand zurück, Inhalte decken sich mit Maske auf; Blätter lassen sich am Griff herunterziehen. Abschaltbar in den Einstellungen, aus bei „Bewegung reduzieren“
 - Ziele (Fortschritt → Ziele): Monatsringe für Kraft, Läufe und Rad; je Weg eine Karte mit Ring, nächstem Meilenstein und Balken; im Weg der Graph Ist gegen Soll-Linie und die Leiter der Meilensteine mit Haken. Die Daten rechnet das Repo (`cockpit/goals` aus `plans/ziele-<Jahr>.md`), Haken entstehen aus dem Log
 - Plus und Minus beim Gewicht folgen den echten Stufen der Übung (aus dem Log gelernt: Raster je Gerät plus schon benutzte Zwischengewichte), ebenso die automatische Anpassung der Folgesätze
 - Gerät je Übung (Langhantel, SZ-Stange, Scheiben je Seite, Kurzhanteln, Steckgewichte, Körpergewicht): die App fragt einmal und merkt es sich im Repo (`data/exercises.csv`, Spalte `equipment`); den Scheibenplan gibt es nur bei Scheiben
