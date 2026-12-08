@@ -690,3 +690,13 @@ html[data-motion="off"] #confetti { display: none; }
 body[data-view="home"], body[data-view="session"], body[data-view="calendar"] { touch-action: pan-y; }
 .swipebox { will-change: transform; }
 .swipebox.slide-l { animation: sl-l .26s var(--e-out); } .swipebox.slide-r { animation: sl-r .26s var(--e-out); }
+
+/* 0.14.2: nichts darf seitlich über den Bildschirm hinausragen. Sonst macht Chrome auf Android die Seite breiter,
+   verkleinert und verschiebt sie; das war das Springen beim Wischen (einfliegender Inhalt, gezogene Kachel). */
+#app { overflow-x: clip; }
+html { overscroll-behavior-x: none; }
+html.swiping :is(.hero, .tile, .ptile, .gtile, .gcard, .recap, .checkrow, .primary, .pill, .wday, .mday, .gchip, .meta, .ib, .tab, .sc):active { transform: none; }
+/* Kopf der Startseite: zweite Zeile immer gleich hoch, damit die Wochenleiste beim Tageswechsel nicht hüpft */
+.hsub { height: 24px; min-height: 0; display: flex; align-items: center; }
+.link.back.hsub { position: relative; min-height: 0; }
+.link.back.hsub::after { content: ""; position: absolute; inset: -14px -18px -10px -10px; }

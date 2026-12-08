@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.14.1';
+const APP_VERSION = '0.14.2';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -222,15 +222,19 @@ function swipeX(el, target, o) {       // o: canPrev(), canNext(), onPrev(), onN
   el.addEventListener('touchmove', (ev) => {
     if (!s) return;
     const t = ev.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
-    if (!s.lock) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; s.lock = Math.abs(dx) > 1.3 * Math.abs(dy) ? 1 : -1; }
+    if (!s.lock) { if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return; s.lock = Math.abs(dx) > 1.3 * Math.abs(dy) ? 1 : -1; if (s.lock > 0) document.documentElement.classList.add('swiping'); }     // beim Wischen geben Kacheln nicht nach
     if (s.lock > 0) move((dx < 0 ? o.canNext() : o.canPrev()) ? dx * 0.6 : damp(dx));
   }, { passive: true });
   const end = (ev) => {
     if (!s) return;
     const st = s, t = ev.changedTouches && ev.changedTouches[0], dx = t ? t.clientX - st.x : 0, dy = t ? t.clientY - st.y : 0, ms = Date.now() - st.t; s = null;
+    document.documentElement.classList.remove('swiping');
     const horiz = st.lock ? st.lock > 0 : Math.abs(dx) > 1.5 * Math.abs(dy), free = dx < 0 ? o.canNext() : o.canPrev();
     if (ev.type === 'touchend' && horiz && free && ms < 900 && (Math.abs(dx) > 64 || (Math.abs(dx) > 44 && Math.abs(dx) / Math.max(ms, 1) > 0.5))) {
-      st.tg.style.transition = ''; st.tg.style.transform = ''; if (ev.cancelable) ev.preventDefault(); (dx < 0 ? o.onNext : o.onPrev)(); return;
+      // Der alte Inhalt bleibt, wo der Finger ihn gelassen hat, bis der neue gezeichnet ist (kein Zurückspringen dazwischen)
+      const tg = st.tg; if (ev.cancelable) ev.preventDefault(); (dx < 0 ? o.onNext : o.onPrev)();
+      setTimeout(() => { if (tg.isConnected && tg.style.transform) { tg.style.transition = 'transform 300ms cubic-bezier(0.23, 1, 0.32, 1)'; tg.style.transform = 'translateX(0)'; } }, 400);
+      return;
     }
     if (st.tg.style.transform) { st.tg.style.transition = 'transform 460ms cubic-bezier(0.34, 1.45, 0.5, 1)'; st.tg.style.transform = 'translateX(0)'; }
   };
@@ -945,8 +949,8 @@ function viewHome() {
   const head = sel ? new Date(sel + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }) : (homeOff < 0 ? 'Vergangene Woche' : 'Kommende Woche');
   const kids = [h('div', { class: 'row spread' },
     h('div', {}, h('div', { class: 'kicker' }, head),
-      meta && meta.block && onToday ? h('div', { class: 'small muted' }, meta.block.name + ' · ' + meta.block.week + '/' + meta.block.weeks) : null,
-      onToday ? null : h('button', { class: 'link back', 'aria-label': 'Zurück zu heute', onclick: () => { homeOff = 0; homeDay = null; render(); } }, icon('undo'), 'Heute')), syncDot()),
+      onToday ? h('div', { class: 'hsub small muted' }, meta && meta.block ? meta.block.name + ' · ' + meta.block.week + '/' + meta.block.weeks : '')
+        : h('button', { class: 'link back hsub', 'aria-label': 'Zurück zu heute', onclick: () => { const d = homeSel(), back = d && d > today() ? 'r' : 'l'; homeOff = 0; homeDay = null; daySlide = d ? back : ''; vt(render, null); } }, icon('undo'), 'Heute')), syncDot()),
     weekStrip(wk, sel)];
   const top = kids.splice(0);
   if (homeOff < 0 && !homeDay) kids.push(recapCard(wk));

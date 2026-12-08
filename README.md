@@ -6,7 +6,7 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.14.1 (Phase 6, Stufe 1):
+Version 0.14.2 (Phase 6, Stufe 1):
 
 - Seiten wischen: auf der Startseite tageweise (auch über die Wochengrenze), in der Einheit zwischen den Übungen, im Kalender monatsweise; die Geste gilt auf der ganzen Fläche und federt am Rand zurück
 - Bewegung mit System: Puls bei Erfolg (Satz, Übung, Speichern), Kacheln wachsen in ihre Seite (View Transitions), Icons blenden mit Unschärfe über, Wischen federt am Rand zurück, Inhalte decken sich mit Maske auf; Blätter lassen sich am Griff herunterziehen. Abschaltbar in den Einstellungen, aus bei „Bewegung reduzieren“
