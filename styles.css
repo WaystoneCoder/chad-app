@@ -502,3 +502,7 @@ button.dayrow { cursor: pointer; }
 .q1row { display: flex; gap: 10px; margin: 2px 0 12px; }
 .q1row .pill { flex: 1; justify-content: center; min-height: 46px; } .q1row .pill[disabled] { opacity: .35; }
 .q1row .pill.wide { margin-bottom: 0; height: 48px; font-size: 15px; }
+
+/* 0.9.1 */
+.pill.restpill { margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.pill.restpill .ic { color: var(--accent); }

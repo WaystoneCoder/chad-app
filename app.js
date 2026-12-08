@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.9.0';
+const APP_VERSION = '0.9.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -994,7 +994,7 @@ function stepper(ic, label, text, onMinus, onPlus, onType, hint, soft) {
 function setCircles(e, cur) {
   let no = 0;
   return h('div', { class: 'circles' }, e.sets.map((s, i) => { const warm = s.set_type === 'warmup'; if (!warm) no++;
-    return h('button', { class: 'sc' + (warm ? ' warm' : '') + (s.done ? ' done' : '') + (s.pb && s.done ? ' pb' : '') + (i === cur ? ' cur' : ''), 'aria-label': (warm ? 'Aufwärmsatz' : 'Satz ' + no) + (s.done ? ', erledigt' : ''), onclick: () => { e.sel = i; endRest(); saveActive(); render(); } }, s.done ? icon('check') : (warm ? '' : String(no))); }),
+    return h('button', { class: 'sc' + (warm ? ' warm' : '') + (s.done ? ' done' : '') + (s.pb && s.done ? ' pb' : '') + (i === cur ? ' cur' : ''), 'aria-label': (warm ? 'Aufwärmsatz' : 'Satz ' + no) + (s.done ? ', erledigt' : ''), onclick: () => { e.sel = i; if (!s.done) endRest(); saveActive(); render(); } }, s.done ? icon('check') : (warm ? '' : String(no))); }),
     iconBtn('plus', 'Satz hinzufügen', () => { const lw = [...e.sets].reverse().find(s => s.set_type === 'work'); e.sets.push(workSet(lw ? lw.weight_kg : null, lw && lw.rir_min != null ? { lo: lw.rir_min, hi: lw.rir_max } : null)); e.sel = null; saveActive(); render(); }, 'bare sm'));
 }
 function finishSet(e, i) {
@@ -1055,7 +1055,13 @@ function setEditor(e, i) {
   const kgHint = (!warm && !s.done && s.adj && e.planW != null) ? [icon(s.adj < 0 ? 'dn' : 'up', 'tr ' + (s.adj < 0 ? 'dn' : 'up')), deNum(e.planW)] : (ref ? '↺ ' + deNum(ref[0]) : '');
   const repsHint = showRange ? (ref ? '↺ ' + ref[1] : '') : [hasRange || (!warm && e.repsLo != null && e.repsLo !== e.repsHi) ? e.repsLo + '–' + e.repsHi : '', ref ? '↺ ' + ref[1] : ''].filter(Boolean).join(' · ');
   const reveal = () => { s.reveal = true; };
-  return h('div', { class: 'editor' },
+  let restPill = null;
+  if (s.done && active.rest && restLeft() > 0) {
+    const t = h('span', {}, fmt(restLeft() / 1000));
+    restPill = h('button', { class: 'pill restpill', 'aria-label': 'Zurück zur Pause', onclick: () => { e.sel = null; saveActive(); render(); } }, icon('clock'), t);
+    ringDraw = (left) => { t.textContent = fmt(left / 1000); };
+  }
+  return h('div', { class: 'editor' }, restPill ? h('div', { class: 'row center' }, restPill) : null,
     stepper('weight', 'kg', deNum(s.weight_kg || 0), upd(() => { s.mw = true; s.weight_kg = Math.max(0, Math.round(((s.weight_kg || 0) - st) * 100) / 100); }), upd(() => { s.mw = true; s.weight_kg = Math.round(((s.weight_kg || 0) + st) * 100) / 100; }), (v) => { touch(); if (v != null && v >= 0) { s.mw = true; s.weight_kg = v; } saveActive(); render(); }, kgHint),
     stepper('repeat', 'Wdh.', showRange ? e.repsLo + '–' + e.repsHi : String(s.reps == null ? 0 : s.reps), upd(() => { reveal(); s.mr = true; s.reps = Math.max(0, (s.reps || 0) - 1); }), upd(() => { reveal(); s.mr = true; s.reps = (s.reps || 0) + 1; }), showRange ? (() => { reveal(); saveActive(); render(); }) : ((v) => { touch(); if (v != null && v >= 0) { s.mr = true; s.reps = Math.round(v); } saveActive(); render(); }), repsHint, showRange),
     warm ? null : stepper('gauge', 'RIR', rirText(mid), upd(() => setRir(mid == null ? 2 : mid - 0.5)), upd(() => setRir(mid == null ? 2 : mid + 0.5)), null, e.planned.rir ? '◎ ' + e.planned.rir : ''),
@@ -1078,7 +1084,7 @@ function exerciseStep(e) {
       iconBtn('chart', 'Verlauf', () => chartSheet(e.exercise), 'bare'),
       iconBtn('note', 'Notiz', () => editNote(e), 'bare' + (e.note ? ' has' : '')),
       iconBtn('disc', 'Scheiben und Aufwärmsätze', () => plateSheet(e), 'bare'),
-      h('button', { class: 'pill', 'aria-label': 'Gerät besetzt', onclick: () => busySheet(e) }, icon('swap'), 'Besetzt')));
+      e.sets.some(x => x.done) ? h('span', { class: 'ib bare ghost' }) : h('button', { class: 'pill', 'aria-label': 'Gerät besetzt', onclick: () => busySheet(e) }, icon('swap'), 'Besetzt')));
 }
 function chartSheet(name) {
   const pts = exHistory(name).filter(s => s.e != null).slice(-12).map(s => ({ d: s.d, v: s.e, sets: s.sets }));
