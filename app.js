@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.10.0';
+const APP_VERSION = '0.10.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -617,7 +617,7 @@ function tabbar() {
   return h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(([v, ic, label]) =>
     h('button', { class: 'tab' + (cur === v ? ' on' : ''), 'aria-label': label, 'aria-current': cur === v ? 'page' : null, onclick: () => { if (v === 'home') { homeOff = 0; homeDay = null; } view = v; render(); window.scrollTo(0, 0); } }, icon(ic))));
 }
-let ringDraw = null, revealTimer = null;
+let ringDraw = null, revealTimer = null, slideDir = '';
 function render() {
   const root = document.getElementById('app'), foot = document.getElementById('foot');
   closeSheet(); ringDraw = null; clearTimeout(revealTimer);
@@ -949,7 +949,7 @@ function armAlerts() {            // braucht einen Tipp: Ton freischalten, Mitte
   if (opts.notify !== false && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { /* egal */ } }
 }
 function startRest(start, total, label) {
-  active.rest = { start, total, label: label || '' };
+  active.rest = { start, total, label: label || '', step: active.step };
   ensureAudio();
   lastSec = null; clearInterval(restTick); restTick = setInterval(tickRest, 250);
 }
@@ -977,11 +977,23 @@ function viewSession() {
   const st = all[active.step];
   const clock = h('span', { class: 'clock small' }), tick = () => { clock.textContent = Math.floor((Date.now() - active.startedMs) / 60000) + (active.plannedMin ? '/' + active.plannedMin : '') + '′'; };
   clearInterval(clockInt); clockInt = setInterval(tick, 15000); tick();
-  return h('div', { class: 'page' },
+  const page = h('div', { class: 'page' + (slideDir ? ' slide-' + slideDir : '') },
     h('div', { class: 'row spread' }, iconBtn('down', 'Zur Übersicht', leaveSession, 'bare'),
       h('div', { class: 'dots' }, all.map((s, i) => h('button', { class: 'dot' + (i === active.step ? ' cur' : '') + (stepDone(s) ? ' done' : ''), 'aria-label': 'Schritt ' + (i + 1), onclick: () => go(i) }))), clock),
     !st ? h('div', { class: 'empty' }, h('button', { class: 'ib accent xl', 'aria-label': 'Übung hinzufügen', onclick: () => pickExercise('Übung', addExercise) }, icon('plus')))
       : st.type === 'warmup' ? warmupStep() : exerciseStep(st.e));
+  slideDir = '';
+  let sw = null;
+  page.addEventListener('touchstart', (ev) => { const t = ev.touches[0]; sw = ev.touches.length === 1 && !ev.target.closest('input, textarea') ? [t.clientX, t.clientY, Date.now()] : null; }, { passive: true });
+  page.addEventListener('touchend', (ev) => {
+    if (!sw) return;
+    const t = ev.changedTouches[0], dx = t.clientX - sw[0], dy = t.clientY - sw[1], ms = Date.now() - sw[2]; sw = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < 1.6 * Math.abs(dy) || ms > 800) return;
+    const to = active.step + (dx < 0 ? 1 : -1);
+    if (to < 0 || to >= steps().length) return;
+    ev.preventDefault(); slideDir = dx < 0 ? 'l' : 'r'; go(to);
+  });
+  return page;
 }
 function sessionNav() {
   const all = steps(), last = active.step >= all.length - 1, st = all[active.step];
@@ -1013,7 +1025,7 @@ function stepper(ic, label, text, onMinus, onPlus, onType, hint, soft) {
 function setCircles(e, cur) {
   let no = 0;
   return h('div', { class: 'circles' }, e.sets.map((s, i) => { const warm = s.set_type === 'warmup'; if (!warm) no++;
-    return h('button', { class: 'sc' + (warm ? ' warm' : '') + (s.done ? ' done' : '') + (s.pb && s.done ? ' pb' : '') + (i === cur ? ' cur' : ''), 'aria-label': (warm ? 'Aufwärmsatz' : 'Satz ' + no) + (s.done ? ', erledigt' : ''), onclick: () => { e.sel = i; if (!s.done) endRest(); saveActive(); render(); } }, s.done ? icon('check') : (warm ? '' : String(no))); }),
+    return h('button', { class: 'sc' + (warm ? ' warm' : '') + (s.done ? ' done' : '') + (s.pb && s.done ? ' pb' : '') + (i === cur ? ' cur' : ''), 'aria-label': (warm ? 'Aufwärmsatz' : 'Satz ' + no) + (s.done ? ', erledigt' : ''), onclick: () => { e.sel = i; if (!s.done && restOwn(e)) endRest(); saveActive(); render(); } }, s.done ? icon('check') : (warm ? '' : String(no))); }),
     iconBtn('plus', 'Satz hinzufügen', () => { const lw = [...e.sets].reverse().find(s => s.set_type === 'work'); e.sets.push(workSet(lw ? lw.weight_kg : null, lw && lw.rir_min != null ? { lo: lw.rir_min, hi: lw.rir_max } : null)); e.sel = null; saveActive(); render(); }, 'bare sm'));
 }
 function finishSet(e, i) {
@@ -1045,6 +1057,20 @@ function nextLabel(e) {
   if (i >= 0) { const s = e.sets[i]; return e.exercise + ' · ' + deNum(s.weight_kg || 0) + ' × ' + (s.set_type === 'warmup' ? s.reps : repsShown(e, s)); }
   const nx = active.exercises[active.exercises.indexOf(e) + 1]; return nx ? nx.exercise : 'Letzte Übung geschafft';
 }
+function restStep() {               // zu welchem Schritt die laufende Pause gehört: ihre Übung, oder, wenn die fertig ist, die nächste offene
+  const rs = active && active.rest; if (!rs || rs.step == null) return null;
+  const all = steps(), st = all[rs.step];
+  if (st && !(st.type === 'ex' && st.e.sets.every(x => x.done))) return rs.step;
+  const nx = all.findIndex((x, i) => i > rs.step && x.type === 'ex' && x.e.sets.some(t => !t.done));
+  return nx < 0 ? rs.step : nx;
+}
+function restOwn(e) { if (!active || !active.rest) return false; const k = restStep(), i = stepOf(e); return k == null || k === i || active.rest.step === i; }
+function peekPill() {               // beim Durchblättern: laufende Pause oben, Tipp führt zurück
+  const k = restStep(), st = steps()[k], t = h('span', {}, fmt(restLeft() / 1000));
+  ringDraw = (left) => { t.textContent = fmt(left / 1000); };
+  return h('div', { class: 'row center' }, h('button', { class: 'pill restpill peek', 'aria-label': 'Zurück zur Pause', onclick: () => go(k) },
+    icon('clock'), t, st && st.type === 'ex' ? h('span', { class: 'pk-n' }, nameOf(st.e.exercise)[0]) : null, icon('undo', 'pk-b')));
+}
 function restRing(e) {
   const R = 86, C = 2 * Math.PI * R, arc = svg('circle', { cx: 100, cy: 100, r: R, class: 'arc', 'stroke-dasharray': C.toFixed(1), transform: 'rotate(-90 100 100)' });
   const label = svg('text', { x: 100, y: 112, class: 'rt' });
@@ -1075,7 +1101,7 @@ function setEditor(e, i) {
   const repsHint = showRange ? (ref ? '↺ ' + ref[1] : '') : [hasRange || (!warm && e.repsLo != null && e.repsLo !== e.repsHi) ? e.repsLo + '–' + e.repsHi : '', ref ? '↺ ' + ref[1] : ''].filter(Boolean).join(' · ');
   const reveal = () => { s.reveal = true; };
   let restPill = null;
-  if (s.done && active.rest && restLeft() > 0) {
+  if (s.done && active.rest && restLeft() > 0 && restOwn(e)) {
     const t = h('span', {}, fmt(restLeft() / 1000));
     restPill = h('button', { class: 'pill restpill', 'aria-label': 'Zurück zur Pause', onclick: () => { e.sel = null; saveActive(); render(); } }, icon('clock'), t);
     ringDraw = (left) => { t.textContent = fmt(left / 1000); };
@@ -1092,9 +1118,9 @@ function setEditor(e, i) {
 function exerciseStep(e) {
   replan(e);
   if (active.rest && restLeft() <= 0) stopRest(true);
-  const cur = curSet(e), resting = !!active.rest && e.sel == null;
+  const cur = curSet(e), own = restOwn(e), resting = !!active.rest && e.sel == null && own;
   const kick = [e.opt ? 'Add-on' : '', e.group ? 'Superset ' + e.group : '', e.swapped_from ? '⇄' : ''].filter(Boolean).join(' · ');
-  return h('div', {},
+  return h('div', {}, active.rest && !own && restLeft() > 0 && restStep() != null ? peekPill() : null,
     h('div', { class: 'row top' }, gIcon(groupOf(e.exercise), 'c-' + groupOf(e.exercise)), h('div', { class: 'grow' }, kick ? h('div', { class: 'kicker' }, kick) : null, h('h1', { class: 'exname' }, e.exercise))),
     setCircles(e, resting ? -1 : cur),
     resting ? restRing(e) : cur >= 0 ? setEditor(e, cur) : h('div', { class: 'alldone' }, icon('check')),

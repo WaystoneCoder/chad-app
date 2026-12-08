@@ -506,3 +506,13 @@ button.dayrow { cursor: pointer; }
 /* 0.9.1 */
 .pill.restpill { margin-bottom: 6px; font-variant-numeric: tabular-nums; }
 .pill.restpill .ic { color: var(--accent); }
+
+/* 0.10.1: Wischen in der Einheit */
+.page.slide-l > :not(.row:first-child) { animation: sl-l .18s ease-out; }
+.page.slide-r > :not(.row:first-child) { animation: sl-r .18s ease-out; }
+@keyframes sl-l { from { transform: translateX(28px); opacity: .4; } to { transform: none; opacity: 1; } }
+@keyframes sl-r { from { transform: translateX(-28px); opacity: .4; } to { transform: none; opacity: 1; } }
+.pill.restpill.peek { max-width: 100%; }
+.pill.restpill.peek .pk-n { color: var(--muted); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
+.pill.restpill.peek .ic.pk-b { color: var(--muted); width: 16px; height: 16px; }
+@media (prefers-reduced-motion: reduce) { .page.slide-l > *, .page.slide-r > * { animation: none !important; } }
