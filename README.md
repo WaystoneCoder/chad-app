@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.9.1 (Phase 6, Stufe 1):
+Version 0.10.0 (Phase 6, Stufe 1):
 
+- Vorgeplante Krafteinheiten der Woche (`strength_plans`): an jedem Kraft-Tag die Kachel mit den Übungen, Vorschau und Start auch vorab mit Rückfrage; Stand „Vorplan“ oder „neu“ als Chip, was sich geändert hat in den Hinweisen
 - Einheiten verschieben, tauschen oder für die Woche streichen (im Blatt der Einheit und in der Vorschau), mit Hinweisen nach den Regeln zur Wochenverteilung; die App zeigt die Änderung sofort, das Repo übernimmt sie in den Wochenplan
 - Zahl der Kraft- und Laufeinheiten je Woche wünschen (Tipp auf die Wochenzeile); geplant wird von Chad
 
