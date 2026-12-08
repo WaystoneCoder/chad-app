@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.14.0';
+const APP_VERSION = '0.14.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -212,10 +212,12 @@ function xicon(slot, name, cls) {
 /* Wischen mit Widerstand: Der Inhalt folgt dem Finger, über den Rand hinaus gedämpft, und federt beim Loslassen zurück. */
 function swipeX(el, target, o) {       // o: canPrev(), canNext(), onPrev(), onNext()
   let s = null;
-  const damp = (d) => d / (1 + Math.abs(d) / 90) * 0.55, move = (px) => { if (motionOn()) target.style.transform = px ? 'translateX(' + px.toFixed(1) + 'px)' : ''; };
+  const damp = (d) => d / (1 + Math.abs(d) / 90) * 0.55, move = (px) => { if (motionOn() && s) s.tg.style.transform = px ? 'translateX(' + px.toFixed(1) + 'px)' : ''; };
   el.addEventListener('touchstart', (ev) => {
-    if (ev.touches.length !== 1 || ev.target.closest('input, textarea')) { s = null; return; }
-    const t = ev.touches[0]; s = { x: t.clientX, y: t.clientY, t: Date.now(), lock: 0 }; target.style.transition = 'none';
+    s = null;
+    if (ev.touches.length !== 1 || !ev.target.closest || ev.target.closest('input, textarea')) return;
+    const tg = typeof target === 'function' ? target(ev) : target; if (!tg) return;
+    const t = ev.touches[0]; s = { x: t.clientX, y: t.clientY, t: Date.now(), lock: 0, tg }; tg.style.transition = 'none';
   }, { passive: true });
   el.addEventListener('touchmove', (ev) => {
     if (!s) return;
@@ -228,11 +230,39 @@ function swipeX(el, target, o) {       // o: canPrev(), canNext(), onPrev(), onN
     const st = s, t = ev.changedTouches && ev.changedTouches[0], dx = t ? t.clientX - st.x : 0, dy = t ? t.clientY - st.y : 0, ms = Date.now() - st.t; s = null;
     const horiz = st.lock ? st.lock > 0 : Math.abs(dx) > 1.5 * Math.abs(dy), free = dx < 0 ? o.canNext() : o.canPrev();
     if (ev.type === 'touchend' && horiz && free && ms < 900 && (Math.abs(dx) > 64 || (Math.abs(dx) > 44 && Math.abs(dx) / Math.max(ms, 1) > 0.5))) {
-      target.style.transition = ''; target.style.transform = ''; ev.preventDefault(); (dx < 0 ? o.onNext : o.onPrev)(); return;
+      st.tg.style.transition = ''; st.tg.style.transform = ''; if (ev.cancelable) ev.preventDefault(); (dx < 0 ? o.onNext : o.onPrev)(); return;
     }
-    if (target.style.transform) { target.style.transition = 'transform 460ms cubic-bezier(0.34, 1.45, 0.5, 1)'; target.style.transform = 'translateX(0)'; }
+    if (st.tg.style.transform) { st.tg.style.transition = 'transform 460ms cubic-bezier(0.34, 1.45, 0.5, 1)'; st.tg.style.transform = 'translateX(0)'; }
   };
   el.addEventListener('touchend', end); el.addEventListener('touchcancel', end);
+}
+/* Seiten wischen: Startseite = Tage, Einheit = Übungen, Kalender = Monate. Nach links geht es weiter, nach rechts zurück.
+   Die Geste gilt auf der ganzen Fläche, auch unter dem Inhalt; die Wochenleiste wischt weiter wochenweise. */
+let daySlide = '', calSlide = '';
+function homeSel() { return homeDay || (homeOff === 0 ? today() : null); }
+function weekOff(iso) { return Math.round(dayDiff(mondayOf(today()), mondayOf(iso)) / 7); }
+function canDay(d) { const sel = homeSel(); if (!sel) return d > 0 ? homeOff < 1 : homeOff > -26; const off = weekOff(addDays(sel, d)); return off >= -26 && off <= 1; }
+function dayStep(d) {
+  const sel = homeSel(); if (!sel) { weekNav(d); return; }       // Wochenübersicht ohne gewählten Tag: wochenweise
+  if (!canDay(d)) return;
+  const iso = addDays(sel, d), off = weekOff(iso);
+  if (off !== homeOff) wkSlide = d > 0 ? 'l' : 'r';
+  homeOff = off; homeDay = off === 0 && iso === today() ? null : iso; daySlide = d > 0 ? 'l' : 'r'; vt(render, null);
+}
+function calRange() { const first = (allDates()[0] || today()).slice(0, 7), x = new Date(today().slice(0, 7) + '-15T12:00'); x.setMonth(x.getMonth() + 1); return [first, x.toLocaleDateString('sv-SE').slice(0, 7)]; }
+function calShift(d) { const [y, m] = (calYM || today().slice(0, 7)).split('-').map(Number), x = new Date(y, m - 1 + d, 1); calYM = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); calSlide = d > 0 ? 'l' : 'r'; render(); }
+function canMonth(d) { const [lo, hi] = calRange(), cur = calYM || today().slice(0, 7); return d > 0 ? cur < hi : cur > lo; }
+function pageSwipe() {
+  const on = () => view === 'home' || view === 'calendar' || (view === 'session' && !!active);
+  const can = (d) => view === 'home' ? canDay(d) : view === 'calendar' ? canMonth(d) : view === 'session' && active ? (d > 0 ? active.step < steps().length - 1 : active.step > 0) : false;
+  const step = (d) => { if (view === 'home') dayStep(d); else if (view === 'calendar') calShift(d); else if (view === 'session' && active) { slideDir = d > 0 ? 'l' : 'r'; go(active.step + d); } };
+  swipeX(document, (ev) => {
+    const t = ev.target;
+    if (!on() || !document.getElementById('sheet').hidden) return null;
+    if (!(t.closest('#app') || t === document.body || t === document.documentElement)) return null;      // nicht in Fußleiste oder Meldung
+    if (t.closest('.wkbox, .chips, .gfilter, .numin')) return null;
+    return document.querySelector('#app .swipebox') || document.querySelector('#app .page');
+  }, { canPrev: () => can(-1), canNext: () => can(1), onPrev: () => step(-1), onNext: () => step(1) });
 }
 function sheetDrag(panel, zone) {      // Blatt am Griff nach unten ziehen schließt es; nach oben gibt es gedämpft nach
   let s = null;
@@ -918,6 +948,7 @@ function viewHome() {
       meta && meta.block && onToday ? h('div', { class: 'small muted' }, meta.block.name + ' · ' + meta.block.week + '/' + meta.block.weeks) : null,
       onToday ? null : h('button', { class: 'link back', 'aria-label': 'Zurück zu heute', onclick: () => { homeOff = 0; homeDay = null; render(); } }, icon('undo'), 'Heute')), syncDot()),
     weekStrip(wk, sel)];
+  const top = kids.splice(0);
   if (homeOff < 0 && !homeDay) kids.push(recapCard(wk));
   if (sel) kids.push(dayBlocks(sel, wk, false));
   else {                           // andere Woche ohne gewählten Tag: alle Tage untereinander
@@ -934,7 +965,8 @@ function viewHome() {
       active ? null : h('button', { class: 'tile', 'aria-label': 'Freie Einheit', onclick: () => startSession(null) }, icon('dumbbell'), h('span', {}, 'Frei')),
       h('button', { class: 'tile', 'aria-label': 'Aktivität abhaken', onclick: () => sheet('Abhaken', h('div', { class: 'tiles three' }, ['run', 'ride', 'other'].map(k => h('button', { class: 'tile', 'aria-label': SPORT[k][1] + ' abhaken', onclick: () => startCheckoff(k, null) }, icon(SPORT[k][0]), h('span', {}, SPORT[k][1]))))) }, icon('check'), h('span', {}, 'Abhaken'))));
   }
-  return h('div', { class: 'page' }, kids);
+  const box = h('div', { class: 'swipebox' + (daySlide && motionOn() ? ' slide-' + daySlide : '') }, kids); daySlide = '';
+  return h('div', { class: 'page' }, top, box);
 }
 /* Ausdauereinheit aus dem Wochenplan, ergänzt um die Zielwerte der nächsten Einheit aus dem Repo, wenn es dieselbe ist. */
 function cardioInfo(x, iso, wk) {
@@ -1127,7 +1159,6 @@ function viewSession() {
     !st ? h('div', { class: 'empty' }, h('button', { class: 'ib accent xl', 'aria-label': 'Übung hinzufügen', onclick: () => pickExercise('Übung', addExercise) }, icon('plus')))
       : st.type === 'warmup' ? warmupStep() : exerciseStep(st.e));
   slideDir = '';
-  swipeX(page, page, { canPrev: () => active.step > 0, canNext: () => active.step < steps().length - 1, onPrev: () => { slideDir = 'r'; go(active.step - 1); }, onNext: () => { slideDir = 'l'; go(active.step + 1); } });
   return page;
 }
 function sessionNav() {
@@ -1872,7 +1903,7 @@ function viewCalendar() {
   if (!calYM) calYM = today().slice(0, 7);
   const [y, m] = calYM.split('-').map(Number), first = new Date(y, m - 1, 1), n = new Date(y, m, 0).getDate();
   const lead = (first.getDay() + 6) % 7, td = today();
-  const shift = (d) => { const x = new Date(y, m - 1 + d, 1); calYM = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); render(); };
+  const shift = calShift, sl = calSlide && motionOn() ? ' slide-' + calSlide : ''; calSlide = '';
   const cells = [], count = {};
   for (let i = 0; i < lead; i++) cells.push(h('span', { class: 'cell off' }));
   for (let d = 1; d <= n; d++) {
@@ -1885,7 +1916,7 @@ function viewCalendar() {
     h('div', { class: 'row spread' }, iconBtn('left', 'Monat zurück', () => shift(-1), 'bare'), h('h1', { class: 'month' }, first.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })), iconBtn('right', 'Monat vor', () => shift(1), 'bare')),
     h('div', { class: 'metas center' }, Object.keys(SPORT).filter(k => count[k]).map(k => h('span', { class: 'meta ' + k, 'aria-label': SPORT[k][1] + ': ' + count[k] }, icon(SPORT[k][0]), String(count[k])))),
     h('div', { class: 'cal head' }, ['M', 'D', 'M', 'D', 'F', 'S', 'S'].map(x => h('span', {}, x))),
-    h('div', { class: 'cal' }, cells));
+    h('div', { class: 'cal swipebox' + sl }, cells));
 }
 function showDay(iso) {
   const ent = dayEntries(iso), exs = exercisesOn(iso), wk = weekItems();
@@ -2240,6 +2271,7 @@ function viewSettings() {
 }
 
 // ---------- Start ----------
+pageSwipe();
 applyMotion(); if (mqReduce && mqReduce.addEventListener) mqReduce.addEventListener('change', applyMotion);
 window.addEventListener('online', () => flush());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { flush(); refresh(false); keepAwake(); if (!active || !active.rest) clearNotify(); if (view === 'session') render(); } else if (active && active.rest) { lastSec = null; tickRest(); } });
