@@ -6,7 +6,7 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.11.0 (Phase 6, Stufe 1):
+Version 0.11.1 (Phase 6, Stufe 1):
 
 - Gerät je Übung (Langhantel, SZ-Stange, Scheiben je Seite, Kurzhanteln, Steckgewichte, Körpergewicht): die App fragt einmal und merkt es sich im Repo (`data/exercises.csv`, Spalte `equipment`); den Scheibenplan gibt es nur bei Scheiben
 - Scheibenplan vom Aufwärmen zur Arbeitslast: große Scheiben innen und möglichst drauf lassen, gewechselt wird außen; Aufwärmlasten dürfen dafür leicht abweichen und lassen sich übernehmen

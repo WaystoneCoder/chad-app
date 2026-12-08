@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.11.0';
+const APP_VERSION = '0.11.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -1538,7 +1538,7 @@ function stackPlan(tg) {
     if (!next.length) return null;
     layer = next;
   }
-  layer.forEach(o => { o.c += o.s.p.length; });       // am Ende wieder abräumen: wenige große Scheiben gewinnen
+  layer.forEach(o => { o.c += 0.5 * o.s.p.length; });  // Abräumen nach der Übung zählt halb: ohne Zeitdruck, Wechsel in der Pause zählen voll
   let end = layer.reduce((a, b) => b.c < a.c ? b : a); const out = [];
   while (end && end.back) { out.unshift(end.s); end = end.back; }
   return out;
