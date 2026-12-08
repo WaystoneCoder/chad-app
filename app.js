@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.11.1';
+const APP_VERSION = '0.12.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -889,7 +889,23 @@ function stepDone(st) { return st.type === 'warmup' ? active.warmup.every(w => w
 function stepOf(e) { return (active.warmup.length ? 1 : 0) + active.exercises.indexOf(e); }
 function go(i) { const n = steps().length; active.step = Math.max(0, Math.min(n - 1, i)); saveActive(); render(); window.scrollTo(0, 0); }
 function curSet(e) { return (e.sel != null && e.sets[e.sel]) ? e.sel : e.sets.findIndex(s => !s.done); }
-function stepSize(e) { return exMeta(e.exercise).st || 2.5; }
+function stepSize(e) { return gridOf(e.exercise)[0]; }
+/* Gewichtsstufen je Übung aus dem Log (data/app.json: gr = [Schritt, Versatz], ws = benutzte Gewichte):
+   Plus und Minus gehen zur nächsten Rasterstufe oder zum nächsten schon benutzten Gewicht, je nachdem was näher liegt. */
+function gridOf(name) { const m = exMeta(name); if (m.gr) return m.gr; const q = equipOf(name); return [m.st || (q === 'dumbbell' ? 2 : 2.5), 0]; }
+function nextWeight(name, w, dir) {
+  const [st, o] = gridOf(name), ws = exMeta(name).ws || [], k = (w - o) / st, eps = 1e-6;
+  const g = dir > 0 ? o + (Math.floor(k + eps) + 1) * st : o + (Math.ceil(k - eps) - 1) * st;
+  const ob = dir > 0 ? ws.filter(x => x > w + eps) : ws.filter(x => x < w - eps);
+  const n = ob.length ? (dir > 0 ? Math.min(g, Math.min(...ob)) : Math.max(g, Math.max(...ob))) : g;
+  return Math.max(0, Math.round(n * 100) / 100);
+}
+function nearWeight(name, w, target) {     // die Stufe, die dem Ziel am nächsten liegt, mindestens eine Stufe weg von w
+  const dir = target > w ? 1 : -1; let x = w, best = null;
+  for (let i = 0; i < 30; i++) { const y = nextWeight(name, x, dir); if (y === x) break; x = y;
+    if (best == null || Math.abs(x - target) < Math.abs(best - target)) best = x; if (dir > 0 ? x >= target : x <= target) break; }
+  return best == null ? w : best;
+}
 function targetRir(e) { const p = parseRir(e.planned.rir); return p ? (p.lo + p.hi) / 2 : null; }
 /* Vorschlag für die Folgesätze aus dem letzten erledigten Satz (rules/strength.md VI.1, In-Session-Protokoll):
    Reserve mehr als 1 über dem Ziel -> Last hoch; mehr als 1 darunter -> Last etwa 5 % runter; sonst halten.
@@ -902,8 +918,8 @@ function suggest(e, s) {
   if (t == null || !w) return { w, reps: s.reps, adj: 0 };
   const a = s.rir_min == null ? t : (s.rir_min + s.rir_max) / 2, eq = a - Math.max(0, lo - s.reps) + Math.max(0, s.reps - hi);
   let nw = w, adj = 0;
-  if (eq < t - 1) { nw = Math.max(0, w - Math.max(1, Math.round(w * 0.05 / st)) * st); adj = -1; }
-  else if (eq > t + 1 && st / w <= 0.1) { nw = w + Math.max(1, Math.round(w * 0.04 / st)) * st; adj = 1; }
+  if (eq < t - 1) { nw = nearWeight(e.exercise, w, w * 0.95); adj = -1; }
+  else if (eq > t + 1 && (nextWeight(e.exercise, w, 1) - w) / w <= 0.1) { nw = nearWeight(e.exercise, w, w * 1.04); adj = 1; }
   nw = Math.round(nw * 100) / 100;
   if (!adj) return { w, reps: Math.max(lo, Math.min(hi, s.reps)), adj: 0 };
   const e1 = w * (1 + (s.reps + a) / 30), est = nw > 0 ? Math.floor(30 * (e1 / nw - 1) - t - 1) : s.reps;   // Epley mit RIR, eine Wdh. Abzug für Ermüdung
@@ -1112,7 +1128,7 @@ function setEditor(e, i) {
     ringDraw = (left) => { t.textContent = fmt(left / 1000); };
   }
   return h('div', { class: 'editor' }, restPill ? h('div', { class: 'row center' }, restPill) : null,
-    stepper('weight', 'kg', deNum(s.weight_kg || 0), upd(() => { s.mw = true; s.weight_kg = Math.max(0, Math.round(((s.weight_kg || 0) - st) * 100) / 100); }), upd(() => { s.mw = true; s.weight_kg = Math.round(((s.weight_kg || 0) + st) * 100) / 100; }), (v) => { touch(); if (v != null && v >= 0) { s.mw = true; s.weight_kg = v; } saveActive(); render(); }, kgHint),
+    stepper('weight', 'kg', deNum(s.weight_kg || 0), upd(() => { s.mw = true; s.weight_kg = nextWeight(e.exercise, s.weight_kg || 0, -1); }), upd(() => { s.mw = true; s.weight_kg = nextWeight(e.exercise, s.weight_kg || 0, 1); }), (v) => { touch(); if (v != null && v >= 0) { s.mw = true; s.weight_kg = v; } saveActive(); render(); }, kgHint),
     stepper('repeat', 'Wdh.', showRange ? e.repsLo + '–' + e.repsHi : String(s.reps == null ? 0 : s.reps), upd(() => { reveal(); s.mr = true; s.reps = Math.max(0, (s.reps || 0) - 1); }), upd(() => { reveal(); s.mr = true; s.reps = (s.reps || 0) + 1; }), showRange ? (() => { reveal(); saveActive(); render(); }) : ((v) => { touch(); if (v != null && v >= 0) { s.mr = true; s.reps = Math.round(v); } saveActive(); render(); }), repsHint, showRange),
     warm ? null : stepper('gauge', 'RIR', rirText(mid), upd(() => setRir(mid == null ? 2 : mid - 0.5)), upd(() => setRir(mid == null ? 2 : mid + 0.5)), null, e.planned.rir ? '◎ ' + e.planned.rir : ''),
     h('div', { class: 'row center gap' },
@@ -1388,7 +1404,7 @@ function setSheet(ses, e, i) {
   const warm = d.set_type === 'warmup', st = exMeta(e.exercise).st || 2.5, box = h('div', {});
   const setRir = (v) => { v = Math.max(0, Math.min(6, v)); d.rir_min = Math.floor(v); d.rir_max = Math.ceil(v); };
   const draw = () => { const mid = d.rir_min == null ? null : (d.rir_min + d.rir_max) / 2; box.replaceChildren(h('div', {},
-    stepper('weight', 'kg', deNum(d.weight_kg || 0), () => { d.weight_kg = Math.max(0, Math.round(((d.weight_kg || 0) - st) * 100) / 100); draw(); }, () => { d.weight_kg = Math.round(((d.weight_kg || 0) + st) * 100) / 100; draw(); }, (v) => { if (v != null && v >= 0) d.weight_kg = v; draw(); }, src ? '↺ ' + deNum(src.weight_kg || 0) : ''),
+    stepper('weight', 'kg', deNum(d.weight_kg || 0), () => { d.weight_kg = nextWeight(e.exercise, d.weight_kg || 0, -1); draw(); }, () => { d.weight_kg = nextWeight(e.exercise, d.weight_kg || 0, 1); draw(); }, (v) => { if (v != null && v >= 0) d.weight_kg = v; draw(); }, src ? '↺ ' + deNum(src.weight_kg || 0) : ''),
     stepper('repeat', 'Wdh.', String(d.reps || 0), () => { d.reps = Math.max(0, (d.reps || 0) - 1); draw(); }, () => { d.reps = (d.reps || 0) + 1; draw(); }, (v) => { if (v != null && v >= 0) d.reps = Math.round(v); draw(); }, src ? '↺ ' + src.reps : ''),
     warm ? null : stepper('gauge', 'RIR', rirText(mid), () => { setRir(mid == null ? 2 : mid - 0.5); draw(); }, () => { setRir(mid == null ? 2 : mid + 0.5); draw(); }, null, ''),
     h('div', { class: 'row center gap' },

@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.11.1 (Phase 6, Stufe 1):
+Version 0.12.0 (Phase 6, Stufe 1):
 
+- Plus und Minus beim Gewicht folgen den echten Stufen der Übung (aus dem Log gelernt: Raster je Gerät plus schon benutzte Zwischengewichte), ebenso die automatische Anpassung der Folgesätze
 - Gerät je Übung (Langhantel, SZ-Stange, Scheiben je Seite, Kurzhanteln, Steckgewichte, Körpergewicht): die App fragt einmal und merkt es sich im Repo (`data/exercises.csv`, Spalte `equipment`); den Scheibenplan gibt es nur bei Scheiben
 - Scheibenplan vom Aufwärmen zur Arbeitslast: große Scheiben innen und möglichst drauf lassen, gewechselt wird außen; Aufwärmlasten dürfen dafür leicht abweichen und lassen sich übernehmen
 - In der Einheit nach links und rechts wischen, um durch die Übungen zu blättern; eine laufende Pause bleibt oben als kleine Anzeige stehen, Tipp führt zurück
