@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.13.0';
+const APP_VERSION = '0.13.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -187,7 +187,9 @@ async function gh(path, opts) {
   opts = opts || {};
   const headers = { 'Authorization': 'Bearer ' + cfg.token, 'X-GitHub-Api-Version': '2022-11-28', 'Accept': opts.accept || 'application/vnd.github+json' };
   if (opts.body) headers['Content-Type'] = 'application/json';
-  return fetch('https://api.github.com/repos/' + cfg.repo + path, { method: opts.method || 'GET', headers, body: opts.body, cache: 'no-store' });
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null, t = ctl ? setTimeout(() => ctl.abort(), opts.body ? 60000 : 20000) : null;
+  try { return await fetch('https://api.github.com/repos/' + cfg.repo + path, { method: opts.method || 'GET', headers, body: opts.body, cache: 'no-store', signal: ctl ? ctl.signal : undefined }); }
+  finally { if (t) clearTimeout(t); }
 }
 function httpMessage(res) {
   if (res.status === 401) return 'Token ungültig oder abgelaufen (401)';
@@ -197,15 +199,23 @@ function httpMessage(res) {
 }
 function encPath(p) { return p.split('/').map(encodeURIComponent).join('/'); }
 async function getJson(path) {
-  const res = await gh('/contents/' + encPath(path), { accept: 'application/vnd.github.raw+json' });
+  const res = await gh('/contents/' + encPath(path) + '?ref=main', { accept: 'application/vnd.github.raw+json' });
   if (!res.ok) { const e = new Error(httpMessage(res)); e.status = res.status; throw e; }
   return res.json();
 }
+function saveBig(key, value) {       // große Dateien: bei vollem Speicher erst den alten Stand entfernen, dann neu schreiben
+  try { localStorage.setItem(key, JSON.stringify(value)); return true; }
+  catch (e) { store.del(key); try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch (e2) { return false; } }
+}
+function genOf(x) { return Date.parse((x && (x.generated || (x.data && x.data['cockpit/meta'] && x.data['cockpit/meta'].generated))) || '') || 0; }
 async function fetchData() {
-  cockpit = { data: await getJson('data/cockpit.json'), fetchedAt: new Date().toISOString() };
-  store.set(LS.cockpit, cockpit);
-  try { appdata = await getJson('data/app.json'); store.set(LS.appdata, appdata); dateIndex = null; }
-  catch (e) { if (e.status !== 404) throw e; }
+  const c = { data: await getJson('data/cockpit.json'), fetchedAt: new Date().toISOString() };
+  let a = appdata;
+  try { a = await getJson('data/app.json'); } catch (e) { if (e.status !== 404) throw e; }
+  // beide Dateien entstehen im selben Lauf der Action: ist der Plan deutlich älter als der Verlauf, ihn noch einmal holen
+  if (a && genOf(a) - genOf(c) > 10 * 60000) c.data = await getJson('data/cockpit.json');
+  cockpit = c; appdata = a; dateIndex = null;
+  saveBig(LS.cockpit, cockpit); if (appdata) saveBig(LS.appdata, appdata);
   const waiting = new Set(outbox().map(x => x.path));       // gelöschte Einheiten vergessen, sobald das Repo sie nicht mehr führt
   store.set(LS.gone, goneList().filter(g => waiting.has('inbox/app/sessions/' + g.id + '.json') || (((appdata && appdata.days) || {})[g.date] || []).some(x => x.id === g.id)));
   reconcileDrafts();
@@ -231,13 +241,17 @@ function reconcileDrafts() {        // übernommene Änderungen gelten als erled
   if (dirty) store.set(LS.drafts, all);
 }
 function struck(kw, label) { const cs = draftOf(kw).changes.filter(c => c.label === label && !c.fail); return cs.length > 0 && cs[cs.length - 1].to == null; }
-let refreshing = false;
-async function refresh(force) {     // Plan und Verlauf nachziehen, ohne eine laufende Einheit oder ein offenes Blatt zu stören
-  if (refreshing || !cfg || navigator.onLine === false) return;
-  if (!force && cockpit && Date.now() - Date.parse(cockpit.fetchedAt) < 5 * 60000) return;
-  refreshing = true;
-  try { await fetchData(); if (['home', 'calendar', 'exercises', 'preview', 'done'].includes(view) && document.getElementById('sheet').hidden) render(); }
-  catch (e) { /* später wieder */ } finally { refreshing = false; }
+let refreshing = 0;
+function planStale() {             // Plan von einem früheren Tag oder älter als der Verlauf
+  const m = cockpit && cockpit.data && cockpit.data['cockpit/meta'];
+  return !m || (m.today && m.today < today()) || (appdata && genOf(appdata) - genOf(cockpit) > 10 * 60000);
+}
+async function refresh(force, loud) {     // Plan und Verlauf nachziehen, ohne eine laufende Einheit oder ein offenes Blatt zu stören
+  if ((refreshing && Date.now() - refreshing < 60000) || !cfg || navigator.onLine === false) return;
+  if (!force && !planStale() && cockpit && Date.now() - Date.parse(cockpit.fetchedAt) < 5 * 60000) return;
+  refreshing = Date.now();
+  try { await fetchData(); if (loud) toast('Aktualisiert'); if (['home', 'calendar', 'exercises', 'preview', 'done'].includes(view) && document.getElementById('sheet').hidden) render(); }
+  catch (e) { if (loud) toast('Aktualisieren fehlgeschlagen: ' + (e.name === 'AbortError' ? 'keine Antwort' : e.message)); } finally { refreshing = 0; }
 }
 async function removeFile(path) {
   const cur = await gh('/contents/' + encPath(path));
@@ -391,11 +405,11 @@ function planCardio() { return (cockpit && cockpit.data && cockpit.data['cockpit
 function planDone(plan) {
   if (!plan) return null;
   const td = today();
-  const loc = localSessions().find(x => (x.sport || 'strength') === 'strength' && x.plan && x.plan.title === plan.title && (plan.date ? x.plan.date === plan.date : x.date === td));
+  const loc = localSessions().find(x => (x.sport || 'strength') === 'strength' && x.plan && x.plan.title === plan.title && (plan.date ? mondayOf(x.plan.date || x.date) === mondayOf(plan.date) : x.date === td));
   if (loc) return { date: loc.date, id: loc.id };
   const from = plan.date ? (mondayOf(plan.date) < addDays(td, -21) ? addDays(td, -21) : mondayOf(plan.date)) : null;   // auch vorgezogen, aber nur in der Woche des Plans
-  if (from && from <= td) for (let d = from; d <= td; d = addDays(d, 1)) { const e = dayEntries(d).find(x => x.s === 'strength' && x.t === plan.title); if (e) return { date: d, id: e.id || null }; }
-  if (goneList().some(g => g.title === plan.title)) return null;     // gerade gelöscht: wieder startbar, auch wenn das Repo noch nicht nachgezogen hat
+  if (from && from <= td) for (let d = from; d <= td; d = addDays(d, 1)) { const e = dayEntries(d).find(x => x.s === 'strength' && (x.t === plan.title || labelMatch(plan.title, x.t))); if (e) return { date: d, id: e.id || null }; }
+  if (goneList().some(g => g.title === plan.title && (!plan.date || mondayOf(g.date) === mondayOf(plan.date)))) return null;     // gerade gelöscht: wieder startbar, auch wenn das Repo noch nicht nachgezogen hat
   return plan.done ? { date: plan.date || td, id: null } : null;
 }
 function cardioDone(c) {
@@ -434,6 +448,17 @@ function weekData(off) {            // off = 0 aktuelle Woche, -1 vorige, 1 näc
     if (hit) { hit.done = true; hit.missed = false; hit.day = di; }
     else if (!items.some(x => x.sport === sport && x.done && x.day === di)) items.push({ sport, label: ses.title, day: di, done: true, extra: true });
   }
+  // Krafteinheiten am Namen erkennen (wie build_cockpit.py): steht der Name in derselben Woche im Log, ist die Zelle erledigt,
+  // auch wenn der Plan noch den alten Tag zeigt
+  const ents = []; for (let i = 0; i < 7; i++) dayEntries(addDays(w.from, i)).forEach(x => { if (x.s === 'strength' && x.t) ents.push({ x, i }); });
+  const used = new Set(), byName = (it) => ents.find(o => !used.has(o) && labelMatch(o.x.t, it.label));
+  items.filter(x => x.sport === 'strength' && x.done).forEach(it => { const o = ents.find(o => !used.has(o) && o.i === it.day && labelMatch(o.x.t, it.label)) || byName(it); if (o) used.add(o); });
+  items.filter(x => x.sport === 'strength' && !x.done && !x.extra).forEach(it => { const o = byName(it); if (o) { used.add(o); it.done = true; it.missed = false; it.day = o.i; } });
+  const cents = []; for (let i = 0; i < 7; i++) dayEntries(addDays(w.from, i)).forEach(x => { if (x.s !== 'strength') cents.push({ x, i }); });
+  const cused = new Set(); items.filter(x => x.sport !== 'strength' && x.done).forEach(it => { const o = cents.find(o => !cused.has(o) && o.i === it.day && o.x.s === it.sport); if (o) cused.add(o); });
+  items.filter(x => x.sport !== 'strength' && !x.done && !x.extra).forEach(it => {      // Ausdauer: gleiche Sportart am selben Tag (oder am Namen)
+    const o = cents.find(o => !cused.has(o) && o.x.s === it.sport && (o.i === it.day || (o.x.t && labelMatch(o.x.t, it.label))));
+    if (o) { cused.add(o); it.done = true; it.missed = false; it.day = o.i; } });
   return { w, items, today: tdi, planned: true };
 }
 function weekItems() { const d = weekData(0); return d.planned ? d : null; }
@@ -674,8 +699,9 @@ function viewConnect() {
 
 // ---------- Heute ----------
 function syncDot() {
-  const n = outbox().length;
-  return h('button', { class: 'ib bare sync' + (n ? ' warn' : ''), 'aria-label': n ? n + ' warten auf Übertragung' : 'Alles übertragen', onclick: () => { if (n) flush(true); else toast('Alles übertragen'); } }, icon('cloud'), n ? h('span', { class: 'badge' }, String(n)) : null);
+  const n = outbox().length, old = !cockpit || Date.now() - Date.parse(cockpit.fetchedAt) > 30 * 60000 || planStale();
+  return h('button', { class: 'ib bare sync' + (n || old ? ' warn' : ''), 'aria-label': (n ? n + ' warten auf Übertragung' : old ? 'Plan veraltet' : 'Alles übertragen') + ', neu laden',
+    onclick: () => { if (n) flush(true); refresh(true, true); } }, icon('cloud'), n ? h('span', { class: 'badge' }, String(n)) : null);
 }
 function hintIcon(l) { const t = (l || '').toLowerCase(); return /schulter|ellbogen|arm/.test(t) ? 'g_shoulders' : /knie|bein|wade|achilles/.test(t) ? 'g_legs' : /readiness|energie|schlaf|check-in/.test(t) ? 'gauge' : /48|last|erhol/.test(t) ? 'flame' : /supers/.test(t) ? 'swap' : /lauf|gate|spike/.test(t) ? 'run' : /zeit|dauer|pause/.test(t) ? 'clock' : /puls|hf|zone/.test(t) ? 'pulse' : 'info'; }
 function hintState(t) { return /(→|:)\s*(grün|gruen)/i.test(t) ? 'ok' : /(→|:)\s*gelb/i.test(t) ? 'warn' : /(→|:)\s*rot/i.test(t) ? 'bad' : ''; }
