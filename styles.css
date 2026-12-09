@@ -700,3 +700,25 @@ html.swiping :is(.hero, .tile, .ptile, .gtile, .gcard, .recap, .checkrow, .prima
 .hsub { height: 24px; min-height: 0; display: flex; align-items: center; }
 .link.back.hsub { position: relative; min-height: 0; }
 .link.back.hsub::after { content: ""; position: absolute; inset: -14px -18px -10px -10px; }
+
+/* 0.15.0: Stoppuhr für Halteübungen (Plank und Ähnliches). Grau bis zum Ziel, grün im Bereich, gelb darüber. */
+.ring.hold .arc { transition: stroke .35s var(--e-out); }
+.ring.hold[data-ph="lead"] .arc { stroke: var(--faint); }
+.ring.hold[data-ph="run"] .arc { stroke: var(--muted); }
+.ring.hold[data-ph="in"] .arc, .ring.hold[data-ph="wait"] .arc { stroke: var(--accent); }
+.ring.hold[data-ph="over"] .arc { stroke: var(--warn); }
+.ring.hold .lo { stroke: var(--bg); stroke-width: 3; stroke-linecap: round; }
+.ring.hold .rs { fill: var(--muted); font-size: 13px; font-weight: 600; text-anchor: middle; letter-spacing: .02em; }
+.ring.hold .ctl { fill: var(--muted); }
+.ring.hold .ctl.go { fill: var(--accent); }
+.ring.hold[data-ph="lead"] .rt { font-size: 64px; }
+.ring.hold[data-ph="lead"] .ctl, .ring.hold[data-ph="lead"] .lo, .ring.hold[data-ph="wait"] .lo { opacity: 0; }
+.ring.hold[data-ph="wait"] .rt { fill: var(--muted); font-size: 30px; }
+.upnext > .ic { width: 18px; height: 18px; }
+.unitsw { display: inline-flex; align-items: center; gap: 6px; color: inherit; font: inherit; padding: 8px 10px 8px 0; margin: -8px 0; }
+.unitsw .ic.usw { width: 12px; height: 12px; opacity: .55; }
+.pill.ok .ic { color: var(--accent); }
+.pill.restset { padding: 0 14px; font-variant-numeric: tabular-nums; }
+.pill.restset .ic { color: var(--muted); }
+.restchips { gap: 10px; margin: 10px 0 6px; }
+.restchips .chip { min-width: 72px; height: 52px; font-size: 17px; font-variant-numeric: tabular-nums; }

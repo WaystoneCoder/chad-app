@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.14.2';
+const APP_VERSION = '0.15.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
 const PAIN_LABEL = { knee_right: 'Knie', shoulder_right: 'Schulter', achilles_right: 'Achilles' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -37,6 +37,8 @@ const ICONS = {
   note: ['M4 20h4L19 9l-4-4L4 16z', 'M13 7l4 4'],
   info: ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M12 11v5', 'M12 7.6v.4'],
   play: ['M8 5l11 7-11 7z'],
+  stop: ['M7 7h10v10H7z'],
+  timer: ['M12 21a8 8 0 1 0 0-16a8 8 0 1 0 0 16z', 'M12 9v4.5', 'M9.5 2.5h5', 'M12 2.5V5', 'M18.5 6.5l1.5-1.5'],
   flag: ['M5 21V4h12l-2.5 4L17 12H5'],
   cloud: ['M7 18h10a4 4 0 0 0 .6-7.9A6 6 0 0 0 6.2 9.6 4.2 4.2 0 0 0 7 18z'],
   refresh: ['M20 11a8 8 0 0 0-14.5-4M4 4v4h4', 'M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4'],
@@ -712,7 +714,7 @@ function planMinutes(plan) { const t = (plan && plan.timeline) || []; return t.l
 
 function workSet(w, rir) { return { set_type: 'work', weight_kg: w, reps: null, rir_min: rir ? rir.lo : null, rir_max: rir ? rir.hi : null, note: '', done: false }; }
 function exerciseFromPlan(e) {
-  const load = parseLoad(e.load), rir = parseRir(e.rir), reps = parseReps(e.sets);
+  const load = parseLoad(e.load), rir = parseRir(e.rir), hm = HOLD_RE.exec(e.sets || ''), k = hm && /^min/i.test(hm[3]) ? 60 : 1, pr = parseReps(e.sets), reps = pr ? { lo: pr.lo * k, hi: pr.hi * k } : null;
   const sets = parseWarm(e.warm).map(w => ({ set_type: 'warmup', weight_kg: w.w, reps: w.r, done: false }));
   for (let i = 0; i < (e.nsets || 3); i++) sets.push(workSet(load, rir));
   return { exercise: e.n, planned: { sets: e.sets || '', load: e.load || '', rir: e.rir || '' }, repsLo: reps ? reps.lo : null, repsHi: reps ? reps.hi : null,
@@ -722,7 +724,7 @@ function exerciseFromHistory(name) {
   const last = lastSession(name), work = last ? last.sets.filter(s => s[3] === 'w') : [];
   const n = work.length ? Math.min(work.length, 6) : 3, w = work.length ? work[0][0] : null;
   const sets = []; for (let i = 0; i < n; i++) sets.push(workSet(w, null));
-  return { exercise: name, planned: { sets: '', load: '', rir: '' }, repsLo: null, repsHi: work.length ? work[0][1] : null, opt: false, group: '', restSec: 120, cue: '', alt: [],
+  return { exercise: name, planned: { sets: '', load: '', rir: '' }, repsLo: null, repsHi: work.length ? work[0][1] : null, opt: false, group: '', restSec: rests[name] != null ? rests[name] : 120, cue: '', alt: [],
            swapped_from: null, swap_reason: null, note: '', sel: null, planW: w, sets };
 }
 function startSession(plan) {
@@ -740,7 +742,7 @@ function startSession(plan) {
 }
 function saveActive() { store.set(LS.active, active); }
 function anySetDone() { return !!active && active.exercises.some(e => e.sets.some(x => x.done)); }
-function discardActive(quiet) { clearInterval(restTick); clearNotify(); active = null; store.del(LS.active); if (!quiet) toast('Verworfen'); }
+function discardActive(quiet) { clearInterval(restTick); clearInterval(holdTick); clearNotify(); active = null; store.del(LS.active); if (!quiet) toast('Verworfen'); }
 function leaveSession() {          // eine freie Einheit ohne einen einzigen Satz war nur ein Blick hinein
   if (active && active.free && !anySetDone()) discardActive(true);
   homeOff = 0; homeDay = null; show('home');
@@ -755,10 +757,10 @@ function exportSession(extra) {
     schema: 'chad.session/1', id: active.id, date: active.date, sport: 'strength', title: extra.title || active.title, plan: active.plan,
     started_at: active.started_at, ended_at: isoLocal(new Date()), duration_min: extra.duration_min, srpe: extra.srpe, note: extra.note, pain: extra.pain,
     exercises: active.exercises.filter(e => e.sets.some(s => s.done)).map(e => ({
-      exercise: e.exercise, planned: e.planned, swapped_from: e.swapped_from, swap_reason: e.swap_reason, note: e.note,
+      exercise: e.exercise, planned: e.planned, swapped_from: e.swapped_from, swap_reason: e.swap_reason, note: e.note, unit: timedOf(e) ? 's' : undefined,
       sets: e.sets.filter(s => s.done).map(s => s.set_type === 'warmup'
         ? { set_type: 'warmup', weight_kg: s.weight_kg || 0, reps: s.reps, done_at: s.done_at || null, done: true }
-        : { set_type: 'work', weight_kg: s.weight_kg || 0, reps: s.reps, rir_min: s.rir_min, rir_max: s.rir_max, note: s.note || '', target_reps: s.goal == null ? null : s.goal, adjusted: s.adj || 0, done_at: s.done_at || null, done: true }),
+        : { set_type: 'work', weight_kg: s.weight_kg || 0, reps: s.reps, rir_min: s.rir_min, rir_max: s.rir_max, note: holdNote(e, s) || s.note || '', target_reps: s.goal == null ? null : s.goal, adjusted: s.adj || 0, done_at: s.done_at || null, done: true }),
     })),
     app: { version: APP_VERSION },
   };
@@ -781,7 +783,7 @@ function tabbar() {
 let ringDraw = null, revealTimer = null, slideDir = '';
 function render() {
   const root = document.getElementById('app'), foot = document.getElementById('foot');
-  closeSheet(); ringDraw = null; clearTimeout(revealTimer);
+  closeSheet(); ringDraw = null; holdDraw = null; clearTimeout(revealTimer);
   if (!cfg) { foot.replaceChildren(); document.body.dataset.view = 'connect'; return root.replaceChildren(viewConnect()); }
   if ((view === 'session' && !active) || (view === 'finish' && !active && !fin) || (view === 'preview' && !previewPlan())) view = 'home';
   if (view !== 'finish' && fin) fin = null;
@@ -1150,6 +1152,125 @@ function stopRest(natural) {
 }
 function endRest() { stopRest(false); }
 
+// ---------- Halteübungen: Stoppuhr statt Wiederholungen ----------
+/* Plank und Ähnliches zählt in Sekunden. Im Log stehen sie wie bisher in „reps“, die Satznotiz sagt es dazu
+   („Sekunden statt Wdh.: 35 s“). Die Uhr startet per Tipp, zählt nach kurzem Vorlauf hoch und meldet die
+   untere und die obere Grenze des Zielbereichs. Sie rechnet mit der Uhrzeit, übersteht also Neuzeichnen und Neuladen. */
+const HOLD_LEAD_S = 3;          // Vorlauf nach dem Antippen, um in die Position zu kommen (Setzung)
+const HOLD_RE = /[×x]\s*(\d+)(?:\s*[–-]\s*(\d+))?\s*(s|sek|sekunden|min)(?![a-zäöü])/i;
+const HOLD_NAME = /plank$|\b(hold|hang|wall sit|l-sit)$/i;
+const SIDE_RE = /(\/|pro|je)\s*Seite/i;
+let units = store.get(LS.units, {});
+function timedName(name, plan) {  // eigene Wahl auf dem Gerät vor Plantext, Katalogvermerk und Namen
+  const u = units[name]; if (u) return u === 's';
+  return HOLD_RE.test(plan || '') || /Sekunden statt/i.test(exMeta(name).u || '') || HOLD_NAME.test(String(name || '').trim());
+}
+function timedOf(e) { return timedName(e.exercise, e.planned && e.planned.sets); }
+function perSide(e) { return SIDE_RE.test((e.planned && e.planned.sets) || '') || SIDE_RE.test(exMeta(e.exercise).u || ''); }
+function setUnit(name, timed) { units[name] = timed ? 's' : 'r'; store.set(LS.units, units); }
+function upClock(sec) { const x = Math.max(0, Math.floor(sec)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); }
+function setLabel(e, s) {         // „60 × 8–10“, bei Halteübungen „30–40 s“
+  const warm = s.set_type === 'warmup', r = warm ? s.reps : repsShown(e, s);
+  return !warm && timedOf(e) ? (s.weight_kg ? deNum(s.weight_kg) + ' kg · ' : '') + r + ' s' : deNum(s.weight_kg || 0) + ' × ' + r;
+}
+function holdNote(e, s) {
+  if (!timedOf(e) || s.reps == null) return '';
+  const side = perSide(e), own = s.held && s.reps === Math.min(...s.held);
+  return 'Sekunden statt Wdh.: ' + (own && s.held.length === 2 ? s.held[0] + ' s / ' + s.held[1] + ' s' : s.reps + ' s') + (side ? ' pro Seite' : '') + (side && own && s.held.length === 1 ? ' (nur eine Seite gemessen)' : '');
+}
+let holdTick = null, holdDraw = null, holdLast = null;
+function holdCtx() {              // laufende Uhr samt Übung und Satz; gibt es den Satz nicht mehr, ist auch die Uhr weg
+  const hd = active && active.hold; if (!hd) return null;
+  for (const e of active.exercises) { const i = e.sets.findIndex(x => x.hid === hd.id); if (i >= 0 && !e.sets[i].done) return { hd, e, i, s: e.sets[i] }; }
+  active.hold = null; clearInterval(holdTick); return null;
+}
+function holdTarget(e, hd) {      // Zielbereich in Sekunden; die zweite Seite richtet sich nach der ersten
+  if (hd.side === 2 && hd.first) return { lo: null, hi: hd.first };
+  const hi = e.repsHi != null ? e.repsHi : null;
+  return { lo: e.repsLo != null && e.repsLo !== hi ? e.repsLo : null, hi };
+}
+function blip(freq, dur, at) {    // kurzer Zählton über Web Audio
+  if (opts.sound === false) return;
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t0 = audioCtx.currentTime + 0.01 + (at || 0), o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.type = 'sine'; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.5, t0 + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + dur + 0.03);
+  } catch (err) { /* kein Ton möglich */ }
+}
+function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (err) { /* egal */ } }
+function holdStart(e, i, side) {
+  const s = e.sets[i]; if (!s || s.done) return;
+  if (active.rest) { active.rest = null; clearInterval(restTick); clearNotify(); }
+  armAlerts(); blip(660, 0.1); buzz(25);
+  if (!s.hid) s.hid = rand4();
+  const prev = active.hold && active.hold.id === s.hid ? active.hold : null;
+  active.hold = { id: s.hid, t0: Date.now() + HOLD_LEAD_S * 1000, side: side === 2 && prev && prev.first ? 2 : 1, first: side === 2 && prev ? prev.first : null, endMs: side === 2 && prev ? prev.endMs : null, sig: 0 };
+  if (!e.touchedAt) e.touchedAt = Date.now();
+  holdLast = HOLD_LEAD_S; clearInterval(holdTick); holdTick = setInterval(tickHold, 100);
+  saveActive(); if (view === 'session') render();
+}
+function tickHold() {
+  const c = holdCtx(); if (!c) { clearInterval(holdTick); return; }
+  const hd = c.hd; if (hd.wait) return;
+  const el = (Date.now() - hd.t0) / 1000;
+  if (el < 0) { const n = Math.ceil(-el); if (n !== holdLast) { holdLast = n; blip(660, 0.1); buzz(25); } }
+  else {
+    if (!hd.go) { hd.go = 1; blip(990, 0.28); buzz(90); saveActive(); }
+    const t = holdTarget(c.e, hd);
+    if (t.hi != null && hd.sig < 2 && el >= t.hi) { hd.sig = 2; playDing(); buzz([220, 120, 220]); saveActive(); }
+    else if (t.lo != null && hd.sig < 1 && el >= t.lo) { hd.sig = 1; blip(880, 0.16); blip(880, 0.16, 0.22); buzz(120); saveActive(); }
+  }
+  if (holdDraw) holdDraw(el);
+}
+function holdEnd(c, held, endMs) {
+  const s = c.s;
+  held = held.map(x => Math.min(500, x));       // der Import nimmt höchstens 500 an; eine vergessene Uhr soll die Einheit nicht ungültig machen
+  s.held = held; s.reps = Math.min(...held); s.mr = true; s.reveal = true; s.heldEnd = endMs || Date.now();
+  active.hold = null; clearInterval(holdTick); mark('held'); saveActive(); if (view === 'session') render();
+}
+function holdTap() {              // Tipp auf den Ring: im Vorlauf zurück, sonst stoppen; zwischen den Seiten startet er die zweite
+  const c = holdCtx(); if (!c) return;
+  const { hd, e, i } = c, now = Date.now(), sec = Math.floor((now - hd.t0) / 1000);
+  if (hd.wait) { holdStart(e, i, 2); return; }
+  if (sec < 1) {
+    if (hd.side === 2 && hd.first) { hd.wait = true; hd.go = 0; hd.sig = 0; } else { active.hold = null; clearInterval(holdTick); }
+    saveActive(); render(); return;
+  }
+  buzz(40);
+  if (perSide(e) && hd.side === 1) { hd.first = sec; hd.endMs = now; hd.wait = true; hd.go = 0; hd.sig = 0; saveActive(); render(); return; }
+  holdEnd(c, hd.side === 2 ? [hd.first, sec] : [sec], now);
+}
+function holdRing(c) {
+  const { hd, e } = c, R = 86, C = 2 * Math.PI * R, t = holdTarget(e, hd), full = t.hi || 60, sides = perSide(e);
+  const arc = svg('circle', { cx: 100, cy: 100, r: R, class: 'arc', 'stroke-dasharray': C.toFixed(1), transform: 'rotate(-90 100 100)' });
+  const label = svg('text', { x: 100, y: 112, class: 'rt' });
+  let notch = null;
+  if (t.lo != null && t.hi) { const a = (t.lo / t.hi) * 2 * Math.PI - Math.PI / 2, px = (r) => (100 + r * Math.cos(a)).toFixed(1), py = (r) => (100 + r * Math.sin(a)).toFixed(1);
+    notch = svg('line', { x1: px(R - 8), y1: py(R - 8), x2: px(R + 8), y2: py(R + 8), class: 'lo' }); }
+  const ctl = hd.wait ? svg('path', { d: 'M92 126l20 12-20 12z', class: 'ctl go' }) : svg('rect', { x: 92, y: 130, width: 16, height: 16, rx: 3, class: 'ctl' });
+  const ring = h('button', { class: 'ring hold', 'aria-label': hd.wait ? 'Zweite Seite starten' : 'Stoppuhr stoppen', onclick: holdTap },
+    svg('svg', { viewBox: '0 0 200 200' }, svg('circle', { cx: 100, cy: 100, r: R, class: 'track' }), arc, notch,
+      sides ? svg('text', { x: 100, y: 72, class: 'rs' }, 'Seite ' + (hd.side === 2 ? 2 : 1)) : null, label, ctl));
+  const draw = (el) => {
+    if (hd.wait) { ring.dataset.ph = 'wait'; arc.setAttribute('stroke-dashoffset', '0'); label.textContent = upClock(hd.first); return; }
+    if (el < 0) { ring.dataset.ph = 'lead'; label.setAttribute('y', '122'); label.textContent = String(Math.ceil(-el)); arc.setAttribute('stroke-dashoffset', (C * (1 + el / HOLD_LEAD_S)).toFixed(1)); return; }
+    ring.dataset.ph = t.lo != null ? (el >= t.hi ? 'over' : el >= t.lo ? 'in' : 'run') : (t.hi != null && el >= t.hi ? 'in' : 'run');   // grau bis zum Ziel, grün im Bereich, gelb darüber
+    label.setAttribute('y', '112'); label.textContent = upClock(el); arc.setAttribute('stroke-dashoffset', (C * (1 - Math.min(1, el / full))).toFixed(1));
+  };
+  holdDraw = draw; draw((Date.now() - hd.t0) / 1000);
+  const goal = hd.side === 2 && hd.first ? 'Seite 1: ' + hd.first + ' s' : t.hi != null ? (t.lo != null ? t.lo + '–' + t.hi : t.hi) + ' s' + (sides ? ' je Seite' : '') : '';
+  return h('div', { class: 'rest' }, ring,
+    goal ? h('div', { class: 'upnext' }, icon('timer'), goal) : null,
+    hd.wait ? h('button', { class: 'pill ok', 'aria-label': 'Nur eine Seite', onclick: () => holdEnd(c, [hd.first], hd.endMs) }, icon('check'), 'Nur eine Seite') : null);
+}
+function holdPill(c) {            // beim Durchblättern: laufende Uhr oben, Tipp führt zurück
+  const t = h('span', {}, c.hd.wait ? upClock(c.hd.first) : '');
+  holdDraw = (el) => { if (!c.hd.wait) t.textContent = el < 0 ? String(Math.ceil(-el)) : upClock(el); };
+  holdDraw((Date.now() - c.hd.t0) / 1000);
+  return h('div', { class: 'row center' }, h('button', { class: 'pill restpill peek', 'aria-label': 'Zurück zur Stoppuhr', onclick: () => go(stepOf(c.e)) },
+    icon('timer'), t, h('span', { class: 'pk-n' }, nameOf(c.e.exercise)[0]), icon('undo', 'pk-b')));
+}
+
 let clockInt = null;
 function viewSession() {
   const all = steps();
@@ -1179,7 +1300,7 @@ function warmupStep() {
     h('div', { class: 'row spread' }, h('h1', {}, 'Warm-up'), hasInfo ? iconBtn('info', 'Hinweise', () => hintsSheet(active), 'bare') : null),
     h('div', { class: 'checks' }, active.warmup.map((w, wi) => h('button', { class: 'checkrow' + (w.on ? ' on' : ''), onclick: () => { w.on = !w.on; if (w.on) mark('warm:' + wi); saveActive(); render(); } }, h('span', { class: 'tick' + (w.on && just('warm:' + wi) ? ' pulse' : '') }, w.on ? icon('check', just('warm:' + wi) ? 'xf-in' : '') : null), h('span', { class: 'grow' }, w.t)))));
 }
-function stepper(ic, label, text, onMinus, onPlus, onType, hint, soft) {
+function stepper(ic, label, text, onMinus, onPlus, onType, hint, soft, onLabel) {
   const num = h('button', { class: 'num' + (soft ? ' soft' : ''), 'aria-label': label + ' ' + text + ', antippen zum Eingeben', onclick: () => {
     if (!onType) return;
     if (soft) { onType(null); return; }
@@ -1188,9 +1309,9 @@ function stepper(ic, label, text, onMinus, onPlus, onType, hint, soft) {
     inp.addEventListener('blur', () => { onType(toNum(inp.value)); });
     inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') inp.blur(); });
   } }, text);
-  if (label === 'Wdh.' && just('reps')) num.classList.add('rv-y');
+  if ((label === 'Wdh.' && just('reps')) || (label === 'Sek.' && (just('reps') || just('held')))) num.classList.add('rv-y');
   return h('div', { class: 'stepper' },
-    h('div', { class: 'slabel' }, icon(ic), label, hint ? h('span', { class: 'hint' }, hint) : null),
+    h('div', { class: 'slabel' }, onLabel ? h('button', { class: 'unitsw', 'aria-label': label + ', antippen: ' + (label === 'Sek.' ? 'Wiederholungen' : 'Sekunden') + ' zählen', onclick: onLabel }, icon(ic), label, icon('swap', 'usw')) : [icon(ic), label], hint ? h('span', { class: 'hint' }, hint) : null),
     h('div', { class: 'srow' }, iconBtn('minus', label + ' weniger', onMinus), num, iconBtn('plus', label + ' mehr', onPlus)));
 }
 function setCircles(e, cur) {
@@ -1202,8 +1323,8 @@ function setCircles(e, cur) {
 }
 function finishSet(e, i) {
   const s = e.sets[i], now = Date.now(), warm = s.set_type === 'warmup';
-  const end = Math.max(e.touchedAt ? e.touchedAt - TOUCH_LAG_MS : now - ENTRY_LAG_MS, active.lastEndMs || active.startedMs);
   const first = !s.done;
+  const end = Math.max(first && s.heldEnd ? s.heldEnd : e.touchedAt ? e.touchedAt - TOUCH_LAG_MS : now - ENTRY_LAG_MS, active.lastEndMs || active.startedMs);
   if (first) { active.lastEndMs = end; s.done_at = isoLocal(new Date(end)); }
   s.done = true; e.touchedAt = null; e.sel = null;
   mark('set:' + active.exercises.indexOf(e) + ':' + i); if (first && !warm && e.sets.filter(x => x.set_type === 'work').every(x => x.done)) { mark('exdone:' + active.exercises.indexOf(e)); if (navigator.vibrate) navigator.vibrate(18); }
@@ -1217,7 +1338,7 @@ function finishSet(e, i) {
     for (let k = 1; k < members.length; k++) { const m = members[(idx + k) % members.length]; if (hasOpen(m)) { target = m; rest = (idx + k) >= members.length; break; } }
     if (target) active.step = stepOf(target);
     const shown = target || e;
-    if (rest && e.restSec) { replan(shown); startRest(end, e.restSec * 1000, nextLabel(shown)); }
+    if (rest && e.restSec) { replan(shown); if (end + e.restSec * 1000 > now + 1500) startRest(end, e.restSec * 1000, nextLabel(shown)); }
   } else if (first && warm) {     // kurze Pause nach Aufwärmsätzen: 45 s dazwischen, vor dem ersten Arbeitssatz 45–90 s je nach Übung
     const nx = e.sets.find(x => !x.done);
     if (nx) startRest(end, (nx.set_type === 'warmup' ? WARM_REST_S : Math.min(90, Math.max(WARM_REST_S, (e.restSec || 120) * 0.75))) * 1000, nextLabel(e));
@@ -1227,7 +1348,7 @@ function finishSet(e, i) {
 function repsShown(e, s) { return (e.repsLo != null && e.repsHi != null && e.repsLo !== e.repsHi && !s.reveal) ? e.repsLo + '–' + e.repsHi : String(s.reps == null ? '–' : s.reps); }
 function nextLabel(e) {
   const i = e.sets.findIndex(s => !s.done);
-  if (i >= 0) { const s = e.sets[i]; return e.exercise + ' · ' + deNum(s.weight_kg || 0) + ' × ' + (s.set_type === 'warmup' ? s.reps : repsShown(e, s)); }
+  if (i >= 0) { const s = e.sets[i]; return e.exercise + ' · ' + setLabel(e, s); }
   const nx = active.exercises[active.exercises.indexOf(e) + 1]; return nx ? nx.exercise : 'Letzte Übung geschafft';
 }
 function restStep() {               // zu welchem Schritt die laufende Pause gehört: ihre Übung, oder, wenn die fertig ist, die nächste offene
@@ -1253,13 +1374,13 @@ function restRing(e) {
   return h('div', { class: 'rest' },
     h('button', { class: 'ring', 'aria-label': 'Pause überspringen', onclick: () => { const jump = !next && nextEx; endRest(); if (jump) go(active.step + 1); } },
       svg('svg', { viewBox: '0 0 200 200' }, svg('circle', { cx: 100, cy: 100, r: R, class: 'track' }), arc, label)),
-    h('div', { class: 'upnext' }, next ? [h('span', { class: 'sc mini' }, next.set_type === 'warmup' ? '' : String(e.sets.slice(0, nextI + 1).filter(s => s.set_type === 'work').length)), deNum(next.weight_kg || 0) + ' × ' + (next.set_type === 'warmup' ? next.reps : repsShown(e, next)), next.adj ? icon(next.adj < 0 ? 'dn' : 'up', 'tr ' + (next.adj < 0 ? 'dn' : 'up')) : null]
+    h('div', { class: 'upnext' }, next ? [h('span', { class: 'sc mini' }, next.set_type === 'warmup' ? '' : String(e.sets.slice(0, nextI + 1).filter(s => s.set_type === 'work').length)), setLabel(e, next), next.adj ? icon(next.adj < 0 ? 'dn' : 'up', 'tr ' + (next.adj < 0 ? 'dn' : 'up')) : null]
       : nextEx ? [icon('right'), nextEx.exercise] : [icon('flag')]));
 }
 function setEditor(e, i) {
-  const s = e.sets[i], warm = s.set_type === 'warmup', st = stepSize(e);
+  const s = e.sets[i], warm = s.set_type === 'warmup', st = stepSize(e), timed = !warm && timedOf(e);
   const hasRange = !warm && !s.done && e.repsLo != null && e.repsHi != null && e.repsLo !== e.repsHi;
-  if (hasRange && !s.reveal) {     // erst der Bereich, nach kurzer Zeit die vorbelegte Zahl
+  if (hasRange && !s.reveal && !timed) {     // erst der Bereich, nach kurzer Zeit die vorbelegte Zahl; bei Halteübungen bleibt er, bis die Uhr lief
     if (!s.shownAt) s.shownAt = Date.now();
     const wait = REVEAL_MS - (Date.now() - s.shownAt);
     if (wait <= 0) s.reveal = true; else revealTimer = setTimeout(() => { s.reveal = true; saveActive(); if (view === 'session') { mark('reps'); render(); } }, wait);
@@ -1279,30 +1400,49 @@ function setEditor(e, i) {
     restPill = h('button', { class: 'pill restpill', 'aria-label': 'Zurück zur Pause', onclick: () => { e.sel = null; saveActive(); render(); } }, icon('clock'), t);
     ringDraw = (left) => { t.textContent = fmt(left / 1000); };
   }
+  const canTime = timed && !s.done, fresh = canTime && s.held == null && !s.mr;      // noch nichts gemessen oder eingetippt: Start ist die Hauptsache
+  const confirm = () => { if (showRange) { reveal(); saveActive(); render(); toast(timed ? 'Sekunden prüfen' : 'Wiederholungen prüfen'); return; } finishSet(e, i); };
   return h('div', { class: 'editor' }, restPill ? h('div', { class: 'row center' }, restPill) : null,
     stepper('weight', 'kg', deNum(s.weight_kg || 0), upd(() => { s.mw = true; s.weight_kg = nextWeight(e.exercise, s.weight_kg || 0, -1); }), upd(() => { s.mw = true; s.weight_kg = nextWeight(e.exercise, s.weight_kg || 0, 1); }), (v) => { touch(); if (v != null && v >= 0) { s.mw = true; s.weight_kg = v; } saveActive(); render(); }, kgHint),
-    stepper('repeat', 'Wdh.', showRange ? e.repsLo + '–' + e.repsHi : String(s.reps == null ? 0 : s.reps), upd(() => { reveal(); s.mr = true; s.reps = Math.max(0, (s.reps || 0) - 1); }), upd(() => { reveal(); s.mr = true; s.reps = (s.reps || 0) + 1; }), showRange ? (() => { reveal(); saveActive(); render(); }) : ((v) => { touch(); if (v != null && v >= 0) { s.mr = true; s.reps = Math.round(v); } saveActive(); render(); }), repsHint, showRange),
+    stepper(timed ? 'timer' : 'repeat', timed ? 'Sek.' : 'Wdh.', showRange ? e.repsLo + '–' + e.repsHi : String(s.reps == null ? 0 : s.reps), upd(() => { reveal(); s.mr = true; s.reps = Math.max(0, (s.reps || 0) - 1); }), upd(() => { reveal(); s.mr = true; s.reps = (s.reps || 0) + 1; }), showRange ? (() => { reveal(); saveActive(); render(); }) : ((v) => { touch(); if (v != null && v >= 0) { s.mr = true; s.reps = Math.round(v); } saveActive(); render(); }), repsHint, showRange,
+      !warm && !s.done && (timed || !(s.weight_kg > 0)) ? () => { setUnit(e.exercise, !timed); toast(timed ? 'Zählt Wiederholungen' : 'Zählt Sekunden'); render(); } : null),
     warm ? null : stepper('gauge', 'RIR', rirText(mid), upd(() => setRir(mid == null ? 2 : mid - 0.5)), upd(() => setRir(mid == null ? 2 : mid + 0.5)), null, e.planned.rir ? '◎ ' + e.planned.rir : ''),
     h('div', { class: 'row center gap' },
       s.done ? iconBtn('undo', 'Satz zurücknehmen', () => { s.done = false; s.pb = 0; s.done_at = null; e.sel = null; saveActive(); render(); }, 'bare') : (e.sets.length > 1 ? iconBtn('trash', 'Satz entfernen', () => { e.sets.splice(i, 1); e.sel = null; saveActive(); render(); }, 'bare') : null),
-      h('button', { class: 'ib accent xl', 'aria-label': s.done ? 'Änderung speichern' : 'Satz fertig', onclick: () => { if (showRange) { reveal(); saveActive(); render(); toast('Wiederholungen prüfen'); return; } finishSet(e, i); } }, icon('check')),
-      h('span', { class: 'ib bare ghost' })));
+      fresh ? h('button', { class: 'ib accent xl', 'aria-label': 'Stoppuhr starten', onclick: () => holdStart(e, i) }, icon('play'))
+        : h('button', { class: 'ib accent xl', 'aria-label': s.done ? 'Änderung speichern' : 'Satz fertig', onclick: confirm }, icon('check')),
+      !canTime ? h('span', { class: 'ib bare ghost' }) : fresh ? iconBtn('check', 'Satz fertig', confirm, 'bare') : iconBtn('timer', 'Stoppuhr starten', () => holdStart(e, i), 'bare')));
 }
 function exerciseStep(e) {
   replan(e);
   if (active.rest && restLeft() <= 0) stopRest(true);
-  const cur = curSet(e), own = restOwn(e), resting = !!active.rest && e.sel == null && own;
+  const hc = holdCtx(), holding = !!hc && hc.e === e;
+  const cur = holding ? hc.i : curSet(e), own = restOwn(e), resting = !holding && !!active.rest && e.sel == null && own;
   const kick = [e.opt ? 'Add-on' : '', e.group ? 'Superset ' + e.group : '', e.swapped_from ? '⇄' : ''].filter(Boolean).join(' · ');
-  return h('div', {}, active.rest && !own && restLeft() > 0 && restStep() != null ? peekPill() : null,
+  return h('div', {}, hc && !holding ? holdPill(hc) : active.rest && !own && restLeft() > 0 && restStep() != null ? peekPill() : null,
     h('div', { class: 'row top' }, gIcon(groupOf(e.exercise), 'c-' + groupOf(e.exercise)), h('div', { class: 'grow' }, kick ? h('div', { class: 'kicker' }, kick) : null, h('h1', { class: 'exname' }, e.exercise))),
     setCircles(e, resting ? -1 : cur),
-    resting ? restRing(e) : cur >= 0 ? setEditor(e, cur) : h('div', { class: 'alldone' }, icon('check')),
+    holding ? holdRing(hc) : resting ? restRing(e) : cur >= 0 ? setEditor(e, cur) : h('div', { class: 'alldone' }, icon('check')),
     h('div', { class: 'tools' },
       e.cue ? iconBtn('info', 'Hinweise', () => sheet('Hinweise', e.cue.split(' · ').map(c => h('p', {}, c))), 'bare') : null,
       iconBtn('chart', 'Verlauf', () => chartSheet(e.exercise), 'bare'),
       iconBtn('note', 'Notiz', () => editNote(e), 'bare' + (e.note ? ' has' : '')),
       !equipOf(e.exercise) || PLATED.includes(equipOf(e.exercise)) ? iconBtn('disc', 'Scheiben und Aufwärmsätze', () => plateSheet(e), 'bare' + (equipOf(e.exercise) ? '' : ' dim')) : null,
-      e.sets.some(x => x.done) ? h('span', { class: 'ib bare ghost' }) : h('button', { class: 'pill', 'aria-label': 'Gerät besetzt', onclick: () => busySheet(e) }, icon('swap'), 'Besetzt')));
+      ownExercise(e) ? h('button', { class: 'pill restset', 'aria-label': 'Pause einstellen, jetzt ' + (e.restSec ? fmt(e.restSec) : 'aus'), onclick: () => restSheet(e) }, icon('clock'), e.restSec ? fmt(e.restSec) : 'aus') : null,
+      e.sets.some(x => x.done) ? (ownExercise(e) ? null : h('span', { class: 'ib bare ghost' })) : h('button', { class: 'pill', 'aria-label': 'Gerät besetzt', onclick: () => busySheet(e) }, icon('swap'), 'Besetzt')));
+}
+/* Pause selbst einstellen: nur bei Übungen ohne Plan (selbst hinzugefügt, freie Einheit); bei geplanten steht sie im Plan.
+   Die Wahl gilt sofort, auch für eine laufende Pause, und bleibt auf dem Gerät für das nächste Mal gemerkt. */
+const REST_CHOICES = [30, 45, 60, 90, 120, 150, 180, 240];
+let rests = store.get(LS.rests, {});
+function ownExercise(e) { return !(e.planned && e.planned.sets); }
+function restSheet(e) {
+  const pick = (sec) => {
+    e.restSec = sec; rests[e.exercise] = sec; store.set(LS.rests, rests);
+    if (active.rest && restOwn(e)) { if (sec) active.rest.total = sec * 1000; else { active.rest = null; clearInterval(restTick); clearNotify(); } }
+    closeSheet(); saveActive(); render(); toast('Gemerkt: ' + (sec ? 'Pause ' + fmt(sec) : 'ohne Pause'));
+  };
+  sheet('Pause', h('div', { class: 'chips restchips' }, REST_CHOICES.concat([0]).map(sec => h('button', { class: 'chip' + ((e.restSec || 0) === sec ? ' on' : ''), 'aria-pressed': (e.restSec || 0) === sec ? 'true' : 'false', 'aria-label': sec ? 'Pause ' + fmt(sec) : 'Ohne Pause', onclick: () => pick(sec) }, sec ? fmt(sec) : 'aus'))));
 }
 function chartSheet(name) {
   const pts = exHistory(name).filter(s => s.e != null).slice(-12).map(s => ({ d: s.d, v: s.e, sets: s.sets }));
@@ -1553,16 +1693,17 @@ function commitEdit(ses) {         // dieselbe Datei noch einmal: der Import ers
 function setSheet(ses, e, i) {
   const src = i == null ? null : e.sets[i], lastWork = [...e.sets].reverse().find(x => x.set_type === 'work') || e.sets[e.sets.length - 1] || {};
   const d = src ? Object.assign({}, src) : { set_type: 'work', weight_kg: lastWork.weight_kg || 0, reps: lastWork.reps || 10, rir_min: lastWork.rir_min == null ? 2 : lastWork.rir_min, rir_max: lastWork.rir_max == null ? 2 : lastWork.rir_max, note: '', done: true, done_at: null };
-  const warm = d.set_type === 'warmup', st = exMeta(e.exercise).st || 2.5, box = h('div', {});
+  const warm = d.set_type === 'warmup', st = exMeta(e.exercise).st || 2.5, box = h('div', {}), timed = !warm && doneTimed(e);
+  const keep = () => { if (timed && (!src || d.reps !== src.reps)) d.note = 'Sekunden statt Wdh.: ' + d.reps + ' s' + (SIDE_RE.test((e.planned && e.planned.sets) || '') || /pro Seite/.test((src && src.note) || '') ? ' pro Seite' : ''); };
   const setRir = (v) => { v = Math.max(0, Math.min(6, v)); d.rir_min = Math.floor(v); d.rir_max = Math.ceil(v); };
   const draw = () => { const mid = d.rir_min == null ? null : (d.rir_min + d.rir_max) / 2; box.replaceChildren(h('div', {},
     stepper('weight', 'kg', deNum(d.weight_kg || 0), () => { d.weight_kg = nextWeight(e.exercise, d.weight_kg || 0, -1); draw(); }, () => { d.weight_kg = nextWeight(e.exercise, d.weight_kg || 0, 1); draw(); }, (v) => { if (v != null && v >= 0) d.weight_kg = v; draw(); }, src ? '↺ ' + deNum(src.weight_kg || 0) : ''),
-    stepper('repeat', 'Wdh.', String(d.reps || 0), () => { d.reps = Math.max(0, (d.reps || 0) - 1); draw(); }, () => { d.reps = (d.reps || 0) + 1; draw(); }, (v) => { if (v != null && v >= 0) d.reps = Math.round(v); draw(); }, src ? '↺ ' + src.reps : ''),
+    stepper(timed ? 'timer' : 'repeat', timed ? 'Sek.' : 'Wdh.', String(d.reps || 0), () => { d.reps = Math.max(0, (d.reps || 0) - 1); draw(); }, () => { d.reps = (d.reps || 0) + 1; draw(); }, (v) => { if (v != null && v >= 0) d.reps = Math.round(v); draw(); }, src ? '↺ ' + src.reps : ''),
     warm ? null : stepper('gauge', 'RIR', rirText(mid), () => { setRir(mid == null ? 2 : mid - 0.5); draw(); }, () => { setRir(mid == null ? 2 : mid + 0.5); draw(); }, null, ''),
     h('div', { class: 'row center gap' },
       src && ses.exercises.reduce((a, x) => a + x.sets.length, 0) > 1 ? iconBtn('trash', 'Satz löschen', (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); toast('Nochmal tippen zum Löschen'); return; }
         e.sets.splice(i, 1); if (!e.sets.length) ses.exercises.splice(ses.exercises.indexOf(e), 1); commitEdit(ses); }, 'bare') : h('span', { class: 'ib bare ghost' }),
-      h('button', { class: 'ib accent xl', 'aria-label': 'Änderung speichern', onclick: () => { if (src) Object.assign(src, d); else e.sets.push(d); commitEdit(ses); } }, icon('check')),
+      h('button', { class: 'ib accent xl', 'aria-label': 'Änderung speichern', onclick: () => { keep(); if (src) Object.assign(src, d); else e.sets.push(d); commitEdit(ses); } }, icon('check')),
       h('span', { class: 'ib bare ghost' })))); };
   draw();
   sheet(e.exercise, box);
@@ -1589,6 +1730,7 @@ function summarySheet(ses) {
   draw();
   sheet('Korrigieren', box);
 }
+function doneTimed(e) { return e.unit === 's' || (e.unit == null && timedName(e.exercise, e.planned && e.planned.sets)); }
 function viewDone() {
   const ses = findLocal(doneId);
   if (!ses) return viewHome();
@@ -1604,7 +1746,7 @@ function viewDone() {
     exs.map(e => h('div', { class: 'pcard' },
       h('button', { class: 'row rowmain', 'aria-label': 'Verlauf ' + e.exercise, onclick: () => { exName = e.exercise; backTo = 'done'; exPick = null; show('exercise'); } }, gIcon(groupOf(e.exercise), 'xs c-' + groupOf(e.exercise)), h('strong', { class: 'grow' }, e.exercise), e.swapped_from ? h('span', { class: 'tag' }, '⇄') : null),
       h('div', { class: 'tokens' }, e.sets.map((x, i) => h('button', { class: 'tok edit' + (x.set_type === 'warmup' ? ' warm' : ''), 'aria-label': (x.set_type === 'warmup' ? 'Aufwärmsatz' : 'Satz') + ' ' + deNum(x.weight_kg || 0) + ' mal ' + x.reps + ' ändern', onclick: () => setSheet(ses, e, i) },
-        deNum(x.weight_kg || 0) + ' × ' + x.reps, x.rir_min != null ? h('i', {}, rirText((x.rir_min + x.rir_max) / 2)) : null)),
+        x.set_type !== 'warmup' && doneTimed(e) ? (x.weight_kg ? deNum(x.weight_kg) + ' kg · ' : '') + x.reps + ' s' : deNum(x.weight_kg || 0) + ' × ' + x.reps, x.rir_min != null ? h('i', {}, rirText((x.rir_min + x.rir_max) / 2)) : null)),
         h('button', { class: 'tok edit add', 'aria-label': 'Satz ergänzen bei ' + e.exercise, onclick: () => setSheet(ses, e, null) }, '+')))),
     !exs.length && ses.source === 'checkoff' ? h('div', { class: 'fact soft' }, icon('cloud'), h('span', {}, 'Ohne Aufzeichnung · FIT ergänzt Puls und Zonen')) : null,
     (() => { const f = feedbackFor(ses); return f ? feedbackCard(f) : null; })());
@@ -1641,6 +1783,15 @@ function viewCheckin() {
 // ---------- 0.9.0: Befinden, Feedback, Rückblick, Körperkarte, Scheiben, Verfügbarkeit ----------
 function flash(ic, text) { const el = document.getElementById('toast'); if (!el) return; el.replaceChildren(icon(ic), text); el.classList.remove('ok', 'in'); el.classList.add('pb'); el.hidden = false; void el.offsetWidth; el.classList.add('in'); clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; el.classList.remove('pb'); }, 3800); }
 function pbCheck(e, s) {            // Bestwert im Moment des Satzes: gegen alles vor heute und gegen die Sätze dieser Einheit
+  if (timedOf(e)) {                 // Halteübung: längste Zeit bei gleicher oder höherer Last
+    if (!(s.reps > 0)) return;
+    const old = exHistory(e.exercise).filter(x => x.d < active.date); if (old.length < 2) return;
+    const w0 = s.weight_kg || 0; let best = 0;
+    for (const x of old) for (const t of x.sets) if (t[3] === 'w' && (t[0] || 0) >= w0) best = Math.max(best, t[1] || 0);
+    for (const t of e.sets) if (t !== s && t.done && t.set_type === 'work' && (t.weight_kg || 0) >= w0) best = Math.max(best, t.reps || 0);
+    if (best > 0 && s.reps > best) { s.pb = 1; flash('trophy', 'Längste Haltezeit: ' + s.reps + ' s'); }
+    return;
+  }
   if (!(s.weight_kg > 0) || !(s.reps > 0)) return;
   const hst = exHistory(e.exercise).filter(x => x.d < active.date); if (hst.length < 2) return;
   let top = 0, e1 = 0; const rep = Array(13).fill(0);
@@ -2287,6 +2438,7 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'skip-rest') endRest(); });
 }
 if (active && active.free && !anySetDone() && Date.now() - active.startedMs > 30 * 60000) discardActive(true);
+if (active && active.hold) { if (!active.hold.wait && Date.now() - active.hold.t0 > 20 * 60000) active.hold = null; else if (holdCtx()) { holdLast = null; holdTick = setInterval(tickHold, 100); } }
 if (active && active.rest) { if (restLeft() > 0) { clearInterval(restTick); restTick = setInterval(tickRest, 250); } else active.rest = null; }
 render();
 if (cfg) refresh(!appdata || !appdata.places);

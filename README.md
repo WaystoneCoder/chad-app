@@ -6,8 +6,10 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.14.2 (Phase 6, Stufe 1):
+Version 0.15.0 (Phase 6, Stufe 1):
 
+- Stoppuhr für Halteübungen (Plank, Side Plank und alles, was der Plan in Sekunden angibt, etwa `2 × 30–40 s`): Start per Tipp, 3 Sekunden Vorlauf, der Ring zählt hoch (grau bis zum Ziel, grün im Zielbereich, gelb darüber) und meldet die untere und die obere Grenze mit Ton und Vibration; Tipp auf den Ring stoppt und trägt die Sekunden ein. Bei „/Seite“ zwei Durchgänge, die zweite Seite richtet sich nach der ersten. Die Sekunden stehen wie bisher in `reps`, die Satznotiz sagt „Sekunden statt Wdh.: …“. Bei Übungen ohne Last lässt sich am Etikett zwischen Wdh. und Sek. umschalten; die Wahl bleibt auf dem Gerät
+- Pause einstellen bei selbst hinzugefügten Übungen und in freien Einheiten: Knopf mit der Pausenzeit in der Werkzeugzeile; die Wahl gilt sofort, auch für die laufende Pause, und bleibt für die Übung auf dem Gerät gemerkt
 - Seiten wischen: auf der Startseite tageweise (auch über die Wochengrenze), in der Einheit zwischen den Übungen, im Kalender monatsweise; die Geste gilt auf der ganzen Fläche und federt am Rand zurück
 - Bewegung mit System: Puls bei Erfolg (Satz, Übung, Speichern), Kacheln wachsen in ihre Seite (View Transitions), Icons blenden mit Unschärfe über, Wischen federt am Rand zurück, Inhalte decken sich mit Maske auf; Blätter lassen sich am Griff herunterziehen. Abschaltbar in den Einstellungen, aus bei „Bewegung reduzieren“
 - Ziele (Fortschritt → Ziele): Monatsringe für Kraft, Läufe und Rad; je Weg eine Karte mit Ring, nächstem Meilenstein und Balken; im Weg der Graph Ist gegen Soll-Linie und die Leiter der Meilensteine mit Haken. Die Daten rechnet das Repo (`cockpit/goals` aus `plans/ziele-<Jahr>.md`), Haken entstehen aus dem Log
