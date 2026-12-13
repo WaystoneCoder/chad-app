@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.15.0 (Phase 6, Stufe 1):
+Version 0.15.1 (Phase 6, Stufe 1):
 
+- Die Pause läuft weiter, wenn man nach dem letzten Satz schon die nächste Übung öffnet und dort einen Satz antippt (Pausenzeit steht dann oben im Editor). Nach „Besetzt“ gilt die Sekunden-Vorgabe einer Halteübung nicht mehr für die Ersatzübung
 - Stoppuhr für Halteübungen (Plank, Side Plank und alles, was der Plan in Sekunden angibt, etwa `2 × 30–40 s`): Start per Tipp, 3 Sekunden Vorlauf, der Ring zählt hoch (grau bis zum Ziel, grün im Zielbereich, gelb darüber) und meldet die untere und die obere Grenze mit Ton und Vibration; Tipp auf den Ring stoppt und trägt die Sekunden ein. Bei „/Seite“ zwei Durchgänge, die zweite Seite richtet sich nach der ersten. Die Sekunden stehen wie bisher in `reps`, die Satznotiz sagt „Sekunden statt Wdh.: …“. Bei Übungen ohne Last lässt sich am Etikett zwischen Wdh. und Sek. umschalten; die Wahl bleibt auf dem Gerät
 - Pause einstellen bei selbst hinzugefügten Übungen und in freien Einheiten: Knopf mit der Pausenzeit in der Werkzeugzeile; die Wahl gilt sofort, auch für die laufende Pause, und bleibt für die Übung auf dem Gerät gemerkt
 - Seiten wischen: auf der Startseite tageweise (auch über die Wochengrenze), in der Einheit zwischen den Übungen, im Kalender monatsweise; die Geste gilt auf der ganzen Fläche und federt am Rand zurück

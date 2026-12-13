@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.15.0';
+const APP_VERSION = '0.15.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -1165,8 +1165,9 @@ function timedName(name, plan) {  // eigene Wahl auf dem Gerät vor Plantext, Ka
   const u = units[name]; if (u) return u === 's';
   return HOLD_RE.test(plan || '') || /Sekunden statt/i.test(exMeta(name).u || '') || HOLD_NAME.test(String(name || '').trim());
 }
-function timedOf(e) { return timedName(e.exercise, e.planned && e.planned.sets); }
-function perSide(e) { return SIDE_RE.test((e.planned && e.planned.sets) || '') || SIDE_RE.test(exMeta(e.exercise).u || ''); }
+function planText(e) { return e.swapped_from ? '' : (e.planned && e.planned.sets) || ''; }      // nach „Besetzt“ gilt der Plantext der alten Übung nicht für die neue
+function timedOf(e) { return timedName(e.exercise, planText(e)); }
+function perSide(e) { return SIDE_RE.test(planText(e)) || SIDE_RE.test(exMeta(e.exercise).u || ''); }
 function setUnit(name, timed) { units[name] = timed ? 's' : 'r'; store.set(LS.units, units); }
 function upClock(sec) { const x = Math.max(0, Math.floor(sec)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); }
 function setLabel(e, s) {         // „60 × 8–10“, bei Halteübungen „30–40 s“
@@ -1318,7 +1319,7 @@ function setCircles(e, cur) {
   let no = 0; const xi = active.exercises.indexOf(e);
   return h('div', { class: 'circles' + (just('exdone:' + xi) ? ' wave' : '') }, e.sets.map((s, i) => { const warm = s.set_type === 'warmup'; if (!warm) no++;
     const jd = s.done && just('set:' + xi + ':' + i);
-    return h('button', { class: 'sc' + (warm ? ' warm' : '') + (s.done ? ' done' : '') + (s.pb && s.done ? ' pb' : '') + (i === cur ? ' cur' : '') + (jd ? ' pulse' : ''), 'aria-label': (warm ? 'Aufwärmsatz' : 'Satz ' + no) + (s.done ? ', erledigt' : ''), onclick: () => { e.sel = i; if (!s.done && restOwn(e)) endRest(); saveActive(); render(); } }, s.done ? (jd ? h('span', { class: 'xf' }, warm ? null : h('span', { class: 'xf-out' }, String(no)), icon('check', 'xf-in')) : icon('check')) : (warm ? '' : String(no))); }),
+    return h('button', { class: 'sc' + (warm ? ' warm' : '') + (s.done ? ' done' : '') + (s.pb && s.done ? ' pb' : '') + (i === cur ? ' cur' : '') + (jd ? ' pulse' : ''), 'aria-label': (warm ? 'Aufwärmsatz' : 'Satz ' + no) + (s.done ? ', erledigt' : ''), onclick: () => { e.sel = i; if (!s.done && active.rest && active.rest.step === stepOf(e)) endRest(); saveActive(); render(); } }, s.done ? (jd ? h('span', { class: 'xf' }, warm ? null : h('span', { class: 'xf-out' }, String(no)), icon('check', 'xf-in')) : icon('check')) : (warm ? '' : String(no))); }),
     iconBtn('plus', 'Satz hinzufügen', () => { const lw = [...e.sets].reverse().find(s => s.set_type === 'work'); e.sets.push(workSet(lw ? lw.weight_kg : null, lw && lw.rir_min != null ? { lo: lw.rir_min, hi: lw.rir_max } : null)); e.sel = null; saveActive(); render(); }, 'bare sm'));
 }
 function finishSet(e, i) {
@@ -1395,7 +1396,7 @@ function setEditor(e, i) {
   const repsHint = showRange ? (ref ? '↺ ' + ref[1] : '') : [hasRange || (!warm && e.repsLo != null && e.repsLo !== e.repsHi) ? e.repsLo + '–' + e.repsHi : '', ref ? '↺ ' + ref[1] : ''].filter(Boolean).join(' · ');
   const reveal = () => { s.reveal = true; };
   let restPill = null;
-  if (s.done && active.rest && restLeft() > 0 && restOwn(e)) {
+  if (active.rest && restLeft() > 0 && restOwn(e)) {       // Pause läuft weiter, während ein Satz offen ist (erledigter Satz oder schon die nächste Übung)
     const t = h('span', {}, fmt(restLeft() / 1000));
     restPill = h('button', { class: 'pill restpill', 'aria-label': 'Zurück zur Pause', onclick: () => { e.sel = null; saveActive(); render(); } }, icon('clock'), t);
     ringDraw = (left) => { t.textContent = fmt(left / 1000); };
@@ -1475,12 +1476,13 @@ function addExercise(name) {
   go(off + at);
 }
 function doSwap(e, picked, load) {
-  const res = resolveName(picked), name = res.name, fresh = exerciseFromHistory(name), done = e.sets.filter(s => s.done);
+  const res = resolveName(picked), name = res.name, fresh = exerciseFromHistory(name), done = e.sets.filter(s => s.done), wasTimed = timedOf(e);
   const w = load != null ? load : res.load != null ? res.load : (fresh.sets[0] ? fresh.sets[0].weight_kg : null);
   const n = Math.max(1, e.sets.filter(s => s.set_type === 'work' && !s.done).length);
   e.swapped_from = e.swapped_from || e.exercise; e.swap_reason = 'besetzt'; e.exercise = name; e.cue = ''; e.alt = []; e.sel = null; e.planW = w;
   e.sets = done.concat(Array.from({ length: n }, () => workSet(w, e.planned.rir ? parseRir(e.planned.rir) : null)));
   e.planned = { sets: e.planned.sets, load: w != null ? deNum(w) + ' kg' : '', rir: e.planned.rir };
+  if (wasTimed !== timedOf(e)) { e.repsLo = fresh.repsLo; e.repsHi = fresh.repsHi; for (const x of e.sets) if (!x.done) { x.reps = fresh.repsHi; x.goal = null; } }   // Sekunden sind keine Wiederholungen: Ziel aus dem Verlauf der neuen Übung
   closeSheet(); saveActive(); render();
 }
 function moveLater(e) {
