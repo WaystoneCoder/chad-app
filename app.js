@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.15.1';
+const APP_VERSION = '0.16.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -633,6 +633,11 @@ function applyChange(wk, ch) {
   d.changes.push(ch); saveDraft(d);
   closeSheet(); if (view === 'preview') view = 'home'; if (ch.to) { mark('day:' + ch.to); homeDay = ch.to; homeOff = Math.round(dayDiff(mondayOf(today()), mondayOf(ch.to)) / 7); } render(); toast(ch.to == null ? 'Gestrichen' : ch.swap ? 'Getauscht' : 'Verschoben'); flush();
 }
+function applyChanges(wk, list) {   // mehrere Verschiebungen in einem Zug, in dieser Reihenfolge
+  const d = draftOf(wk.w.id), now = isoLocal(new Date()); list.forEach((ch, k) => { ch.at = now + '.' + k + rand4().slice(1); d.changes.push(ch); }); saveDraft(d);      // der Import ordnet nach „at“: die Reihenfolge steckt in der Endung
+  const to = list[list.length - 1].to;
+  closeSheet(); if (view === 'preview') view = 'home'; mark('day:' + to); homeDay = to; homeOff = Math.round(dayDiff(mondayOf(today()), mondayOf(to)) / 7); render(); toast('Verschoben'); flush();
+}
 function moveSheet(x, wk) {
   const td = today(), fi = x.day, col = (a) => a.sport === 'strength', base = planIssues(wk.items.map(y => Object.assign({}, y, { day: placeDay(y, wk.today) })), wk.w), box = h('div', {});
   let pick = null;
@@ -640,7 +645,15 @@ function moveSheet(x, wk) {
     const iso = addDays(wk.w.from, ti), same = wk.items.filter(y => y !== x && col(y) === col(x) && placeDay(y, wk.today) === ti);
     const done = same.find(y => y.done), other = same.find(y => !y.done) || null;
     const hyp = wk.items.map(y => Object.assign({}, y, { day: y === x ? ti : y === other ? placeDay(x, wk.today) : placeDay(y, wk.today) }));
-    return { iso, other, off: iso < td || ti === placeDay(x, wk.today) || !!done || (!!other && !!other.done), issues: planIssues(hyp, wk.w).filter(t => !base.includes(t)) };
+    let chain = null;                 // statt zu tauschen: die Einheit dort rückt in dieselbe Richtung weiter, und was ihr im Weg steht, auch
+    if (other && ti !== placeDay(x, wk.today)) { const dir = ti > placeDay(x, wk.today) ? 1 : -1; chain = [];
+      for (let o = other, t = ti + dir; o; t += dir) {
+        if (t < 0 || t > 6 || addDays(wk.w.from, t) < td) { chain = null; break; }
+        const at = wk.items.filter(y => y !== x && col(y) === col(x) && placeDay(y, wk.today) === t);
+        if (at.some(y => y.done)) { chain = null; break; }
+        chain.push({ it: o, to: t }); o = at.find(y => !y.done) || null; } }
+    const hyp2 = chain ? wk.items.map(y => { const c = chain.find(k => k.it === y); return Object.assign({}, y, { day: y === x ? ti : c ? c.to : placeDay(y, wk.today) }); }) : null;
+    return { iso, other, chain, chainIssues: hyp2 ? planIssues(hyp2, wk.w).filter(t => !base.includes(t)) : [], off: iso < td || ti === placeDay(x, wk.today) || !!done || (!!other && !!other.done), issues: planIssues(hyp, wk.w).filter(t => !base.includes(t)) };
   };
   const draw = () => {
     const p = pick == null ? null : info(pick);
@@ -655,7 +668,11 @@ function moveSheet(x, wk) {
           h('span', { class: 'wl' }, 'MDMDFSS'[i]), h('span', { class: 'wn' }, String(+n.iso.slice(8, 10))), n.off ? null : n.other ? icon('move', 'mi') : h('i', { class: 'mdot' })); })),
       p ? [h('div', { class: 'mto' }, icon('right'), h('strong', {}, weekday(p.iso) + ' ' + shortDate(p.iso)), p.other ? h('span', { class: 'small muted' }, 'tauscht mit ' + p.other.label) : null),
         p.issues.map(t => h('div', { class: 'fact warnt' }, icon('info'), h('span', {}, t))),
-        h('button', { class: 'primary', 'aria-label': p.other ? 'Tauschen' : 'Verschieben', onclick: () => applyChange(wk, { label: x.label, sport: x.sport, from: addDays(wk.w.from, fi), to: p.iso, swap: p.other ? p.other.label : null, issues: p.issues }) }, icon('move'), p.other ? 'Tauschen' : 'Verschieben')]
+        h('button', { class: 'primary', 'aria-label': p.other ? 'Tauschen' : 'Verschieben', onclick: () => applyChange(wk, { label: x.label, sport: x.sport, from: addDays(wk.w.from, fi), to: p.iso, swap: p.other ? p.other.label : null, issues: p.issues }) }, icon('move'), p.other ? 'Tauschen' : 'Verschieben'),
+        p.chain ? [h('div', { class: 'mto alt' }, icon('right'), h('span', { class: 'small muted' }, 'oder: ' + p.chain.map(k => k.it.label + ' auf ' + weekday(addDays(wk.w.from, k.to))).join(', '))),
+          p.chainIssues.map(t => h('div', { class: 'fact warnt' }, icon('info'), h('span', {}, t))),
+          h('button', { class: 'pill wide', 'aria-label': 'Mit verschieben', onclick: () => applyChanges(wk, p.chain.slice().reverse().map(k => ({ label: k.it.label, sport: k.it.sport, from: addDays(wk.w.from, k.it.day), to: addDays(wk.w.from, k.to), swap: null, issues: [] }))
+            .concat([{ label: x.label, sport: x.sport, from: addDays(wk.w.from, fi), to: p.iso, swap: null, issues: p.chainIssues }])) }, icon('right'), 'Mit verschieben')] : null]
         : h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'mdot' }), 'frei'), h('span', {}, icon('move'), 'Tausch'), h('span', {}, h('i', { class: 'mdot w' }), 'Hinweis')),
       h('p', { class: 'center' }, h('button', { class: 'link danger', 'aria-label': 'Diese Woche streichen', onclick: (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.replaceChildren(icon('trash'), (x.key ? 'Schlüsseleinheit ' : '') + 'wirklich streichen?'); return; }
         applyChange(wk, { label: x.label, sport: x.sport, from: addDays(wk.w.from, fi), to: null, swap: null, issues: x.key ? ['Schlüsseleinheit gestrichen'] : [] }); } }, icon('trash'), 'Diese Woche streichen'))));
@@ -967,7 +984,7 @@ function viewHome() {
     if (new Date(td + 'T12:00').getDay() === 0 || (wk.planned && wk.items.some(x => !x.opt && !x.info) && wk.items.filter(x => !x.opt && !x.info && !x.extra).every(x => x.done))) kids.push(recapCard(wk));
     if (nx) kids.push(nextCard(nx));
     kids.push(h('div', { class: 'tiles three' },
-      h('button', { class: 'tile', 'aria-label': 'Check-in', onclick: () => show('checkin') }, icon('heart'), h('span', {}, 'Check-in')),
+      h('button', { class: 'tile', 'aria-label': 'Check-in', onclick: () => show('checkin') }, icon(todayCheckin() ? 'check' : 'heart'), h('span', {}, 'Check-in')),
       active ? null : h('button', { class: 'tile', 'aria-label': 'Freie Einheit', onclick: () => startSession(null) }, icon('dumbbell'), h('span', {}, 'Frei')),
       h('button', { class: 'tile', 'aria-label': 'Aktivität abhaken', onclick: () => sheet('Abhaken', h('div', { class: 'tiles three' }, ['run', 'ride', 'other'].map(k => h('button', { class: 'tile', 'aria-label': SPORT[k][1] + ' abhaken', onclick: () => startCheckoff(k, null) }, icon(SPORT[k][0]), h('span', {}, SPORT[k][1]))))) }, icon('check'), h('span', {}, 'Abhaken'))));
   }
@@ -1756,13 +1773,16 @@ function viewDone() {
 
 let ci = null;
 function viewCheckin() {
-  if (!ci) ci = { energy: null, sleep_h: 7.5, soreness: null, knee_right: null, shoulder_right: null, weight_kg: null, note: '' };
+  if (!ci) { const t = todayCheckin();          // heute schon gesendet: die Werte stehen wieder da und lassen sich ändern
+    ci = t ? { energy: t.energy, sleep_h: t.sleep_h != null ? t.sleep_h : 7.5, soreness: t.soreness, knee_right: t.knee_right, shoulder_right: t.shoulder_right != null ? t.shoulder_right : null, weight_kg: t.weight_kg != null ? t.weight_kg : null, note: t.note || '', sent: true }
+      : { energy: null, sleep_h: 7.5, soreness: null, knee_right: null, shoulder_right: null, weight_kg: null, note: '' }; }
   const c = ci, note = h('textarea', { id: 'cnote', placeholder: 'Notiz', 'aria-label': 'Notiz' }); note.value = c.note;
   note.addEventListener('change', () => { c.note = note.value.trim(); });
   const msg = h('p', { class: 'err' }), sl = (d) => () => { c.sleep_h = Math.max(0, Math.min(14, c.sleep_h + d)); render(); };
   return h('div', { class: 'page narrow' },
     h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { ci = null; show('home'); }, 'bare')),
     h('h1', {}, 'Check-in'),
+    c.sent ? h('div', { class: 'metas' }, chip('check', 'Heute gesendet · änderbar')) : null,
     field('bolt', 'Energie', scale(R10, () => c.energy, v => { c.energy = v; })),
     stepper('moon', 'Schlaf', deNum(c.sleep_h), sl(-0.5), sl(0.5), (v) => { if (v != null && v >= 0 && v <= 24) c.sleep_h = v; render(); }),
     field('dumbbell', 'Muskelkater', scale(R0, () => c.soreness, v => { c.soreness = v; })),
@@ -1778,8 +1798,12 @@ function viewCheckin() {
       if (c.weight_kg != null) out.weight_kg = c.weight_kg;
       const cis = store.get(LS.cis, {}); cis[out.date] = out; Object.keys(cis).sort().slice(0, -45).forEach(k => { delete cis[k]; }); store.set(LS.cis, cis);
       queue('inbox/app/checkins/' + out.date + '.json', out);
-      ci = null; view = 'home'; render(); toast('Gespeichert'); flush();
-    } }, icon('check')));
+      const was = c.sent; ci = null; view = 'home'; render(); toast(was ? 'Aktualisiert' : 'Gespeichert'); flush();
+    } }, icon('check'), c.sent ? 'Aktualisieren' : null));
+}
+function todayCheckin() {           // Check-in von heute: vom Gerät (mit Notiz) oder, von einem anderen Gerät gesendet, aus dem Repo
+  const td = today(), loc = store.get(LS.cis, {})[td]; if (loc) return loc;
+  const a = ((appdata && appdata.daily) || {})[td]; return a ? { energy: a[0], sleep_h: a[1], soreness: a[2], knee_right: a[3], shoulder_right: a[5], weight_kg: a[6], note: '' } : null;
 }
 
 // ---------- 0.9.0: Befinden, Feedback, Rückblick, Körperkarte, Scheiben, Verfügbarkeit ----------
