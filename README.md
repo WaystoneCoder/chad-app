@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.16.0 (Phase 6, Stufe 1):
+Version 0.17.0 (Phase 6, Stufe 1):
 
+- Zeit im Blick: Beim Start fragt die App, ob die geplante Zeit heute passt. Die Uhr oben rechts zeigt Minuten/Budget und, wenn es nicht reicht, den Überhang; ein Tipp öffnet das Zeitblatt. Dort lässt sich das Budget ändern und in Stufen kürzen (ohne Add-on · letzter Satz der Nebenübungen optional · zwei Sätze je Übung), jeweils mit der voraussichtlichen Dauer. Gekürzte Sätze sind nur „optional“: gepunktet, weiter machbar, zählen aber nicht mehr mit. Reicht die Zeit unterwegs nicht mehr, meldet die App es einmal je Stufe. Im Export steht `time` (Plan, Budget, Stufe)
 - Verschieben auf einen belegten Tag: neben „Tauschen“ gibt es „Mit verschieben“; die Einheit dort rückt einen Tag in dieselbe Richtung weiter (und was ihr im Weg steht, ebenfalls)
 - Check-in: Wurde heute schon einer gesendet, stehen die Werte wieder da und lassen sich ändern und neu senden; die Kachel auf der Startseite zeigt dann einen Haken
 - Die Pause läuft weiter, wenn man nach dem letzten Satz schon die nächste Übung öffnet und dort einen Satz antippt (Pausenzeit steht dann oben im Editor). Nach „Besetzt“ gilt die Sekunden-Vorgabe einer Halteübung nicht mehr für die Ersatzübung

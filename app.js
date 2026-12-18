@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.16.0';
+const APP_VERSION = '0.17.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -755,7 +755,8 @@ function startSession(plan) {
     warmup: ((plan && plan.warmup) || []).map(t => ({ t, on: false })), cooldown: (plan && plan.cooldown) || [],
     exercises: ((plan && plan.ex) || []).map(exerciseFromPlan),
   };
-  saveActive(); view = 'session'; vt(render, null); keepAwake(); armAlerts();
+  timeInit(plan); saveActive(); view = 'session'; vt(render, null); keepAwake(); armAlerts();
+  if (active.plannedMin) setTimeout(() => { if (active && view === 'session' && !anySetDone()) timeSheet(true); }, 450);     // passt die geplante Zeit heute?
 }
 function saveActive() { store.set(LS.active, active); }
 function anySetDone() { return !!active && active.exercises.some(e => e.sets.some(x => x.done)); }
@@ -779,6 +780,7 @@ function exportSession(extra) {
         ? { set_type: 'warmup', weight_kg: s.weight_kg || 0, reps: s.reps, done_at: s.done_at || null, done: true }
         : { set_type: 'work', weight_kg: s.weight_kg || 0, reps: s.reps, rir_min: s.rir_min, rir_max: s.rir_max, note: holdNote(e, s) || s.note || '', target_reps: s.goal == null ? null : s.goal, adjusted: s.adj || 0, done_at: s.done_at || null, done: true }),
     })),
+    time: active.budget || active.cut ? { plan_min: active.plannedMin || null, budget_min: budgetMin(), cut: active.cut || 0, cut_label: CUTS[active.cut || 0] } : undefined,
     app: { version: APP_VERSION },
   };
 }
@@ -1063,10 +1065,11 @@ function previewNav() {
 
 // ---------- Einheit: ein Satz im Fokus ----------
 function steps() { return (active.warmup.length ? [{ type: 'warmup' }] : []).concat(active.exercises.map(e => ({ type: 'ex', e }))); }
-function stepDone(st) { return st.type === 'warmup' ? active.warmup.every(w => w.on) : st.e.sets.some(s => s.done) && st.e.sets.filter(s => s.set_type === 'work').every(s => s.done); }
+function stepDone(st) { return st.type === 'warmup' ? active.warmup.every(w => w.on) : st.e.sets.some(s => s.done) && st.e.sets.filter(s => s.set_type === 'work' && !s.optl).every(s => s.done); }
 function stepOf(e) { return (active.warmup.length ? 1 : 0) + active.exercises.indexOf(e); }
 function go(i) { const n = steps().length; active.step = Math.max(0, Math.min(n - 1, i)); saveActive(); render(); window.scrollTo(0, 0); }
-function curSet(e) { return (e.sel != null && e.sets[e.sel]) ? e.sel : e.sets.findIndex(s => !s.done); }
+function openSet(s) { return !s.done && !s.optl; }      // optl: aus Zeitgründen freigestellter Satz; er bleibt machbar, zählt aber nicht mehr mit
+function curSet(e) { return (e.sel != null && e.sets[e.sel]) ? e.sel : e.sets.findIndex(openSet); }
 function stepSize(e) { return gridOf(e.exercise)[0]; }
 /* Gewichtsstufen je Übung aus dem Log (data/app.json: gr = [Schritt, Versatz], ws = benutzte Gewichte):
    Plus und Minus gehen zur nächsten Rasterstufe oder zum nächsten schon benutzten Gewicht, je nachdem was näher liegt. */
@@ -1113,6 +1116,68 @@ function replan(e) {              // offene Arbeitssätze neu vorbelegen; von Ha
     if (!s.mw) { s.weight_kg = base.w; s.adj = base.adj; }
     if (!s.mr) s.reps = base.reps;
     s.goal = base.reps; });
+}
+
+// ---------- Zeit im Blick: Prognose, Budget, Kürzen in Stufen ----------
+/* Die App schätzt, wie lange der Rest noch dauert (Sätze, Pausen, Wechsel), geeicht am Zeitrahmen des Plans.
+   Reicht die Zeit nicht, schlägt sie Stufen vor; John wählt. Gekürzt wird nur durch „optional“: Die Sätze
+   bleiben sichtbar und machbar, zählen aber nicht mehr mit. Reihenfolge nach den Regeln: Add-on zuerst
+   (strength.md), dann der letzte Arbeitssatz der Nebenübungen, zuletzt zwei Sätze je Übung. */
+const SET_S = 40, WARMSET_S = 30, CHANGE_S = 60;
+const CUTS = ['Wie geplant', 'Ohne Add-on', 'Nebenübungen: letzter Satz optional', 'Zwei Sätze je Übung'];
+function timeInit(plan) {
+  const tl = (plan && plan.timeline) || [], w0 = tl.length && /warm/i.test(tl[0].label || '') ? (tl[0].to - (tl[0].from || 0)) : (active.warmup.length ? 5 : 0);
+  active.warmMin = w0; active.cut = 0; active.budget = null;
+  const m = modelSecs(() => true) / 60;
+  active.k = active.plannedMin && m > 5 ? Math.max(0.7, Math.min(1.6, (active.plannedMin - w0) / m)) : 1;
+}
+function budgetMin() { return active.budget || active.plannedMin || null; }
+function modelSecs(keep) {        // geschätzte Sekunden für alle Sätze, die keep durchlässt
+  let t = 0;
+  for (const e of active.exercises) {
+    const work = e.sets.filter(x => x.set_type === 'work' && keep(e, x)); if (!work.length) continue;
+    const dur = timedOf(e) ? ((e.repsHi || 30) * (perSide(e) ? 2 : 1) + 10) : SET_S;
+    t += CHANGE_S + work.length * (dur + (e.restSec || 0)) + e.sets.filter(x => x.set_type === 'warmup' && !x.done).length * (WARMSET_S + WARM_REST_S);
+  }
+  return t;
+}
+function cutSet(level) {          // welche offenen Arbeitssätze die Stufe freistellt
+  const out = new Set(), must = active.exercises.filter(e => !e.opt), main = must[0];
+  if (level >= 1) for (const e of active.exercises) if (e.opt && !e.sets.some(x => x.set_type === 'work' && x.done)) e.sets.forEach(x => { if (x.set_type === 'work' && !x.done) out.add(x); });
+  for (const e of must) { const work = e.sets.filter(x => x.set_type === 'work');
+    if (level >= 3) work.slice(2).forEach(x => { if (!x.done) out.add(x); });
+    else if (level >= 2 && e !== main && work.length >= 3) { const l = work[work.length - 1]; if (!l.done) out.add(l); } }
+  return out;
+}
+function forecastMin(level) {      // voraussichtliche Gesamtdauer in Minuten; ohne Stufe: so wie es jetzt eingestellt ist
+  const cs = level == null ? null : cutSet(level), off = (x) => cs ? cs.has(x) : x.optl;
+  const el = (Date.now() - active.startedMs) / 60000, wu = active.warmup.length && !anySetDone() ? (active.warmMin || 0) * active.warmup.filter(w => !w.on).length / active.warmup.length : 0;
+  return el + wu + (active.k || 1) * modelSecs((e, x) => !x.done && !off(x)) / 60;
+}
+function applyCut(level) {
+  const cs = cutSet(level); active.cut = level;
+  for (const e of active.exercises) { for (const x of e.sets) if (x.set_type === 'work' && !x.done) x.optl = cs.has(x); if (e.sel != null && e.sets[e.sel] && e.sets[e.sel].optl) e.sel = null; }
+  saveActive();
+}
+function timeNudge() {             // einmal je Stufe melden, wenn die Zeit nicht reicht
+  const b = budgetMin(); if (!b) return; const over = forecastMin() - b;
+  if (over > 3 && active.nudged !== (active.cut || 0) && (active.cut || 0) < 3) { active.nudged = active.cut || 0; setTimeout(() => flash('clock', 'Zeit wird knapp: etwa +' + Math.round(over) + '′ · oben antippen'), 900); }
+}
+function timeSheet(atStart) {
+  const box = h('div', {}), plan = active.plannedMin;
+  const draw = () => {
+    const b = budgetMin() || Math.round(forecastMin() / 5) * 5, cur = active.cut || 0, el = Math.floor((Date.now() - active.startedMs) / 60000);
+    const lv = [0, 1, 2, 3].map(l => ({ l, n: cutSet(l).size, f: forecastMin(l) })).filter((x, i, a) => x.l === 0 || x.l === cur || x.n > a[i - 1].n);
+    const fit = lv.find(x => x.f <= b + 2), setB = (v) => { active.budget = Math.max(15, Math.min(240, v)); active.nudged = null; saveActive(); draw(); };
+    box.replaceChildren(h('div', {},
+      stepper('clock', 'Zeit heute', b + '′', () => setB(b - 5), () => setB(b + 5), (v) => { if (v != null && v >= 15) setB(Math.round(v)); }, plan ? 'Plan ' + plan + '′' + (el >= 1 ? ' · bisher ' + el + '′' : '') : (el >= 1 ? 'bisher ' + el + '′' : '')),
+      h('div', { class: 'lvls' }, lv.map(x => h('button', { class: 'lvl' + (x.l === cur ? ' on' : '') + (x.f > b + 2 ? ' late' : ''), 'aria-pressed': x.l === cur ? 'true' : 'false', 'aria-label': CUTS[x.l] + ', etwa ' + Math.round(x.f) + ' Minuten', onclick: () => { applyCut(x.l); draw(); } },
+        h('i', { class: 'radio' }), h('span', { class: 'grow' }, CUTS[x.l], fit && fit.l === x.l && x.l !== cur ? h('span', { class: 'tag same' }, 'passt') : null), h('strong', {}, '≈ ' + Math.round(x.f) + '′')))),
+      !fit ? h('div', { class: 'fact warnt' }, icon('info'), h('span', {}, 'Auch gekürzt etwa ' + Math.round(lv[lv.length - 1].f - b) + '′ drüber.')) : null,
+      active.checkpoint ? h('div', { class: 'fact soft' }, icon('flag'), h('span', {}, active.checkpoint)) : null,
+      h('button', { class: 'primary', 'aria-label': atStart ? 'Passt' : 'Fertig', onclick: () => { closeSheet(); render(); } }, icon('check'), atStart ? 'Passt' : 'Fertig')));
+  };
+  draw(); sheet(atStart ? 'Passt die Zeit heute?' : 'Zeit', box);
 }
 
 // ---------- Pause: Ring, Ton, Mitteilung ----------
@@ -1294,7 +1359,8 @@ function viewSession() {
   const all = steps();
   if (active.step == null || active.step >= all.length) active.step = Math.max(0, all.length - 1);
   const st = all[active.step];
-  const clock = h('span', { class: 'clock small' }), tick = () => { clock.textContent = Math.floor((Date.now() - active.startedMs) / 60000) + (active.plannedMin ? '/' + active.plannedMin : '') + '′'; };
+  const clock = h('button', { class: 'clock small', 'aria-label': 'Zeit anpassen', onclick: () => timeSheet(false) }), tick = () => { const b = budgetMin(), f = forecastMin(), over = b && f > b + 2;
+    clock.classList.toggle('over', !!over); clock.replaceChildren(...[Math.floor((Date.now() - active.startedMs) / 60000) + (b ? '/' + b : '') + '′', over ? h('i', {}, '+' + Math.round(f - b)) : null].filter(Boolean)); };
   clearInterval(clockInt); clockInt = setInterval(tick, 15000); tick();
   const page = h('div', { class: 'page' + (slideDir ? ' slide-' + slideDir : '') },
     h('div', { class: 'row spread' }, iconBtn('down', 'Zur Übersicht', leaveSession, 'bare'),
@@ -1336,7 +1402,7 @@ function setCircles(e, cur) {
   let no = 0; const xi = active.exercises.indexOf(e);
   return h('div', { class: 'circles' + (just('exdone:' + xi) ? ' wave' : '') }, e.sets.map((s, i) => { const warm = s.set_type === 'warmup'; if (!warm) no++;
     const jd = s.done && just('set:' + xi + ':' + i);
-    return h('button', { class: 'sc' + (warm ? ' warm' : '') + (s.done ? ' done' : '') + (s.pb && s.done ? ' pb' : '') + (i === cur ? ' cur' : '') + (jd ? ' pulse' : ''), 'aria-label': (warm ? 'Aufwärmsatz' : 'Satz ' + no) + (s.done ? ', erledigt' : ''), onclick: () => { e.sel = i; if (!s.done && active.rest && active.rest.step === stepOf(e)) endRest(); saveActive(); render(); } }, s.done ? (jd ? h('span', { class: 'xf' }, warm ? null : h('span', { class: 'xf-out' }, String(no)), icon('check', 'xf-in')) : icon('check')) : (warm ? '' : String(no))); }),
+    return h('button', { class: 'sc' + (warm ? ' warm' : '') + (s.done ? ' done' : '') + (s.pb && s.done ? ' pb' : '') + (s.optl && !s.done ? ' optl' : '') + (i === cur ? ' cur' : '') + (jd ? ' pulse' : ''), 'aria-label': (warm ? 'Aufwärmsatz' : 'Satz ' + no) + (s.done ? ', erledigt' : s.optl ? ', optional' : ''), onclick: () => { e.sel = i; if (!s.done && active.rest && active.rest.step === stepOf(e)) endRest(); saveActive(); render(); } }, s.done ? (jd ? h('span', { class: 'xf' }, warm ? null : h('span', { class: 'xf-out' }, String(no)), icon('check', 'xf-in')) : icon('check')) : (warm ? '' : String(no))); }),
     iconBtn('plus', 'Satz hinzufügen', () => { const lw = [...e.sets].reverse().find(s => s.set_type === 'work'); e.sets.push(workSet(lw ? lw.weight_kg : null, lw && lw.rir_min != null ? { lo: lw.rir_min, hi: lw.rir_max } : null)); e.sel = null; saveActive(); render(); }, 'bare sm'));
 }
 function finishSet(e, i) {
@@ -1344,35 +1410,36 @@ function finishSet(e, i) {
   const first = !s.done;
   const end = Math.max(first && s.heldEnd ? s.heldEnd : e.touchedAt ? e.touchedAt - TOUCH_LAG_MS : now - ENTRY_LAG_MS, active.lastEndMs || active.startedMs);
   if (first) { active.lastEndMs = end; s.done_at = isoLocal(new Date(end)); }
-  s.done = true; e.touchedAt = null; e.sel = null;
-  mark('set:' + active.exercises.indexOf(e) + ':' + i); if (first && !warm && e.sets.filter(x => x.set_type === 'work').every(x => x.done)) { mark('exdone:' + active.exercises.indexOf(e)); if (navigator.vibrate) navigator.vibrate(18); }
+  s.done = true; s.optl = false; e.touchedAt = null; e.sel = null;
+  mark('set:' + active.exercises.indexOf(e) + ':' + i); if (first && !warm && e.sets.filter(x => x.set_type === 'work' && !x.optl).every(x => x.done)) { mark('exdone:' + active.exercises.indexOf(e)); if (navigator.vibrate) navigator.vibrate(18); }
   replan(e);
   let rest = false;
   if (first && !warm) {
     pbCheck(e, s);
     const members = e.group ? active.exercises.filter(x => x.group === e.group) : [e], idx = members.indexOf(e);
-    const hasOpen = (x) => x.sets.some(t => t.set_type === 'work' && !t.done);
+    const hasOpen = (x) => x.sets.some(t => t.set_type === 'work' && openSet(t));
     let target = null; rest = true;
     for (let k = 1; k < members.length; k++) { const m = members[(idx + k) % members.length]; if (hasOpen(m)) { target = m; rest = (idx + k) >= members.length; break; } }
     if (target) active.step = stepOf(target);
     const shown = target || e;
+    timeNudge();
     if (rest && e.restSec) { replan(shown); if (end + e.restSec * 1000 > now + 1500) startRest(end, e.restSec * 1000, nextLabel(shown)); }
   } else if (first && warm) {     // kurze Pause nach Aufwärmsätzen: 45 s dazwischen, vor dem ersten Arbeitssatz 45–90 s je nach Übung
-    const nx = e.sets.find(x => !x.done);
+    const nx = e.sets.find(openSet);
     if (nx) startRest(end, (nx.set_type === 'warmup' ? WARM_REST_S : Math.min(90, Math.max(WARM_REST_S, (e.restSec || 120) * 0.75))) * 1000, nextLabel(e));
   }
   saveActive(); render();
 }
 function repsShown(e, s) { return (e.repsLo != null && e.repsHi != null && e.repsLo !== e.repsHi && !s.reveal) ? e.repsLo + '–' + e.repsHi : String(s.reps == null ? '–' : s.reps); }
 function nextLabel(e) {
-  const i = e.sets.findIndex(s => !s.done);
+  const i = e.sets.findIndex(openSet);
   if (i >= 0) { const s = e.sets[i]; return e.exercise + ' · ' + setLabel(e, s); }
   const nx = active.exercises[active.exercises.indexOf(e) + 1]; return nx ? nx.exercise : 'Letzte Übung geschafft';
 }
 function restStep() {               // zu welchem Schritt die laufende Pause gehört: ihre Übung, oder, wenn die fertig ist, die nächste offene
   const rs = active && active.rest; if (!rs || rs.step == null) return null;
   const all = steps(), st = all[rs.step];
-  if (st && !(st.type === 'ex' && st.e.sets.every(x => x.done))) return rs.step;
+  if (st && !(st.type === 'ex' && st.e.sets.every(x => !openSet(x)))) return rs.step;
   const nx = all.findIndex((x, i) => i > rs.step && x.type === 'ex' && x.e.sets.some(t => !t.done));
   return nx < 0 ? rs.step : nx;
 }
