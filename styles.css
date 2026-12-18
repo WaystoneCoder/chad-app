@@ -737,3 +737,6 @@ button.clock { padding: 8px 0 8px 10px; margin: -8px 0; display: inline-flex; al
 .lvl .radio { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
 .lvl.on { outline: 2px solid var(--accent); }
 .lvl.on .radio { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
+.pill.carry { height: auto; min-height: 44px; padding: 8px 14px; text-align: left; font-size: 14px; line-height: 1.3; margin-bottom: 6px; }
+.pill.carry .ic:last-child { color: var(--muted); }
+.lvl strong small { display: block; font-size: 12px; font-weight: 500; color: var(--muted); text-align: right; }

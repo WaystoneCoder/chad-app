@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.17.0';
+const APP_VERSION = '0.18.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -775,7 +775,7 @@ function exportSession(extra) {
     schema: 'chad.session/1', id: active.id, date: active.date, sport: 'strength', title: extra.title || active.title, plan: active.plan,
     started_at: active.started_at, ended_at: isoLocal(new Date()), duration_min: extra.duration_min, srpe: extra.srpe, note: extra.note, pain: extra.pain,
     exercises: active.exercises.filter(e => e.sets.some(s => s.done)).map(e => ({
-      exercise: e.exercise, planned: e.planned, swapped_from: e.swapped_from, swap_reason: e.swap_reason, note: e.note, unit: timedOf(e) ? 's' : undefined,
+      exercise: e.exercise, planned: e.planned, swapped_from: e.swapped_from, swap_reason: e.swap_reason, note: e.note, unit: timedOf(e) ? 's' : undefined, carry: e.carry && e.carry.w != null ? { from: e.carry.from, plan_kg: e.carry.planW, start_kg: e.carry.w, why: e.carry.why } : undefined,
       sets: e.sets.filter(s => s.done).map(s => s.set_type === 'warmup'
         ? { set_type: 'warmup', weight_kg: s.weight_kg || 0, reps: s.reps, done_at: s.done_at || null, done: true }
         : { set_type: 'work', weight_kg: s.weight_kg || 0, reps: s.reps, rir_min: s.rir_min, rir_max: s.rir_max, note: holdNote(e, s) || s.note || '', target_reps: s.goal == null ? null : s.goal, adjusted: s.adj || 0, done_at: s.done_at || null, done: true }),
@@ -1106,12 +1106,41 @@ function suggest(e, s) {
   const e1 = w * (1 + (s.reps + a) / 30), est = nw > 0 ? Math.floor(30 * (e1 / nw - 1) - t - 1) : s.reps;   // Epley mit RIR, eine Wdh. Abzug für Ermüdung
   return { w: nw, reps: Math.max(lo, Math.min(hi, est)), adj };
 }
+/* Übertrag auf die nächste Übung derselben Hauptmuskelgruppe: Lagen die Arbeitssätze dort im Schnitt mehr als 1 RIR
+   neben dem Ziel oder musste die App die Last ändern, startet die Folgeübung eine Stufe tiefer (etwa −5 %).
+   Nach oben nur ein Hinweis; John entscheidet. Eine Setzung der App, in den Regeln steht dazu nichts. */
+function carryFor(e) {
+  const mus = (x) => { const m = exMeta(x.exercise); return m.m || m.g || ''; }, me = mus(e); if (!me || timedOf(e)) return null;
+  let src = null, at = '';
+  for (const x of active.exercises) { if (x === e || mus(x) !== me || timedOf(x)) continue;
+    const d = x.sets.filter(t => t.set_type === 'work' && t.done && t.rir_min != null); if (d.length < 2 && !(d.length && x.sets.every(t => t.set_type !== 'work' || t.done))) continue;
+    const last = d.map(t => t.done_at || '').sort().pop(); if (!src || last > at) { src = x; at = last; } }
+  const t = src ? targetRir(src) : null; if (!src || t == null) return null;
+  const d = src.sets.filter(x => x.set_type === 'work' && x.done && x.rir_min != null), lo = src.repsLo, hi = src.repsHi;
+  const eq = d.map(x => (x.rir_min + x.rir_max) / 2 - (lo != null ? Math.max(0, lo - x.reps) : 0) + (hi != null ? Math.max(0, x.reps - hi) : 0)), mean = eq.reduce((a, b) => a + b, 0) / eq.length;
+  const rir = d.reduce((a, x) => a + (x.rir_min + x.rir_max) / 2, 0) / d.length, low = d.some(x => x.adj < 0), up = d.some(x => x.adj > 0);
+  const dir = mean < t - 1 || low ? -1 : mean > t + 1 || (up && !low) ? 1 : 0; if (!dir) return null;
+  return { from: src.exercise, dir, why: 'RIR ' + deNum(Math.round(rir * 2) / 2) + ' statt ' + deNum(t) + (low ? ', Last gesenkt' : up && dir > 0 ? ', Last erhöht' : '') };
+}
+function carryPill(e) {            // Hinweis am ersten Arbeitssatz; Tipp stellt die Planlast wieder her bzw. nimmt die höhere Stufe
+  const c = e.carry; if (!c || e.sets.some(x => x.set_type === 'work' && x.done)) return null;
+  const nm = nameOf(c.from)[0], flip = (k) => () => { e[k] = !e[k]; e.sets.forEach(x => { if (x.set_type === 'work' && !x.done) x.mw = false; }); replan(e); saveActive(); render(); };
+  if (c.dir < 0) return h('button', { class: 'pill wide carry', 'aria-label': e.carryOff ? 'Übertrag wieder anwenden' : 'Planlast wiederherstellen', onclick: flip('carryOff') }, icon('info'),
+    h('span', { class: 'grow' }, e.carryOff ? 'Planlast · ' + nm + ' lief schwer (' + c.why + ')' : (c.w != null ? '−' + deNum(Math.round((c.planW - c.w) * 100) / 100) + ' kg' : 'Planlast') + ' wegen ' + nm + ' (' + c.why + ')'), icon(e.carryOff ? 'down' : 'undo'));
+  return h('button', { class: 'pill wide carry', 'aria-label': e.carryUp ? 'Planlast wiederherstellen' : 'Eine Stufe mehr nehmen', onclick: flip('carryUp') }, icon('info'),
+    h('span', { class: 'grow' }, e.carryUp ? '+' + deNum(Math.round((c.w - c.planW) * 100) / 100) + ' kg wegen ' + nm + ' (' + c.why + ')' : nm + ' lief leicht (' + c.why + '): eine Stufe mehr?'), icon(e.carryUp ? 'undo' : 'plus'));
+}
 function replan(e) {              // offene Arbeitssätze neu vorbelegen; von Hand geänderte Werte bleiben
   const iLast = e.sets.map(x => x.set_type === 'work' && x.done).lastIndexOf(true);
   let base;
   if (iLast >= 0) base = suggest(e, e.sets[iLast]);
   else { const last = lastSession(e.exercise), lw = last ? last.sets.filter(x => x[3] === 'w') : [];
-    base = { w: e.planW != null ? e.planW : (lw.length ? lw[0][0] : 0), reps: e.repsHi != null ? e.repsHi : (lw.length ? lw[0][1] : 10), adj: 0 }; }
+    base = { w: e.planW != null ? e.planW : (lw.length ? lw[0][0] : 0), reps: e.repsHi != null ? e.repsHi : (lw.length ? lw[0][1] : 10), adj: 0 };
+    const c = carryFor(e); e.carry = c;          // vorige Übung derselben Muskelgruppe lief deutlich neben dem Ziel
+    if (c && base.w > 0) {
+      if (c.dir < 0 && !e.carryOff) { const nw = Math.round(nearWeight(e.exercise, base.w, base.w * 0.95) * 100) / 100; if (nw < base.w) { c.planW = base.w; c.w = nw; base.w = nw; base.adj = -1; } }
+      if (c.dir > 0 && e.carryUp) { const nw = nextWeight(e.exercise, base.w, 1); if ((nw - base.w) / base.w <= 0.1) { c.planW = base.w; c.w = nw; base.w = nw; base.adj = 1; } }
+    } }
   e.sets.forEach(s => { if (s.set_type !== 'work' || s.done) return;
     if (!s.mw) { s.weight_kg = base.w; s.adj = base.adj; }
     if (!s.mr) s.reps = base.reps;
@@ -1163,6 +1192,7 @@ function timeNudge() {             // einmal je Stufe melden, wenn die Zeit nich
   const b = budgetMin(); if (!b) return; const over = forecastMin() - b;
   if (over > 3 && active.nudged !== (active.cut || 0) && (active.cut || 0) < 3) { active.nudged = active.cut || 0; setTimeout(() => flash('clock', 'Zeit wird knapp: etwa +' + Math.round(over) + '′ · oben antippen'), 900); }
 }
+function clockAt(min) { const d = new Date(active.startedMs + min * 60000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }      // Uhrzeit nach so vielen Minuten Einheit
 function timeSheet(atStart) {
   const box = h('div', {}), plan = active.plannedMin;
   const draw = () => {
@@ -1171,8 +1201,9 @@ function timeSheet(atStart) {
     const fit = lv.find(x => x.f <= b + 2), setB = (v) => { active.budget = Math.max(15, Math.min(240, v)); active.nudged = null; saveActive(); draw(); };
     box.replaceChildren(h('div', {},
       stepper('clock', 'Zeit heute', b + '′', () => setB(b - 5), () => setB(b + 5), (v) => { if (v != null && v >= 15) setB(Math.round(v)); }, plan ? 'Plan ' + plan + '′' + (el >= 1 ? ' · bisher ' + el + '′' : '') : (el >= 1 ? 'bisher ' + el + '′' : '')),
+      stepper('flag', 'Fertig bis', clockAt(b), () => setB(b - 5), () => setB(b + 5), (v, raw) => { const m = /^(\d{1,2})[:.,h ]?(\d{2})?$/.exec(String(raw == null ? '' : raw).trim()); if (!m) { draw(); return; } const d = new Date(); d.setHours(+m[1], +(m[2] || 0), 0, 0); let min = Math.round((d.getTime() - active.startedMs) / 60000); if (min < 0) min += 1440; if (min >= 15 && min <= 240) setB(min); else draw(); }, 'Start ' + clockAt(0)),
       h('div', { class: 'lvls' }, lv.map(x => h('button', { class: 'lvl' + (x.l === cur ? ' on' : '') + (x.f > b + 2 ? ' late' : ''), 'aria-pressed': x.l === cur ? 'true' : 'false', 'aria-label': CUTS[x.l] + ', etwa ' + Math.round(x.f) + ' Minuten', onclick: () => { applyCut(x.l); draw(); } },
-        h('i', { class: 'radio' }), h('span', { class: 'grow' }, CUTS[x.l], fit && fit.l === x.l && x.l !== cur ? h('span', { class: 'tag same' }, 'passt') : null), h('strong', {}, '≈ ' + Math.round(x.f) + '′')))),
+        h('i', { class: 'radio' }), h('span', { class: 'grow' }, CUTS[x.l], fit && fit.l === x.l && x.l !== cur ? h('span', { class: 'tag same' }, 'passt') : null), h('strong', {}, '≈ ' + Math.round(x.f) + '′', h('small', {}, clockAt(x.f)))))),
       !fit ? h('div', { class: 'fact warnt' }, icon('info'), h('span', {}, 'Auch gekürzt etwa ' + Math.round(lv[lv.length - 1].f - b) + '′ drüber.')) : null,
       active.checkpoint ? h('div', { class: 'fact soft' }, icon('flag'), h('span', {}, active.checkpoint)) : null,
       h('button', { class: 'primary', 'aria-label': atStart ? 'Passt' : 'Fertig', onclick: () => { closeSheet(); render(); } }, icon('check'), atStart ? 'Passt' : 'Fertig')));
@@ -1390,7 +1421,7 @@ function stepper(ic, label, text, onMinus, onPlus, onType, hint, soft, onLabel) 
     if (soft) { onType(null); return; }
     const inp = h('input', { class: 'numin', inputmode: 'decimal', 'aria-label': label, value: text === '–' ? '' : text });
     num.replaceWith(inp); inp.focus(); inp.select();
-    inp.addEventListener('blur', () => { onType(toNum(inp.value)); });
+    inp.addEventListener('blur', () => { onType(toNum(inp.value), inp.value); });
     inp.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') inp.blur(); });
   } }, text);
   if ((label === 'Wdh.' && just('reps')) || (label === 'Sek.' && (just('reps') || just('held')))) num.classList.add('rv-y');
@@ -1487,7 +1518,7 @@ function setEditor(e, i) {
   }
   const canTime = timed && !s.done, fresh = canTime && s.held == null && !s.mr;      // noch nichts gemessen oder eingetippt: Start ist die Hauptsache
   const confirm = () => { if (showRange) { reveal(); saveActive(); render(); toast(timed ? 'Sekunden prüfen' : 'Wiederholungen prüfen'); return; } finishSet(e, i); };
-  return h('div', { class: 'editor' }, restPill ? h('div', { class: 'row center' }, restPill) : null,
+  return h('div', { class: 'editor' }, restPill ? h('div', { class: 'row center' }, restPill) : null, !warm && !s.done ? carryPill(e) : null,
     stepper('weight', 'kg', deNum(s.weight_kg || 0), upd(() => { s.mw = true; s.weight_kg = nextWeight(e.exercise, s.weight_kg || 0, -1); }), upd(() => { s.mw = true; s.weight_kg = nextWeight(e.exercise, s.weight_kg || 0, 1); }), (v) => { touch(); if (v != null && v >= 0) { s.mw = true; s.weight_kg = v; } saveActive(); render(); }, kgHint),
     stepper(timed ? 'timer' : 'repeat', timed ? 'Sek.' : 'Wdh.', showRange ? e.repsLo + '–' + e.repsHi : String(s.reps == null ? 0 : s.reps), upd(() => { reveal(); s.mr = true; s.reps = Math.max(0, (s.reps || 0) - 1); }), upd(() => { reveal(); s.mr = true; s.reps = (s.reps || 0) + 1; }), showRange ? (() => { reveal(); saveActive(); render(); }) : ((v) => { touch(); if (v != null && v >= 0) { s.mr = true; s.reps = Math.round(v); } saveActive(); render(); }), repsHint, showRange,
       !warm && !s.done && (timed || !(s.weight_kg > 0)) ? () => { setUnit(e.exercise, !timed); toast(timed ? 'Zählt Wiederholungen' : 'Zählt Sekunden'); render(); } : null),
