@@ -6,8 +6,11 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.22.0 (Phase 6, Stufe 1):
+Version 0.23.0 (Phase 6, Stufe 1):
 
+- Neues Rep-Ziel: Weicht der Wiederholungsbereich vom letzten Mal ab (erster Arbeitssatz außerhalb oder anderer Bereich im letzten Plan), steht er in der Pause und vor dem ersten Arbeitssatz groß da, daneben „zuletzt 10“. Eine alte Zahl außerhalb des Ziels steht nicht mehr am Wiederholungsfeld
+- Einheit von Garmin ohne Angaben aus der App: Die Kachel fragt „Wie hart?“; Minuten und Kilometer stehen schon fest, es fehlen nur Härte, Beschwerden und Schuh (die letzten sieben Tage)
+- Plus und Minus überspringen Gewichte, die es am Gerät nicht gibt (`data/load_steps.csv` im Daten-Repo)
 - Ausrüstung: Beim Abhaken von Lauf und Rad das Paar Schuhe bzw. Rad und Bedingung (trocken, nass, Rolle) wählen. Unter Fortschritt → Ausrüstung stehen Kilometer je Paar, Rotation der letzten Läufe und der Verschleiß am Rad (Wachs, Kette, Reifen, Bremsbeläge) mit Wartungseinträgen; die App nennt das nächste Wachsen (Flüssig- oder Heißwachs) und die Kilometer bis dahin. Statt der Zeichnung geht ein eigenes, freigestelltes Foto. Die Startseite meldet nur, was fällig ist. Stammdaten und Grenzwerte liest die App aus dem Daten-Repo
 - Eine gestrichene oder ausgefallene Einheit aus einer vergangenen Woche wird nicht mehr jeden Tag als „heute“ angeboten
 - Übertrag auf die nächste Übung derselben Hauptmuskelgruppe: Lagen die Arbeitssätze mehr als 1 RIR unter dem Ziel (oder musste die Last gesenkt werden), startet die Folgeübung eine Stufe tiefer (etwa −5 %); nach oben nur ein Hinweis mit „eine Stufe mehr?“. Der Hinweis steht am ersten Arbeitssatz, ein Tipp stellt die Planlast wieder her. Im Export steht `carry` an der Übung

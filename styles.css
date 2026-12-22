@@ -811,3 +811,14 @@ img.gart { object-fit: contain; }
 .gphoto { gap: 10px; margin: 14px 0 0; } .gphoto .pill { flex: 1; justify-content: center; }
 .hidefile { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .photoprev { width: 260px; height: 162px; }
+
+/* 0.23.0: neues Rep-Ziel vor dem ersten Arbeitssatz, Garmin-Einheit ohne Härte */
+.goalnew { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 16px; border-radius: 20px; background: rgba(255, 182, 72, 0.14); border: 1.5px solid var(--warn); color: var(--text); font-weight: 600; }
+.goalnew > .ic { color: var(--warn); }
+.goalnew b { font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.goalnew .grow { text-align: left; }
+.goalnew .was { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 14px; white-space: nowrap; }
+.goalnew .was .ic { width: 16px; height: 16px; }
+.rest .goalnew { margin-bottom: 14px; }
+.upnext.work { color: var(--text); font-size: 20px; }
+.tag.ask { background: rgba(255, 182, 72, 0.18); color: var(--warn); }

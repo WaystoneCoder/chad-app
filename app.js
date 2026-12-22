@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.22.0';
+const APP_VERSION = '0.23.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -965,10 +965,10 @@ function dayBlocks(iso, wk, compact) {
       out.push(h('button', { class: 'tile wide', 'aria-label': x.label + ' ansehen', onclick: () => cardioSheet(cardioInfo(x, c.date || td, wk)) }, h('span', { class: 'badge-ic sm ' + sp }, icon(typeIcon('', x.sport))), h('div', { class: 'grow' }, x.label), icon('right', 'faint'))); }
   }
   ents.filter(x => !heroEntries.has(x)).forEach(x => {
-    const sp = SPORT[x.s] ? x.s : 'other';
-    out.push(h('button', { class: 'tile wide donerow', 'aria-label': (x.t || SPORT[sp][1]) + ' erledigt, ansehen', 'data-vt': x.id ? 'done:' + x.id : null, onclick: () => openEntry(x, iso) },
+    const sp = SPORT[x.s] ? x.s : 'other', ask = needsRating(x, iso);
+    out.push(h('button', { class: 'tile wide donerow', 'aria-label': (x.t || SPORT[sp][1]) + (ask ? ' erledigt, Härte eintragen' : ' erledigt, ansehen'), 'data-vt': x.id ? 'done:' + x.id : null, onclick: () => ask ? rateEntry(x, iso) : openEntry(x, iso) },
       h('span', { class: 'badge-ic sm ' + (sp === 'strength' ? '' : sp) }, icon(typeIcon(x.t, x.s))),
-      h('div', { class: 'grow' }, h('div', {}, x.t || SPORT[sp][1]), h('div', { class: 'small muted' }, entryMeta(x))), icon('check', 'okc' + (x.id && just('fin:' + x.id) ? ' pulse' : ''))));
+      h('div', { class: 'grow' }, h('div', {}, x.t || SPORT[sp][1]), h('div', { class: 'small muted' }, entryMeta(x))), ask ? h('span', { class: 'tag ask' }, 'Wie hart?') : null, icon('check', 'okc' + (x.id && just('fin:' + x.id) ? ' pulse' : ''))));
   });
   if (!out.length && !compact) out.push(h('div', { class: 'hero flat' }, h('span', { class: 'badge-ic other' }, icon('moon')), h('div', { class: 'big muted' }, past ? 'Nichts eingetragen' : 'Frei')));
   return out;
@@ -1085,7 +1085,12 @@ function stepSize(e) { return gridOf(e.exercise)[0]; }
 /* Gewichtsstufen je Übung aus dem Log (data/app.json: gr = [Schritt, Versatz], ws = benutzte Gewichte):
    Plus und Minus gehen zur nächsten Rasterstufe oder zum nächsten schon benutzten Gewicht, je nachdem was näher liegt. */
 function gridOf(name) { const m = exMeta(name); if (m.gr) return m.gr; const q = equipOf(name); return [m.st || (q === 'dumbbell' ? 2 : 2.5), 0]; }
-function nextWeight(name, w, dir) {
+function nextWeight(name, w, dir) {      // „no“: Gewichte, die es am Gerät nicht gibt (data/load_steps.csv), werden übersprungen
+  const no = exMeta(name).no || []; let x = stepWeight(name, w, dir);
+  for (let i = 0; i < 5 && no.some(n => Math.abs(n - x) < 0.01); i++) x = stepWeight(name, x, dir);
+  return x;
+}
+function stepWeight(name, w, dir) {
   const [st, o] = gridOf(name), ws = exMeta(name).ws || [], k = (w - o) / st, eps = 1e-6;
   const g = dir > 0 ? o + (Math.floor(k + eps) + 1) * st : o + (Math.ceil(k - eps) - 1) * st;
   const ob = dir > 0 ? ws.filter(x => x > w + eps) : ws.filter(x => x < w - eps);
@@ -1140,6 +1145,21 @@ function carryPill(e) {            // Hinweis am ersten Arbeitssatz; Tipp stellt
     h('span', { class: 'grow' }, e.carryOff ? 'Planlast · ' + nm + ' lief schwer (' + c.why + ')' : (c.w != null ? '−' + deNum(Math.round((c.planW - c.w) * 100) / 100) + ' kg' : 'Planlast') + ' wegen ' + nm + ' (' + c.why + ')'), icon(e.carryOff ? 'down' : 'undo'));
   return h('button', { class: 'pill wide carry', 'aria-label': e.carryUp ? 'Planlast wiederherstellen' : 'Eine Stufe mehr nehmen', onclick: flip('carryUp') }, icon('info'),
     h('span', { class: 'grow' }, e.carryUp ? '+' + deNum(Math.round((c.w - c.planW) * 100) / 100) + ' kg wegen ' + nm + ' (' + c.why + ')' : nm + ' lief leicht (' + c.why + '): eine Stufe mehr?'), icon(e.carryUp ? 'undo' : 'plus'));
+}
+/* Neues Rep-Ziel: Lag der erste Arbeitssatz beim letzten Mal außerhalb des heutigen Bereichs oder hatte der letzte Plan
+   einen anderen Bereich (app.json „pl“), steht das Ziel vor dem ersten Arbeitssatz groß da. John hatte es zweimal überlesen. */
+function goalNews(e) {
+  if (e.swapped_from || e.repsLo == null || e.repsHi == null || timedOf(e) || e.sets.some(x => x.set_type === 'work' && x.done)) return null;
+  const lo = e.repsLo, hi = e.repsHi, last = lastSession(e.exercise), w = last ? last.sets.filter(x => x[3] === 'w') : [], r = w.length ? w[0][1] : null, p = exMeta(e.exercise).pl;
+  const span = (a, b) => a === b ? String(a) : a + '–' + b;
+  if (r != null && (r > hi || r < lo)) return { now: span(lo, hi), was: String(r), dir: r > hi ? -1 : 1 };
+  if (p && (p[1] !== lo || p[2] !== hi)) return { now: span(lo, hi), was: span(p[1], p[2]), dir: Math.sign(lo + hi - p[1] - p[2]) };
+  return null;
+}
+function goalCard(e) {
+  const g = goalNews(e); if (!g) return null;
+  return h('div', { class: 'goalnew', role: 'status', 'aria-label': 'Neues Ziel: ' + g.now + ' Wiederholungen, zuletzt ' + g.was },
+    icon('target'), h('b', {}, g.now), h('span', { class: 'grow' }, 'Wdh. heute'), h('span', { class: 'was' }, g.dir ? icon(g.dir < 0 ? 'dn' : 'up') : null, 'zuletzt ' + g.was));
 }
 function replan(e) {              // offene Arbeitssätze neu vorbelegen; von Hand geänderte Werte bleiben
   const iLast = e.sets.map(x => x.set_type === 'work' && x.done).lastIndexOf(true);
@@ -1501,7 +1521,8 @@ function restRing(e) {
   return h('div', { class: 'rest' },
     h('button', { class: 'ring', 'aria-label': 'Pause überspringen', onclick: () => { const jump = !next && nextEx; endRest(); if (jump) go(active.step + 1); } },
       svg('svg', { viewBox: '0 0 200 200' }, svg('circle', { cx: 100, cy: 100, r: R, class: 'track' }), arc, label)),
-    h('div', { class: 'upnext' }, next ? [h('span', { class: 'sc mini' }, next.set_type === 'warmup' ? '' : String(e.sets.slice(0, nextI + 1).filter(s => s.set_type === 'work').length)), setLabel(e, next), next.adj ? icon(next.adj < 0 ? 'dn' : 'up', 'tr ' + (next.adj < 0 ? 'dn' : 'up')) : null]
+    next && next.set_type === 'work' ? goalCard(e) : null,
+    h('div', { class: 'upnext' + (next && next.set_type === 'work' ? ' work' : '') }, next ? [h('span', { class: 'sc mini' }, next.set_type === 'warmup' ? '' : String(e.sets.slice(0, nextI + 1).filter(s => s.set_type === 'work').length)), setLabel(e, next), next.adj ? icon(next.adj < 0 ? 'dn' : 'up', 'tr ' + (next.adj < 0 ? 'dn' : 'up')) : null]
       : nextEx ? [icon('right'), nextEx.exercise] : [icon('flag')]));
 }
 function setEditor(e, i) {
@@ -1519,7 +1540,8 @@ function setEditor(e, i) {
   const setRir = (v) => { if (v == null) { s.rir_min = s.rir_max = null; } else { v = Math.max(0, Math.min(6, v)); s.rir_min = Math.floor(v); s.rir_max = Math.ceil(v); } };
   const last = lastSession(e.exercise), lw = last ? last.sets.filter(x => x[3] === 'w') : [], k = e.sets.slice(0, i).filter(x => x.set_type === 'work').length, ref = !warm && lw.length ? lw[Math.min(k, lw.length - 1)] : null;
   const kgHint = (!warm && !s.done && s.adj && e.planW != null) ? [icon(s.adj < 0 ? 'dn' : 'up', 'tr ' + (s.adj < 0 ? 'dn' : 'up')), deNum(e.planW)] : (ref ? '↺ ' + deNum(ref[0]) : '');
-  const repsHint = showRange ? (ref ? '↺ ' + ref[1] : '') : [hasRange || (!warm && e.repsLo != null && e.repsLo !== e.repsHi) ? e.repsLo + '–' + e.repsHi : '', ref ? '↺ ' + ref[1] : ''].filter(Boolean).join(' · ');
+  const old = ref && (e.repsHi == null || e.repsLo == null || (ref[1] >= e.repsLo && ref[1] <= e.repsHi)) ? '↺ ' + ref[1] : '';      // außerhalb des Ziels wäre die alte Zahl eine falsche Fährte
+  const repsHint = showRange ? old : [hasRange || (!warm && e.repsLo != null && e.repsLo !== e.repsHi) ? e.repsLo + '–' + e.repsHi : '', old].filter(Boolean).join(' · ');
   const reveal = () => { s.reveal = true; };
   let restPill = null;
   if (active.rest && restLeft() > 0 && restOwn(e)) {       // Pause läuft weiter, während ein Satz offen ist (erledigter Satz oder schon die nächste Übung)
@@ -1529,7 +1551,7 @@ function setEditor(e, i) {
   }
   const canTime = timed && !s.done, fresh = canTime && s.held == null && !s.mr;      // noch nichts gemessen oder eingetippt: Start ist die Hauptsache
   const confirm = () => { if (showRange) { reveal(); saveActive(); render(); toast(timed ? 'Sekunden prüfen' : 'Wiederholungen prüfen'); return; } finishSet(e, i); };
-  return h('div', { class: 'editor' }, restPill ? h('div', { class: 'row center' }, restPill) : null, !warm && !s.done ? carryPill(e) : null,
+  return h('div', { class: 'editor' }, restPill ? h('div', { class: 'row center' }, restPill) : null, !warm && !s.done ? goalCard(e) : null, !warm && !s.done ? carryPill(e) : null,
     stepper('weight', 'kg', deNum(s.weight_kg || 0), upd(() => { s.mw = true; s.weight_kg = nextWeight(e.exercise, s.weight_kg || 0, -1); }), upd(() => { s.mw = true; s.weight_kg = nextWeight(e.exercise, s.weight_kg || 0, 1); }), (v) => { touch(); if (v != null && v >= 0) { s.mw = true; s.weight_kg = v; } saveActive(); render(); }, kgHint),
     stepper(timed ? 'timer' : 'repeat', timed ? 'Sek.' : 'Wdh.', showRange ? e.repsLo + '–' + e.repsHi : String(s.reps == null ? 0 : s.reps), upd(() => { reveal(); s.mr = true; s.reps = Math.max(0, (s.reps || 0) - 1); }), upd(() => { reveal(); s.mr = true; s.reps = (s.reps || 0) + 1; }), showRange ? (() => { reveal(); saveActive(); render(); }) : ((v) => { touch(); if (v != null && v >= 0) { s.mr = true; s.reps = Math.round(v); } saveActive(); render(); }), repsHint, showRange,
       !warm && !s.done && (timed || !(s.weight_kg > 0)) ? () => { setUnit(e.exercise, !timed); toast(timed ? 'Zählt Wiederholungen' : 'Zählt Sekunden'); render(); } : null),
@@ -1654,12 +1676,19 @@ function bigScale(values, get, set) {
   const draw = () => wrap.replaceChildren(...values.map(v => h('button', { class: 'sv' + (get() === v ? ' on' : ''), 'aria-pressed': get() === v ? 'true' : 'false', 'aria-label': String(v), onclick: () => { set(v); draw(); } }, String(v))));
   draw(); return wrap;
 }
+/* Aufzeichnung von Garmin ohne Angaben aus der App: Härte und Beschwerden fehlen noch (nur die letzten sieben Tage). */
+function needsRating(x, iso) { return !!x.f && x.r == null && !x.id && x.s !== 'strength' && iso > addDays(today(), -7) && iso <= today(); }
+function rateEntry(x, iso) {
+  const di = dayDiff(mondayOf(iso), iso), wk = weekData(dayDiff(mondayOf(today()), mondayOf(iso)) / 7), it = wk.items.find(i => i.sport === x.s && i.day === di);
+  startCheckoff(x.s, { label: x.t || (it && it.label) || (SPORT[x.s] || SPORT.other)[1], date: iso, est: x.m, rec: { date: iso, km: x.k == null ? null : x.k, cond: x.c || null, gear: x.g || null } });
+}
 function startCheckoff(sport, c) {   // Ausdauer oder andere Aktivität ohne Aufzeichnung abhaken; die FIT-Datei kann später folgen
   const wk = weekItems(), it = wk && wk.items.find(x => x.sport === sport && !x.done && placeDay(x, wk.today) === wk.today);
   const name = c ? (c.label || cardioLabel(c)) : (it && it.label) || SPORT[sport][1];
   fin = { sport, title: name, named: !!(c || it), plan: c ? { title: name, date: c.date || null } : it ? { title: it.label, date: null } : null,
           date: today(), step: 0, srpe: null, duration_min: (c && c.est) || (it && it.min) || (sport === 'ride' ? 60 : sport === 'run' ? 35 : 45), distance_km: null,
           kmStart: (c && (c.targets || []).find(x => x.unit === 'km') || {}).lo || (it && it.km && it.km[0]) || (sport === 'ride' ? 30 : 5), pain: {}, note: '', gear: gearDefault(sport), cond: sport === 'ride' ? (/rolle|indoor|ergometer|zwift/i.test(name) ? 'indoor' : 'dry') : null };
+  if (c && c.rec) { fin.rec = true; fin.date = c.rec.date; fin.distance_km = c.rec.km; if (c.rec.gear) fin.gear = c.rec.gear; if (c.rec.cond) fin.cond = c.rec.cond; }      // Messwerte stehen schon fest
   closeSheet(); show('finish');
 }
 /* Abschluss in drei Schritten, je eine Frage: Härte, Beschwerden, Umfang und Notiz. */
@@ -1723,14 +1752,14 @@ function viewFinish() {
       if (!cardio) { active = null; store.del(LS.active); }
       fin = null; view = 'cheer'; render(); window.scrollTo(0, 0); flush();
     };
-    body = [h('div', { class: 'q' }, icon('clock'), h('h1', {}, cardio ? 'Wie viel?' : 'Passt die Zeit?')), title,
-      cardio ? h('div', { class: 'seg' }, [[today(), 'Heute'], [addDays(today(), -1), 'Gestern']].map(([d, l]) => h('button', { class: 'segb' + (f.date === d ? ' on' : ''), 'aria-pressed': f.date === d ? 'true' : 'false', onclick: () => { f.date = d; render(); } }, l))) : null,
-      stepper('clock', 'Minuten', String(f.duration_min), dur(-1), dur(1), (v) => { if (v) f.duration_min = Math.round(v); keep(); render(); }),
-      cardio && sport !== 'other' ? stepper(SPORT[sport][0], 'km', f.distance_km == null ? '–' : deNum(f.distance_km), km(-0.5), km(0.5), (v) => { f.distance_km = v == null || v <= 0 ? null : Math.round(v * 100) / 100; render(); }, 'optional') : null,
+    body = [h('div', { class: 'q' }, icon('clock'), h('h1', {}, f.rec ? 'Noch etwas?' : cardio ? 'Wie viel?' : 'Passt die Zeit?')), title,
+      cardio && !f.rec ? h('div', { class: 'seg' }, [[today(), 'Heute'], [addDays(today(), -1), 'Gestern']].map(([d, l]) => h('button', { class: 'segb' + (f.date === d ? ' on' : ''), 'aria-pressed': f.date === d ? 'true' : 'false', onclick: () => { f.date = d; render(); } }, l))) : null,
+      f.rec ? h('div', { class: 'fact soft mid' }, icon('check'), h('span', {}, [Math.round(f.duration_min) + '′', f.distance_km ? deNum(f.distance_km) + ' km' : ''].filter(Boolean).join(' · ') + ' von Garmin')) : stepper('clock', 'Minuten', String(f.duration_min), dur(-1), dur(1), (v) => { if (v) f.duration_min = Math.round(v); keep(); render(); }),
+      cardio && !f.rec && sport !== 'other' ? stepper(SPORT[sport][0], 'km', f.distance_km == null ? '–' : deNum(f.distance_km), km(-0.5), km(0.5), (v) => { f.distance_km = v == null || v <= 0 ? null : Math.round(v * 100) / 100; render(); }, 'optional') : null,
       cardio ? gearPicker(sport, f) : null,
       note, msg,
       h('button', { class: 'primary', 'aria-label': 'Senden', onclick: send }, icon('check'), 'Fertig'),
-      cardio ? h('div', { class: 'fact soft mid' }, icon('cloud'), h('span', {}, 'FIT-Datei später möglich'))
+      f.rec ? null : cardio ? h('div', { class: 'fact soft mid' }, icon('cloud'), h('span', {}, 'Garmin-Werte kommen nach'))
         : h('p', { class: 'center' }, h('button', { class: 'link danger', 'aria-label': 'Einheit verwerfen', onclick: (ev) => {
             const b = ev.currentTarget;
             if (b.dataset.sure) { active = null; store.del(LS.active); view = 'home'; render(); }
