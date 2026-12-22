@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.19.1';
+const APP_VERSION = '0.20.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -2250,6 +2250,7 @@ function gearDoc() {
   }
   return { items, log };
 }
+function partLog(pt) { return pt.log_of || pt.id; }      // Heißwachsbad liest die Einträge von „Kette nachwachsen“ mit
 function everyOf(pt, act) { return (pt.every_by || {})[act] || pt.every_km; }      // Intervall je Art der Wartung (Heiß- oder Flüssigwachs), sonst das des Teils
 function actName(pt, act) { return (pt.acts.find(a => a[0] === act) || ['', 'Erledigt'])[1]; }
 function gearItems(sport) { return gearDoc().items.filter(i => !i.retired && (!sport || i.sport === sport)); }
@@ -2268,7 +2269,7 @@ function gearStats() {
   const items = doc.items.map(it => {
     const use = all.filter(u => u.g === it.id), km = it.odo_km != null ? it.odo_km + sum(use.filter(u => u.d > (it.odo_date || ''))) : sum(use);
     const parts = (it.parts || []).map(pt => {
-      const log = doc.log.filter(e => e[1] === it.id && e[2] === pt.id).reverse().sort((a, b) => b[0].localeCompare(a[0])), last = log.find(e => pt.resets.includes(e[3]));
+      const log = doc.log.filter(e => e[1] === it.id && e[2] === partLog(pt) && pt.resets.includes(e[3])).reverse().sort((a, b) => b[0].localeCompare(a[0])), last = log.find(e => pt.resets.includes(e[3]));
       if (!last) return { pt, log, last: null, km: null, frac: 0, due: false, wet: false, every: pt.every_km };
       const every = everyOf(pt, last[3]);
       const since = use.filter(u => u.d > last[0] || (u.d === last[0] && !last[4])), k = sum(since.filter(u => pt.indoor || u.c !== 'indoor')), wet = !!pt.wet && since.some(u => u.c === 'wet');
@@ -2282,7 +2283,7 @@ function gearDue(st) {
   const out = [];
   st.items.filter(x => !x.it.retired).forEach(x => {
     if (x.it.kind === 'shoe' && x.km >= x.it.max_km) out.push({ id: x.it.id, t: x.it.name + ' ersetzen', sub: Math.round(x.km) + ' km', it: x.it });
-    x.parts.filter(q => q.due).forEach(q => out.push({ id: x.it.id, t: q.pt.name + (/en$/.test(q.pt.name) ? '' : ' prüfen'), sub: q.wet ? 'nass gefahren' : Math.round(q.km) + ' km', ic: q.pt.icon }));
+    x.parts.filter(q => q.due && !x.parts.some(o => o.due && o.pt.log_of === q.pt.id)).forEach(q => out.push({ id: x.it.id, t: q.pt.due_label || q.pt.name + (/(wachsen|prüfen)$/.test(q.pt.name) ? '' : ' prüfen'), sub: q.wet ? 'nass gefahren' : Math.round(q.km) + ' km', ic: q.pt.icon }));
   });
   return out;
 }
@@ -2389,16 +2390,16 @@ function partSheet(id, pid) {      // Wartung eintragen: Tag, vor oder nach der 
   const d = { date: today(), after: null }, box = h('div', {});
   const draw = () => { const { x, q } = get(), pt = q.pt, ride = x.use.some(u => u.d === d.date), after = ride && d.after !== false;
     const inp = h('input', { type: 'date', max: today(), value: d.date, 'aria-label': 'Datum' }); inp.addEventListener('change', () => { if (inp.value && inp.value <= today()) { d.date = inp.value; d.after = null; } draw(); });
-    const service = (act, label) => { sendGear([{ type: 'service', item: id, part: pid, act, date: d.date, after_ride: after }]); closeSheet(); render(); flash('check', label); };
+    const service = (act, label) => { sendGear([{ type: 'service', item: id, part: partLog(pt), act, date: d.date, after_ride: after }]); closeSheet(); render(); flash('check', label); };
     const every = (n, act) => { const c = { type: 'every', item: id, part: pid, every_km: Math.max(50, Math.min(50000, n)) }; if (act) c.act = act; sendGear([c]); draw(); };
     const steps = (label, km, act) => stepper('repeat', label, String(km), () => every(km - 50, act), () => every(km + 50, act), (v) => { if (v) every(Math.round(v), act); else draw(); });
     box.replaceChildren(h('div', {}, h('div', { class: 'fact soft' }, icon('info'), h('span', {}, pt.hint)),
       h('div', { class: 'seg mto' }, [[today(), 'Heute'], [addDays(today(), -1), 'Gestern']].map(([v, l]) => h('button', { class: 'segb' + (d.date === v ? ' on' : ''), 'aria-pressed': d.date === v ? 'true' : 'false', onclick: () => { d.date = v; d.after = null; draw(); } }, l))), inp,
       ride ? h('div', { class: 'seg mto' }, [[true, 'nach der Fahrt'], [false, 'vor der Fahrt']].map(([v, l]) => h('button', { class: 'segb' + (after === v ? ' on' : ''), 'aria-pressed': after === v ? 'true' : 'false', onclick: () => { d.after = v; draw(); } }, l))) : null,
       h('div', { class: pt.every_by ? 'waxacts' : '' }, pt.acts.map(([a, l, ic], i) => h('button', { class: 'primary' + (i && !pt.every_by ? ' quiet' : ''), onclick: () => service(a, l) }, icon(ic || (i ? 'refresh' : 'check')), l))),
-      pt.every_by ? pt.acts.map(([a, l]) => steps(l + ' hält (km)', everyOf(pt, a), a)) : steps('Intervall in km', pt.every_km),
+      pt.every_by ? pt.acts.map(([a, l]) => steps('Nach ' + l + ' (km)', everyOf(pt, a), a)) : steps('Intervall in km', pt.every_km),
       q.log.length ? [h('div', { class: 'kicker sep' }, 'Bisher'), h('div', { class: 'plist' }, q.log.slice(0, 6).map(e => h('div', { class: 'prow' }, h('span', { class: 'grow' }, actName(pt, e[3])), h('span', { class: 'small muted' }, shortDate(e[0]) + e[0].slice(2, 4)),
-        iconBtn('trash', 'Eintrag löschen', (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); toast('Nochmal tippen zum Löschen'); return; } sendGear([{ type: 'unservice', item: id, part: pid, act: e[3], date: e[0] }]); draw(); }, 'bare sm'))))] : null)); };
+        iconBtn('trash', 'Eintrag löschen', (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); toast('Nochmal tippen zum Löschen'); return; } sendGear([{ type: 'unservice', item: id, part: partLog(pt), act: e[3], date: e[0] }]); draw(); }, 'bare sm'))))] : null)); };
   draw(); sheet(get().q.pt.name, box);
 }
 
