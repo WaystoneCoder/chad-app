@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.18.1';
+const APP_VERSION = '0.19.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
 const PAIN_LABEL = { knee_right: 'Knie', shoulder_right: 'Schulter', achilles_right: 'Achilles' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -69,6 +69,12 @@ const ICONS = {
   legs: ['M4 20h4v-5h5v-5h5V5h2'],
   run: ['M13 4a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0', 'M6 20l4-4-2-4 5-3 3 4h3', 'M11 16l4 1v4'],
   bike: ['M3 17a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0', 'M14 17a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0', 'M6.5 17l4-8h5l2 8', 'M10.5 9l3 8M14 6h3'],
+  shoe: ['M3 17V8.5c1.8 1.5 4.5 1.3 6-1l1-1.5c1.5 3.5 4.5 5 7.5 5.8C20.5 12.5 21.5 14.5 21.5 17z', 'M3 17v2h18.5v-2', 'M11.5 10.5l1.8-1.3', 'M14.5 12l1.5-1.5'],
+  drop: ['M12 3.5c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z'],
+  chain: ['M8.5 8.5h-2a3.5 3.5 0 0 0 0 7h2.5', 'M15.5 15.5h2a3.5 3.5 0 0 0 0-7H15', 'M8.5 12h7'],
+  tire: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z', 'M12 6.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11z', 'M12 12h.01'],
+  brake: ['M12 4a8 8 0 1 0 8 8', 'M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z', 'M15 3.5a9 9 0 0 1 5.5 5.5l-3.5 1.2a5.5 5.5 0 0 0-3.2-3.2z'],
+  sun: ['M8 12a4 4 0 1 0 8 0a4 4 0 1 0-8 0', 'M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6L7 7M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4'],
   pulse: ['M3 12h4l3-7 4 14 3-7h4'],
   trophy: ['M8 4h8v5a4 4 0 0 1-8 0z', 'M8 6H5a3 3 0 0 0 3 4', 'M16 6h3a3 3 0 0 1-3 4', 'M12 13v4', 'M8.5 20h7', 'M10 17h4'],
   flame: ['M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.2 2-4.2 0 2 1 3 2 3 .5-3-1-5 1-8.8z'],
@@ -480,11 +486,12 @@ function exercisesOn(date) {
 function dayEntries(date) {         // Einheiten eines Tages: Repo, ergänzt um das, was nur das Gerät schon kennt
   const gone = new Set(goneList().map(g => g.id));
   const repo = ((appdata && appdata.days && appdata.days[date]) || []).filter(x => !x.id || !gone.has(x.id)).map(x => Object.assign({}, x));
+  for (const c of gearAssigns(date)) { const near = (x) => Math.abs((x.m || 0) - (c.min == null ? x.m || 0 : c.min)), e = repo.filter(x => x.s === c.sport).sort((a, b) => near(a) - near(b))[0]; if (e) e.g = c.gear; }
   for (const ses of localSessions()) {
     if (ses.date !== date) continue;
     const sport = ses.sport || 'strength', e = repo.find(x => x.id === ses.id) || repo.find(x => !x.id && x.s === sport && (!x.t || x.t === ses.title));
-    if (e) { e.id = ses.id; if (ses.srpe != null) e.r = ses.srpe; if (!e.t) e.t = ses.title; if (!e.f) { if (ses.duration_min != null) e.m = ses.duration_min; if (ses.distance_km != null) e.k = ses.distance_km; } }
-    else { const x = { s: sport, t: ses.title, m: ses.duration_min, r: ses.srpe, id: ses.id, local: true }; if (ses.distance_km != null) x.k = ses.distance_km; repo.push(x); }
+    if (e) { e.id = ses.id; if (ses.srpe != null) e.r = ses.srpe; if (!e.t) e.t = ses.title; if (!e.f) { if (ses.duration_min != null) e.m = ses.duration_min; if (ses.distance_km != null) e.k = ses.distance_km; } if (ses.gear) e.g = ses.gear; if (ses.cond) e.c = ses.cond; }
+    else { const x = { s: sport, t: ses.title, m: ses.duration_min, r: ses.srpe, id: ses.id, local: true }; if (ses.distance_km != null) x.k = ses.distance_km; if (ses.gear) x.g = ses.gear; if (ses.cond) x.c = ses.cond; repo.push(x); }
   }
   return repo;
 }
@@ -810,7 +817,7 @@ function render() {
   if (view !== 'cheer') { cheer = null; const c = document.getElementById('confetti'); if (c) c.remove(); }
   if (view === 'exercise' && !exName) view = 'exercises';
   if (view !== 'session' && wake) { wake.release().catch(() => {}); wake = null; }
-  const ctx = [view, prog.lvl, prog.g, prog.sport, prog.goal, exName, homeOff].join('|'); if (ctx !== fxCtx) { fxCtx = ctx; seenFx.clear(); }
+  const ctx = [view, prog.lvl, prog.g, prog.sport, prog.goal, prog.gear, exName, homeOff].join('|'); if (ctx !== fxCtx) { fxCtx = ctx; seenFx.clear(); }
   const views = { home: viewHome, preview: viewPreview, session: viewSession, finish: viewFinish, cheer: viewCheer, done: viewDone, checkin: viewCheckin, calendar: viewCalendar, exercises: viewExercises, exercise: viewExercise, settings: viewSettings, connect: viewConnect };
   root.replaceChildren((views[view] || viewHome)());
   if (view === 'session') foot.replaceChildren(sessionNav());
@@ -985,6 +992,7 @@ function viewHome() {
   if (onToday) {
     const nx = nextUp(false);
     if (new Date(td + 'T12:00').getDay() === 0 || (wk.planned && wk.items.some(x => !x.opt && !x.info) && wk.items.filter(x => !x.opt && !x.info && !x.extra).every(x => x.done))) kids.push(recapCard(wk));
+    kids.push(gearHomeTile());
     if (nx) kids.push(nextCard(nx));
     kids.push(h('div', { class: 'tiles three' },
       h('button', { class: 'tile', 'aria-label': 'Check-in', onclick: () => show('checkin') }, icon(todayCheckin() ? 'check' : 'heart'), h('span', {}, 'Check-in')),
@@ -1024,6 +1032,7 @@ function cardioSheet(ci, wk) {
       h('div', { class: 'grow' }, h('div', { class: 'kicker' }, weekday(ci.iso) + ' ' + shortDate(ci.iso) + (ci.iso === today() ? ' · heute' : '')), h('div', { class: 'metas tight' }, ci.key ? chip('star', 'Schlüssel') : null, ci.opt ? chip(null, 'optional') : null))),
     cards.length ? h('div', { class: 'tcards n' + Math.min(cards.length, 3) }, cards) : null,
     facts.length ? h('div', { class: 'facts' }, facts.map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))) : null,
+    ci.sport === 'run' && ci.iso >= today() ? (() => { const it = gearNext(gearStats()); return it ? h('div', { class: 'fact' }, gearArt(it, 'xs'), h('span', {}, 'Dran: ' + it.name)) : null; })() : null,
     ci.tags.length ? h('div', { class: 'ctags' }, ci.tags.map(t => h('span', { class: 'tag' }, t))) : null,
     ci.last.length ? [h('div', { class: 'kicker sep' }, 'Zuletzt'), h('div', { class: 'lastrow' }, ci.last.map(l => h('div', { class: 'lastc' }, h('div', { class: 'small muted' }, weekday(l.d) + ' ' + shortDate(l.d)),
       h('div', { class: 'lc-v' }, l.km != null ? deNum(Math.round(l.km * 10) / 10) + ' km' : Math.round(l.min) + '′'), h('div', { class: 'small muted' }, [l.km != null && l.min ? Math.round(l.min) + '′' : '', l.hr ? '♥ ' + Math.round(l.hr) : ''].filter(Boolean).join(' · ')))))] : null,
@@ -1649,7 +1658,7 @@ function startCheckoff(sport, c) {   // Ausdauer oder andere Aktivität ohne Auf
   const name = c ? (c.label || cardioLabel(c)) : (it && it.label) || SPORT[sport][1];
   fin = { sport, title: name, named: !!(c || it), plan: c ? { title: name, date: c.date || null } : it ? { title: it.label, date: null } : null,
           date: today(), step: 0, srpe: null, duration_min: (c && c.est) || (it && it.min) || (sport === 'ride' ? 60 : sport === 'run' ? 35 : 45), distance_km: null,
-          kmStart: (c && (c.targets || []).find(x => x.unit === 'km') || {}).lo || (it && it.km && it.km[0]) || (sport === 'ride' ? 30 : 5), pain: {}, note: '' };
+          kmStart: (c && (c.targets || []).find(x => x.unit === 'km') || {}).lo || (it && it.km && it.km[0]) || (sport === 'ride' ? 30 : 5), pain: {}, note: '', gear: gearDefault(sport), cond: sport === 'ride' ? (/rolle|indoor|ergometer|zwift/i.test(name) ? 'indoor' : 'dry') : null };
   closeSheet(); show('finish');
 }
 /* Abschluss in drei Schritten, je eine Frage: Härte, Beschwerden, Umfang und Notiz. */
@@ -1693,7 +1702,10 @@ function viewFinish() {
       if (cardio) {
         out = { schema: 'chad.session/1', id: f.date + '-' + slug(f.title) + '-' + rand4(), date: f.date, sport, title: f.title, plan: f.plan, source: 'checkoff',
                 duration_min: f.duration_min, srpe: f.srpe, note: f.note, pain: f.pain, exercises: [], app: { version: APP_VERSION } };
+        if (sport === 'run' && !f.gear && gearItems('run').length) { msg.textContent = 'Welcher Schuh?'; return; }
         if (f.distance_km) out.distance_km = f.distance_km;
+        if (f.gear) out.gear = f.gear;
+        if (f.cond) out.cond = f.cond;
       } else {
         if (!nSets) { msg.textContent = 'Noch kein Satz.'; return; }
         const dup = active.plan ? planDone({ title: active.plan.title, date: active.plan.date }) : null;
@@ -1714,6 +1726,7 @@ function viewFinish() {
       cardio ? h('div', { class: 'seg' }, [[today(), 'Heute'], [addDays(today(), -1), 'Gestern']].map(([d, l]) => h('button', { class: 'segb' + (f.date === d ? ' on' : ''), 'aria-pressed': f.date === d ? 'true' : 'false', onclick: () => { f.date = d; render(); } }, l))) : null,
       stepper('clock', 'Minuten', String(f.duration_min), dur(-1), dur(1), (v) => { if (v) f.duration_min = Math.round(v); keep(); render(); }),
       cardio && sport !== 'other' ? stepper(SPORT[sport][0], 'km', f.distance_km == null ? '–' : deNum(f.distance_km), km(-0.5), km(0.5), (v) => { f.distance_km = v == null || v <= 0 ? null : Math.round(v * 100) / 100; render(); }, 'optional') : null,
+      cardio ? gearPicker(sport, f) : null,
       note, msg,
       h('button', { class: 'primary', 'aria-label': 'Senden', onclick: send }, icon('check'), 'Fertig'),
       cardio ? h('div', { class: 'fact soft mid' }, icon('cloud'), h('span', {}, 'FIT-Datei später möglich'))
@@ -1828,15 +1841,16 @@ function setSheet(ses, e, i) {
 }
 function summarySheet(ses) {
   const sport = ses.sport || 'strength', pains = PAIN_BY_SPORT[sport] || PAIN_BY_SPORT.other;
-  const d = { srpe: ses.srpe, duration_min: ses.duration_min || 1, distance_km: ses.distance_km == null ? null : ses.distance_km, pain: Object.assign({}, ses.pain || {}) }, box = h('div', {});
+  const d = { srpe: ses.srpe, duration_min: ses.duration_min || 1, distance_km: ses.distance_km == null ? null : ses.distance_km, pain: Object.assign({}, ses.pain || {}), gear: gearOfSes(ses), cond: ses.cond || (sport === 'ride' ? (dayEntries(ses.date).find(x => x.id === ses.id) || {}).c || 'dry' : null) }, box = h('div', {});
   const note = h('textarea', { placeholder: 'Notiz für Chad', 'aria-label': 'Notiz' }); note.value = ses.note || '';
   const draw = () => box.replaceChildren(h('div', {},
     field('bolt', 'Härte', scale(R10, () => d.srpe, v => { if (v != null) d.srpe = v; })),
     stepper('clock', 'Minuten', String(d.duration_min), () => { d.duration_min = Math.max(1, d.duration_min - 1); draw(); }, () => { d.duration_min += 1; draw(); }, (v) => { if (v) d.duration_min = Math.round(v); draw(); }),
     sport === 'run' || sport === 'ride' ? stepper(SPORT[sport][0], 'km', d.distance_km == null ? '–' : deNum(d.distance_km), () => { d.distance_km = Math.max(0, Math.round(((d.distance_km || 0) - 0.1) * 10) / 10); draw(); }, () => { d.distance_km = Math.round(((d.distance_km || 0) + 0.1) * 10) / 10; draw(); }, (v) => { d.distance_km = v == null || v <= 0 ? null : Math.round(v * 100) / 100; draw(); }) : null,
+    gearPicker(sport, d),
     pains.map(([key, label]) => field('pulse', label, scale(R0, () => (key in d.pain ? d.pain[key] : null), v => { if (v == null) delete d.pain[key]; else d.pain[key] = v; }))),
     note,
-    h('button', { class: 'primary', 'aria-label': 'Änderung speichern', onclick: () => { ses.srpe = d.srpe; ses.duration_min = d.duration_min; if (d.distance_km) ses.distance_km = d.distance_km; else delete ses.distance_km; ses.pain = d.pain; ses.note = note.value.trim(); commitEdit(ses); } }, icon('check')),
+    h('button', { class: 'primary', 'aria-label': 'Änderung speichern', onclick: () => { ses.srpe = d.srpe; ses.duration_min = d.duration_min; if (d.distance_km) ses.distance_km = d.distance_km; else delete ses.distance_km; if (d.gear) ses.gear = d.gear; if (d.cond) ses.cond = d.cond; ses.pain = d.pain; ses.note = note.value.trim(); commitEdit(ses); } }, icon('check')),
     h('p', { class: 'center' }, h('button', { class: 'link danger', 'aria-label': 'Eintrag löschen', onclick: (ev) => {
       const b = ev.currentTarget, n = (ses.exercises || []).reduce((a, e) => a + e.sets.length, 0), step = +(b.dataset.sure || 0);
       if (step === 0) { b.dataset.sure = '1'; b.replaceChildren(icon('trash'), n ? 'Einheit mit ' + n + ' Sätzen löschen?' : 'Wirklich löschen?'); return; }
@@ -1858,6 +1872,7 @@ function viewDone() {
     h('div', { class: 'row spread' }, iconBtn('left', 'Zurück', () => { clearTimeout(editTimer); flush(); show(doneBack, 'done:' + ses.id); }, 'bare'), waiting ? chip('cloud', 'wartet', 'warnc') : null, iconBtn('note', 'Angaben korrigieren', edit, 'bare')),
     h('div', { class: 'pvcard done', 'data-vt': 'done:' + ses.id }, h('div', { class: 'row' }, h('span', { class: 'badge-ic ok' }, icon('check')), h('div', { class: 'grow' }, h('div', { class: 'kicker' }, weekday(ses.date) + ' ' + shortDate(ses.date) + (ses.edited_at ? ' · korrigiert' : '')), titleKids(ses.title, 'exname', 'h1'))),
     h('div', { class: 'metas' }, chip('clock', ses.duration_min != null ? Math.round(ses.duration_min) + '′' : '–', '', edit), ses.distance_km ? chip(SPORT[sport][0], deNum(ses.distance_km) + ' km', '', edit) : null, chip('bolt', ses.srpe != null ? deNum(ses.srpe) : '–', '', edit),
+      (() => { const it = gearById(gearOfSes(ses)); return it ? h('button', { class: 'meta gchipart', 'aria-label': 'Ausrüstung: ' + it.name, onclick: edit }, gearArt(it, 'xs'), it.name) : sport === 'run' && gearItems('run').length && !ses.gear ? chip('shoe', 'Schuh?', 'warnc', edit) : null; })(),
       pain.map(k => chip('pulse', (PAIN_LABEL[k] || k) + ' ' + ses.pain[k], 'warnc', edit)))),
     ((ses.app && ses.app.highlights) || []).length ? h('div', { class: 'hls' }, ses.app.highlights.map(t => h('div', { class: 'hl' }, h('span', { class: 'hl-ic' }, icon('star')), h('div', { class: 'grow hl-t' }, t)))) : null,
     ses.note ? h('p', { class: 'muted' }, ses.note) : null,
@@ -2148,7 +2163,7 @@ function navDepth() {
   const sh = document.getElementById('sheet'), d = sh && !sh.hidden ? 1 : 0;
   if (!cfg || view === 'connect') return d;
   if (view === 'home') return d + (homeOff || (homeDay && homeDay !== today()) ? 1 : 0);
-  if (view === 'exercises') return d + 1 + ({ strength: 1, sport: 1, well: 1, group: 2, goals: 1, goal: 2 }[prog.lvl] || 0);
+  if (view === 'exercises') return d + 1 + ({ strength: 1, sport: 1, well: 1, group: 2, goals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
   if (view === 'exercise') return d + 4;
   if (view === 'finish') return d + 3 + ((fin || (active && active.finish) || {}).step || 0);
   if (view === 'session' || view === 'done') return d + 2;
@@ -2177,6 +2192,211 @@ window.addEventListener('popstate', () => {
 });
 document.addEventListener('click', () => setTimeout(syncHistory, 0));
 document.addEventListener('touchend', () => setTimeout(syncHistory, 0), { passive: true });
+
+// ---------- Ausrüstung: Schuhe, Rotation, Verschleiß am Rad ----------
+/* Stammdaten, Grenzwerte und Wartungen stehen im Repo (data/gear.json, data/gear_log.csv, in data/app.json als „gear“).
+   Gerechnet wird hier nach denselben Regeln wie in scripts/gear.py; Änderungen gehen nach inbox/app/gear/ und gelten
+   auf dem Gerät sofort, bis das Repo sie als übernommen meldet („seen“). */
+const EST_KMH = 27;                // Fahrt ohne Distanz (Rolle): Schätzung wie in scripts/gear.py
+const CONDS = [['dry', 'sun', 'Trocken'], ['wet', 'drop', 'Nass'], ['indoor', 'home', 'Rolle']];
+const GEAR_COLORS = { blue: ['#2f74e0', '#a9ccff', 'Blau'], brown: ['#6e4b35', '#c39a77', 'Braun'], silver: ['#aab4be', '#e6ebef', 'Silber'], white: ['#eef1f3', '#ffffff', 'Weiß'],
+  atlantic: ['#2b5672', '#8fb9d3', 'Blaugrün'], champagne: ['#cbb594', '#efe2cb', 'Champagner'], black: ['#3b4249', '#8b949d', 'Schwarz'], green: ['#2f8f6b', '#a5e3cb', 'Grün'], red: ['#d9483f', '#ffb3ac', 'Rot'] };
+const p2 = (d, a) => svg('path', Object.assign({ d }, a));
+const GEAR_ART = {                 // gezeichnete Typen, keine Markenzeichen: [Farbe, helle Farbe] färben Obermaterial bzw. Rahmen
+  road: (c, l) => [p2('M5.5 27.5c-1 3.5 0 7 4 7H52c5 0 8.5-2.8 8.5-6.5z', { fill: '#f1f4f6' }), p2('M9 34.5H52c3.6 0 6.3-1.4 7.6-3.5H6c.3 2 1.2 3.5 3 3.5z', { fill: l }),
+    p2('M7.5 28 6.8 13.5c-.2-3.3 2.6-4.3 4.5-2.5 3 2.8 7.3 2.6 10-1.5l2.2-3c.8-1.1 2.3-1.2 3-.1 3 5 8.3 8.7 14.8 10.6 8.8 2.4 18.2 3.5 19.5 11z', { fill: c }),
+    p2('M43.5 18.3c7.8 1.9 16 3.3 17.3 9.7H48.5c-1.2-3.8-2.9-6.9-5-9.7z', { fill: '#000', 'fill-opacity': 0.16 }), p2('M7 17.5c2 5.5 7.5 8.5 15 9', { stroke: l, 'stroke-width': 2, fill: 'none', 'stroke-linecap': 'round' }),
+    p2('M27 14.5l5-3.2M31.2 17.6l4.6-3.3M35.8 20l4.2-3.2', { stroke: '#fff', 'stroke-width': 1.9, 'stroke-linecap': 'round' })],
+  trail: (c, l) => [p2('M9 34l1 3h3.6l.8-3zM17 35l.8 2.4h3.6l.8-2.4zM25 35l.8 2.4h3.6l.8-2.4zM33 35l.8 2.4h3.6l.8-2.4zM41 35l.8 2.4h3.6l.8-2.4zM49 34l.6 2.4 3.6-.6 1-2.8z', { fill: '#4a3324' }),
+    p2('M4.2 22.5C1.8 27.5 3 35.5 9.5 35.5H47c7.5 0 12.8-3.4 14.300-9.300.4-1.700-.8-2.700-2.300-2.700z', { fill: l }), p2('M5.5 29.2c10 2.5 32 2.700 53.5-1', { stroke: c, 'stroke-opacity': 0.4, 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round' }),
+    p2('M7.300 24.5 6.6 11.8 5 7.6c-.5-1.5 1.700-2.300 2.5-.9l1.9 3.100c3 2.4 7.2 2.100 10.2-1.5l2.2-2.6c.8-1 2.300-1 2.9.1 2.9 4.9 8.300 8.300 15 10.2 9 2.5 18.8 3 20 8.5z', { fill: c }),
+    p2('M44.5 17.300c7 1.700 13.700 2.6 15.2 7.2H49c-.8-2.8-2.300-5.2-4.5-7.2z', { fill: '#000', 'fill-opacity': 0.24 }), p2('M8 16.5c2 4.2 7 6.300 14 6.6', { stroke: l, 'stroke-opacity': 0.75, 'stroke-width': 1.8, fill: 'none', 'stroke-linecap': 'round' }),
+    p2('M26 11.700l5-3M30.2 14.8l4.700-3.2M34.9 17.2l4.300-3.100', { stroke: l, 'stroke-width': 1.9, 'stroke-linecap': 'round' })],
+  roadbike: (c, l) => [[[13, 27], [51, 27]].map(([x, y]) => [svg('circle', { cx: x, cy: y, r: 10.6, fill: 'none', stroke: '#79828b', 'stroke-width': 1.5 }), svg('circle', { cx: x, cy: y, r: 8.3, fill: 'none', stroke: '#454d55', 'stroke-width': 3.1 }), svg('circle', { cx: x, cy: y, r: 1.3, fill: '#c3cad0' })]),
+    p2('M13 27 24.8 15.3M13 27h16.5', { stroke: c, 'stroke-width': 1.9, 'stroke-linecap': 'round' }), p2('M29.5 27 24 11.5', { stroke: c, 'stroke-width': 2.5, 'stroke-linecap': 'round' }),
+    p2('M24.9 14 44 11.3', { stroke: c, 'stroke-width': 2.5, 'stroke-linecap': 'round' }), p2('M29.5 27 44.8 14.5', { stroke: c, 'stroke-width': 3.6, 'stroke-linecap': 'round' }),
+    p2('M43.7 9.8 45.3 15.5 51 27', { stroke: l, 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' }), p2('M24 11.5 22.9 8', { stroke: '#79828b', 'stroke-width': 1.7, 'stroke-linecap': 'round' }),
+    p2('M18.5 7.6c3 .6 5.5.4 9-.5', { stroke: '#e6ebef', 'stroke-width': 2.4, 'stroke-linecap': 'round', fill: 'none' }), p2('M43.7 9.8 43.2 8.1 49.2 7.6c3.3.1 3.6 5.1-.4 5.5l-2-.1', { stroke: '#e6ebef', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' }),
+    svg('circle', { cx: 29.5, cy: 27, r: 3.7, fill: 'none', stroke: '#c3cad0', 'stroke-width': 1.5 }), p2('M29.5 27l3.6 4.6M31.5 32h3.4', { stroke: '#c3cad0', 'stroke-width': 1.5, 'stroke-linecap': 'round' })],
+};
+function gearArt(it, cls) { const c = GEAR_COLORS[it.color] || GEAR_COLORS.silver; return svg('svg', { viewBox: '0 0 64 40', class: 'gart' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, (GEAR_ART[it.art] || GEAR_ART.road)(c[0], c[1])); }
+
+let gearPend = store.get(LS.gear, []);          // noch nicht übernommene Änderungen: { file, changes }
+function gearOpen() { const seen = new Set(((appdata && appdata.gear) || {}).seen || []); return gearPend.filter(x => !seen.has(x.file)); }
+let gearTimer = null;
+function gearFlush() { clearTimeout(gearTimer); gearTimer = setTimeout(() => flush(), 3000); }     // mehrere Tipps hintereinander gehen als eine Datei hinaus
+function sendGear(changes) {
+  const last = gearPend[gearPend.length - 1], same = (a, b) => a.type === b.type && a.type !== 'service' && a.type !== 'unservice' && a.type !== 'set' && a.item === b.item && a.part === b.part && a.date === b.date && a.min === b.min;
+  if (last && !flushing && outbox().some(x => x.path.endsWith('/' + last.file))) {        // noch nicht unterwegs: dort anhängen
+    last.changes = last.changes.filter(c => !changes.some(n => same(c, n))).concat(changes); store.set(LS.gear, gearPend);
+    queue('inbox/app/gear/' + last.file, { schema: 'chad.gear/1', at: isoLocal(new Date()), changes: last.changes, app: { version: APP_VERSION } }); gearFlush(); return;
+  }
+  const file = new Date().toISOString().replace(/[-:.]/g, '').slice(0, 18) + '-' + rand4() + '.json';
+  gearPend = gearOpen().concat([{ file, changes }]); store.set(LS.gear, gearPend);
+  queue('inbox/app/gear/' + file, { schema: 'chad.gear/1', at: isoLocal(new Date()), changes, app: { version: APP_VERSION } }); gearFlush();
+}
+function gearAssigns(date) { return gearPend.length ? [].concat(...gearOpen().map(x => x.changes)).filter(c => c.type === 'assign' && c.date === date) : []; }
+function gearDoc() {
+  const g = appdata && appdata.gear; if (!g || !g.items) return { items: [], log: [] };
+  const items = g.items.map(i => Object.assign({}, i, i.parts ? { parts: i.parts.map(x => Object.assign({}, x)) } : {})); let log = g.log.map(e => e.slice());
+  for (const x of gearOpen()) for (const c of x.changes) {
+    const it = items.find(i => i.id === c.item);
+    if (c.type === 'set' && it) ['odo_km', 'odo_date', 'color', 'retired'].forEach(k => { if (k in c) it[k] = c[k]; });
+    else if (c.type === 'every' && it) { const pt = it.parts.find(q => q.id === c.part); if (pt) pt.every_km = c.every_km; }
+    else if (c.type === 'service' || c.type === 'unservice') {
+      log = log.filter(e => !(e[0] === c.date && e[1] === c.item && e[2] === c.part && e[3] === c.act));
+      if (c.type === 'service') log.push([c.date, c.item, c.part, c.act, c.after_ride ? 1 : 0]);
+    }
+  }
+  return { items, log };
+}
+function gearItems(sport) { return gearDoc().items.filter(i => !i.retired && (!sport || i.sport === sport)); }
+function gearById(id) { return id ? gearDoc().items.find(i => i.id === id) || null : null; }
+function gearDefault(sport) { const it = gearItems(sport).find(i => i.default); return it ? it.id : null; }
+function gearEntries() {           // alle Läufe und Fahrten mit ihrem Stück; der Tagesverlauf wird nur einmal gelesen
+  const gone = new Set(goneList().map(g => g.id)), days = (appdata && appdata.days) || {}, mine = new Set(localSessions().map(s => s.date)), defs = { run: gearDefault('run'), ride: gearDefault('ride') };
+  gearOpen().forEach(x => x.changes.forEach(c => { if (c.type === 'assign') mine.add(c.date); }));
+  const out = [];
+  for (const d of allDates()) for (const x of (mine.has(d) ? dayEntries(d) : (days[d] || []).filter(e => !e.id || !gone.has(e.id))))
+    if (x.s === 'run' || x.s === 'ride') out.push({ d, s: x.s, id: x.id, t: x.t, m: x.m, k: x.k, g: x.g || defs[x.s] || null, c: x.c || '', km: x.k > 0 ? x.k : x.s === 'ride' ? (x.m || 0) / 60 * EST_KMH : 0 });
+  return out;
+}
+function gearStats() {
+  const doc = gearDoc(), all = gearEntries(), first = all.length ? all[0].d : today(), sum = (a) => a.reduce((s, u) => s + u.km, 0);
+  const items = doc.items.map(it => {
+    const use = all.filter(u => u.g === it.id), km = it.odo_km != null ? it.odo_km + sum(use.filter(u => u.d > (it.odo_date || ''))) : sum(use);
+    const parts = (it.parts || []).map(pt => {
+      const log = doc.log.filter(e => e[1] === it.id && e[2] === pt.id).sort((a, b) => b[0].localeCompare(a[0])), last = log.find(e => pt.resets.includes(e[3]));
+      if (!last) return { pt, log, last: null, km: null, frac: 0, due: false, wet: false };
+      const since = use.filter(u => u.d > last[0] || (u.d === last[0] && !last[4])), k = sum(since.filter(u => pt.indoor || u.c !== 'indoor')), wet = !!pt.wet && since.some(u => u.c === 'wet');
+      return { pt, log, last, km: k, frac: k / pt.every_km, due: wet || k >= pt.every_km, wet, least: last[0] < first };
+    });
+    return { it, use, km, parts, last: use.length ? use[use.length - 1].d : null };
+  });
+  return { items, all, first };
+}
+function gearDue(st) {
+  const out = [];
+  st.items.filter(x => !x.it.retired).forEach(x => {
+    if (x.it.kind === 'shoe' && x.km >= x.it.max_km) out.push({ id: x.it.id, t: x.it.name + ' ersetzen', sub: Math.round(x.km) + ' km', it: x.it });
+    x.parts.filter(q => q.due).forEach(q => out.push({ id: x.it.id, t: q.pt.name + (/en$/.test(q.pt.name) ? '' : ' prüfen'), sub: q.wet ? 'nass gefahren' : Math.round(q.km) + ' km', ic: q.pt.icon }));
+  });
+  return out;
+}
+function gearNext(st) {            // Rotation: das Paar, das am längsten nicht dran war; erst, wenn überhaupt ein Lauf zugeordnet ist
+  const sh = st.items.filter(x => x.it.kind === 'shoe' && !x.it.retired);
+  if (sh.length < 2 || !sh.some(x => x.last)) return null;
+  return sh.reduce((a, x) => (x.last || '') < (a.last || '') ? x : a).it;
+}
+function gearOfSes(ses) { const e = dayEntries(ses.date).find(x => x.id === ses.id); return ses.gear || (e && e.g) || gearDefault(ses.sport); }
+function gearPicker(sport, d) {    // d.gear, d.cond; „other“ = nicht aus der Liste, zählt nirgends mit
+  const items = gearItems(sport); if (!items.length) return null;
+  const st = gearStats(), next = sport === 'run' ? gearNext(st) : null, box = h('div', { class: 'field gpick' });
+  const pick = (id) => { d.gear = d.gear === id ? 'other' : id; draw(); document.querySelectorAll('#app p.err').forEach(p => { p.textContent = ''; }); };
+  const draw = () => box.replaceChildren(h('div', {}, h('div', { class: 'slabel' }, icon(sport === 'run' ? 'shoe' : 'bike'), sport === 'run' ? 'Schuh' : 'Rad'),
+    h('div', { class: 'gchoice n' + Math.min(items.length, 2) }, items.map(it => { const x = st.items.find(q => q.it.id === it.id), on = d.gear === it.id;
+      return h('button', { class: 'gopt' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', 'aria-label': it.brand + ' ' + it.name, onclick: () => pick(it.id) }, gearArt(it), h('strong', {}, it.name),
+        x.km > 0 ? h('span', { class: 'small muted' }, Math.round(x.km) + ' km') : null, next && next.id === it.id ? h('span', { class: 'tag same' }, 'dran') : null); })),
+    sport === 'run' ? h('button', { class: 'link gother' + (d.gear === 'other' ? ' on' : ''), 'aria-pressed': d.gear === 'other' ? 'true' : 'false', onclick: () => { d.gear = 'other'; draw(); } }, d.gear === 'other' ? icon('check') : null, 'anderes Paar') : null,
+    sport === 'ride' ? h('div', { class: 'seg cond' }, CONDS.map(([k, ic, l]) => h('button', { class: 'segb' + (d.cond === k ? ' on' : ''), 'aria-pressed': d.cond === k ? 'true' : 'false', onclick: () => { d.cond = k; draw(); } }, icon(ic), l))) : null));
+  draw(); return box;
+}
+function openGear(id) { prog = { lvl: id ? 'gearitem' : 'gear', g: '', sport: prog.sport, goal: '', gear: id || '' }; view = 'exercises'; render(); window.scrollTo(0, 0); }
+function gearHomeTile() {          // auf der Startseite nur, wenn etwas fällig ist
+  const st = gearStats(), due = gearDue(st); if (!due.length) return null;
+  const x = due[0];
+  return h('button', { class: 'tile wide gdue', 'aria-label': x.t + ', ' + x.sub, onclick: () => openGear(due.length > 1 ? '' : x.id) }, h('span', { class: 'badge-ic sm warnb' }, icon(x.ic || 'shoe')),
+    h('div', { class: 'grow' }, h('div', {}, x.t), h('div', { class: 'small muted' }, x.sub)), due.length > 1 ? h('span', { class: 'tag' }, '+' + (due.length - 1)) : null, icon('right', 'faint'));
+}
+function gearHubTile() {
+  const items = gearItems(); if (!items.length) return null;
+  const n = gearDue(gearStats()).length;
+  return [h('div', { class: 'kicker sep' }, 'Ausrüstung'), h('button', { class: 'ptile', 'aria-label': 'Ausrüstung ansehen', onclick: () => openGear() },
+    h('div', { class: 'garts grow' }, items.slice(0, 3).map(i => gearArt(i))), n ? h('span', { class: 'tag due' }, n + ' fällig') : null, icon('right', 'faint'))];
+}
+function shoeBar(x) {              // Balken bis zum Ende; Strich = ab hier prüfen
+  const it = x.it, cls = x.km >= it.max_km ? 'bad' : x.km >= it.check_km ? 'warn' : 'run', mk = pbar('gmark', 0, it.check_km / it.max_km * 100); mk.style.width = '2px';
+  return h('div', { class: 'gbar gearbar' }, pbar('gbar-f ' + cls, x.km / it.max_km * 100), mk);
+}
+function rotationCard(st) {
+  const sh = st.items.filter(x => x.it.kind === 'shoe' && !x.it.retired); if (sh.length < 2) return null;
+  const ids = sh.map(x => x.it.id), last = st.all.filter(u => u.s === 'run' && ids.includes(u.g)).slice(-10), next = gearNext(st);
+  if (!last.length) return null;
+  return [h('div', { class: 'row spread kicker sep' }, h('span', {}, 'Rotation · letzte ' + last.length + (last.length === 1 ? ' Lauf' : ' Läufe')), iconBtn('info', 'Warum rotieren?', rotationInfo, 'bare sm')),
+    h('div', { class: 'rotdots', role: 'img', 'aria-label': sh.map(x => x.it.name + ' ' + last.filter(u => u.g === x.it.id).length).join(', ') }, last.map(u => gearArt(sh.find(x => x.it.id === u.g).it, 'xs'))),
+    next ? h('div', { class: 'fact' }, icon('swap'), h('span', {}, 'Als Nächstes dran: ', h('strong', {}, next.name))) : null];
+}
+function rotationInfo() {
+  sheet('Rotation', h('p', {}, 'Wer mehrere Paare im Wechsel lief, verletzte sich in einer Studie mit 264 Freizeitläufern seltener (Hazard Ratio 0,61; Malisoux et al. 2015). Das ist ein Zusammenhang, kein Beweis: Vermutet wird, dass die Belastung dadurch wechselt.'),
+    h('p', {}, '„Dran“ heißt nur: das Paar, das am längsten nicht im Einsatz war. Wetter und Untergrund gehen vor.'), h('p', { class: 'small muted' }, 'Verschleiß: 500 bis 800 km sind der übliche Rahmen der Hersteller.'));
+}
+function progGear() {
+  const st = gearStats(), act = st.items.filter(x => !x.it.retired), old = st.items.filter(x => x.it.retired), free = st.all.filter(u => u.s === 'run' && !u.g).reverse();
+  const shoe = (x) => h('button', { class: 'gcard gear', 'aria-label': x.it.brand + ' ' + x.it.name + ', ' + Math.round(x.km) + ' km', onclick: () => openGear(x.it.id) }, gearArt(x.it),
+    h('div', { class: 'grow' }, h('div', { class: 'gc-t' }, x.it.brand), h('div', { class: 'gc-n' }, h('strong', {}, x.it.name), h('span', { class: 'small muted' }, Math.round(x.km) + ' km')), shoeBar(x)), icon('right', 'faint'));
+  const bike = (x) => { const due = x.parts.filter(q => q.due).length, unk = x.parts.filter(q => !q.last).length;
+    return h('button', { class: 'gcard gear', 'aria-label': x.it.brand + ' ' + x.it.name, onclick: () => openGear(x.it.id) }, gearArt(x.it),
+      h('div', { class: 'grow' }, h('div', { class: 'gc-t' }, x.it.brand), h('div', { class: 'gc-n wrap' }, h('strong', {}, x.it.name)), h('div', { class: 'pdots' }, x.parts.map(q => h('i', { class: !q.last ? '' : q.due ? 'warn' : 'on' })), h('span', { class: 'small ' + (due ? 'gwarn' : 'muted') }, due ? due + ' fällig' : unk ? unk + ' ohne Stand' : 'alles gut'))), icon('right', 'faint')); };
+  return h('div', { class: 'page' }, h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; render(); }, 'bare'), h('h1', { class: 'exname grow' }, 'Ausrüstung')),
+    act.filter(x => x.it.kind === 'shoe').map(shoe), rotationCard(st),
+    free.length && act.some(x => x.it.kind === 'shoe') ? h('button', { class: 'rowbtn', onclick: assignSheet }, icon('shoe'), h('span', { class: 'grow' }, 'Läufe zuordnen'), h('span', { class: 'tag' }, String(free.length)), icon('right', 'faint')) : null,
+    h('div', { class: 'kicker sep' }, 'Rad'), act.filter(x => x.it.kind === 'bike').map(bike),
+    old.length ? [h('div', { class: 'kicker sep' }, 'Ausgemustert'), old.map(x => x.it.kind === 'shoe' ? shoe(x) : bike(x))] : null);
+}
+function assignSheet() {           // frühere Läufe ohne Schuh: je Zeile ein Tipp auf das Paar
+  const draw = () => { const shoes = gearItems('run'), free = gearEntries().filter(u => u.s === 'run' && !u.g).reverse().slice(0, 30);
+    sheet('Läufe zuordnen', free.length ? h('div', { class: 'plist' }, free.map(u => h('div', { class: 'prow assign' }, h('span', { class: 'grow' }, weekday(u.d) + ' ' + shortDate(u.d), h('span', { class: 'small muted' }, ' · ' + (u.k ? deNum(Math.round(u.k * 10) / 10) + ' km' : Math.round(u.m || 0) + '′'))),
+      shoes.map(it => h('button', { class: 'gmini', 'aria-label': it.name + ' am ' + shortDate(u.d), onclick: () => { setGear(u, it.id); draw(); } }, gearArt(it)))))) : h('div', { class: 'fact' }, icon('check'), h('span', {}, 'Alle Läufe haben einen Schuh'))); };
+  draw(); const el = document.getElementById('sheet'), mo = new MutationObserver(() => { if (el.hidden) { mo.disconnect(); if (view === 'exercises') render(); } }); mo.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+}
+function setGear(u, id) {
+  const ses = u.id && findLocal(u.id);
+  if (ses) { ses.gear = id; ses.edited_at = isoLocal(new Date()); saveLocal(ses); queue('inbox/app/sessions/' + ses.id + '.json', ses); gearFlush(); return; }
+  sendGear([{ type: 'assign', date: u.d, sport: u.s, min: u.m != null ? Math.round(u.m * 10) / 10 : null, gear: id }]);
+}
+function progGearItem() {
+  const st = gearStats(), x = st.items.find(q => q.it.id === prog.gear);
+  if (!x) { prog.lvl = 'gear'; return progGear(); }
+  const it = x.it, shoe = it.kind === 'shoe';
+  const head = [h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'gear'; render(); }, 'bare'), h('span', { class: 'grow' }), iconBtn('sliders', 'Einstellen', () => gearSheet(x), 'bare')),
+    h('div', { class: 'ghero' }, gearArt(it), h('div', { class: 'kicker' }, it.brand), h('h1', { class: 'exname' }, it.name), it.use ? h('div', { class: 'small muted' }, it.use) : null)];
+  if (shoe) return h('div', { class: 'page' }, head,
+    h('div', { class: 'stat center' }, h('span', { class: 'num' }, String(Math.round(x.km))), h('span', { class: 'unit' }, 'km')), shoeBar(x),
+    h('div', { class: 'row spread small muted barl' }, h('span', {}, x.km >= it.max_km ? 'Ersetzen' : x.km >= it.check_km ? 'Sohle und Dämpfung prüfen' : 'prüfen ab ' + it.check_km), h('span', {}, it.max_km + ' km')),
+    it.odo_km == null ? h('button', { class: 'pill wide mto', onclick: () => gearSheet(x) }, icon('note'), 'Bisherige km eintragen') : null,
+    x.use.length ? [h('div', { class: 'metas center' }, chip('run', x.use.length + (x.use.length === 1 ? ' Lauf' : ' Läufe')), chip('route', 'Ø ' + deNum(Math.round(x.use.reduce((a, u) => a + u.km, 0) / x.use.length * 10) / 10) + ' km')),
+      h('div', { class: 'kicker sep' }, 'Zuletzt'), h('div', { class: 'plist' }, x.use.slice(-6).reverse().map(u => h('button', { class: 'prow', onclick: () => openEntry(u, u.d) }, h('span', { class: 'grow' }, weekday(u.d) + ' ' + shortDate(u.d)), h('span', { class: 'small muted' }, deNum(Math.round(u.km * 10) / 10) + ' km'), icon('right', 'faint'))))] : null);
+  return h('div', { class: 'page' }, head, h('div', { class: 'metas center' }, chip('route', (it.odo_km == null ? '≥ ' : '') + Math.round(x.km) + ' km')),
+    h('div', { class: 'plist' }, x.parts.map(q => h('button', { class: 'prow part', 'aria-label': q.pt.name + (q.last ? ', ' + Math.round(q.km) + ' von ' + q.pt.every_km + ' km' : ', Stand unbekannt'), onclick: () => partSheet(it.id, q.pt.id) },
+      miniRing(q.wet ? 1 : q.frac, icon(q.pt.icon), !q.last ? 'none' : q.due ? 'due' : 'ride'), h('div', { class: 'grow' }, h('div', {}, q.pt.name), h('div', { class: 'small ' + (q.due ? 'gwarn' : 'muted') }, !q.last ? 'Wann zuletzt?' : q.wet ? 'nass gefahren' : (q.least ? '≥ ' : '') + Math.round(q.km) + ' / ' + q.pt.every_km + ' km')), icon('right', 'faint')))));
+}
+function gearSheet(x) {            // Kilometerstand, Farbe, ausmustern
+  const it = x.it, d = { km: Math.round(x.km), color: it.color }, box = h('div', {});
+  const draw = () => box.replaceChildren(h('div', {}, h('div', { class: 'ghero sm' }, gearArt({ art: it.art, color: d.color })),
+    stepper('route', 'km gesamt bis heute', String(d.km), () => { d.km = Math.max(0, d.km - 10); draw(); }, () => { d.km += 10; draw(); }, (v) => { if (v != null && v >= 0) d.km = Math.round(v); draw(); }),
+    h('div', { class: 'swatches', role: 'group', 'aria-label': 'Farbe' }, Object.keys(GEAR_COLORS).map(k => { const b = h('button', { class: 'swatch' + (d.color === k ? ' on' : ''), 'aria-label': GEAR_COLORS[k][2], 'aria-pressed': d.color === k ? 'true' : 'false', onclick: () => { d.color = k; draw(); } }); b.style.background = GEAR_COLORS[k][0]; return b; })),
+    h('button', { class: 'primary', 'aria-label': 'Speichern', onclick: () => { const c = { type: 'set', item: it.id }; if (d.km !== Math.round(x.km)) { c.odo_km = d.km; c.odo_date = today(); } if (d.color !== it.color) c.color = d.color;
+      closeSheet(); if (Object.keys(c).length > 2) { sendGear([c]); toast('Gemerkt'); } render(); } }, icon('check')),
+    h('p', { class: 'center' }, h('button', { class: 'link' + (it.retired ? '' : ' danger'), onclick: (ev) => { const b = ev.currentTarget; if (!it.retired && !b.dataset.sure) { b.dataset.sure = '1'; b.replaceChildren('Wirklich ausmustern?'); return; }
+      closeSheet(); sendGear([{ type: 'set', item: it.id, retired: it.retired ? null : today() }]); render(); } }, it.retired ? 'Wieder benutzen' : 'Ausmustern'))));
+  draw(); sheet(it.name, box);
+}
+function partSheet(id, pid) {      // Wartung eintragen: Tag, vor oder nach der Fahrt, was gemacht wurde
+  const get = () => { const st = gearStats(), x = st.items.find(q => q.it.id === id); return { x, q: x.parts.find(r => r.pt.id === pid) }; };
+  const d = { date: today(), after: null }, box = h('div', {});
+  const draw = () => { const { x, q } = get(), pt = q.pt, ride = x.use.some(u => u.d === d.date), after = ride && d.after !== false;
+    const inp = h('input', { type: 'date', max: today(), value: d.date, 'aria-label': 'Datum' }); inp.addEventListener('change', () => { if (inp.value && inp.value <= today()) { d.date = inp.value; d.after = null; } draw(); });
+    const service = (act, label) => { sendGear([{ type: 'service', item: id, part: pid, act, date: d.date, after_ride: after }]); closeSheet(); render(); flash('check', label); };
+    const every = (n) => { sendGear([{ type: 'every', item: id, part: pid, every_km: Math.max(50, Math.min(50000, n)) }]); draw(); };
+    box.replaceChildren(h('div', {}, h('div', { class: 'fact soft' }, icon('info'), h('span', {}, pt.hint)),
+      h('div', { class: 'seg mto' }, [[today(), 'Heute'], [addDays(today(), -1), 'Gestern']].map(([v, l]) => h('button', { class: 'segb' + (d.date === v ? ' on' : ''), 'aria-pressed': d.date === v ? 'true' : 'false', onclick: () => { d.date = v; d.after = null; draw(); } }, l))), inp,
+      ride ? h('div', { class: 'seg mto' }, [[true, 'nach der Fahrt'], [false, 'vor der Fahrt']].map(([v, l]) => h('button', { class: 'segb' + (after === v ? ' on' : ''), 'aria-pressed': after === v ? 'true' : 'false', onclick: () => { d.after = v; draw(); } }, l))) : null,
+      pt.acts.map(([a, l], i) => h('button', { class: 'primary' + (i ? ' quiet' : ''), onclick: () => service(a, l) }, icon(i ? 'refresh' : 'check'), l)),
+      stepper('repeat', 'Intervall in km', String(pt.every_km), () => every(pt.every_km - 50), () => every(pt.every_km + 50), (v) => { if (v) every(Math.round(v)); else draw(); }),
+      q.log.length ? [h('div', { class: 'kicker sep' }, 'Bisher'), h('div', { class: 'plist' }, q.log.slice(0, 6).map(e => h('div', { class: 'prow' }, h('span', { class: 'grow' }, (pt.acts.find(a => a[0] === e[3]) || ['', e[3]])[1]), h('span', { class: 'small muted' }, shortDate(e[0]) + e[0].slice(2, 4)),
+        iconBtn('trash', 'Eintrag löschen', (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); toast('Nochmal tippen zum Löschen'); return; } sendGear([{ type: 'unservice', item: id, part: pid, act: e[3], date: e[0] }]); draw(); }, 'bare sm'))))] : null)); };
+  draw(); sheet(get().q.pt.name, box);
+}
 
 // ---------- Kalender ----------
 function viewCalendar() {
@@ -2244,6 +2464,7 @@ function progHub() {
     tile('run', 'run', 'Lauf', deNum(Math.round(sum4(r4) * 10) / 10), 'km', r4, () => { prog = { lvl: 'sport', g: '', sport: 'run' }; spMetric = ''; spPick = null; nav('prog:run'); }, 'prog:run'),
     tile('bike', 'ride', 'Rad', deNum(Math.round(sum4(b4) / 6) / 10), 'h', b4, () => { prog = { lvl: 'sport', g: '', sport: 'ride' }; spMetric = ''; spPick = null; nav('prog:ride'); }, 'prog:ride'),
     (() => { const dd = dailyData().filter(x => x.ready != null), l = dd[dd.length - 1]; return dd.length ? tile('heart', 'well', 'Befinden', String(l.ready), 'Readiness', dd.slice(-8).map(x => x.ready), () => { prog = { lvl: 'well', g: '', sport: prog.sport }; wellPick = null; nav('prog:well'); }, 'prog:well') : null; })(),
+    gearHubTile(),
     bests.length ? [h('div', { class: 'kicker sep' }, 'Neue Bestwerte'), h('div', { class: 'plist' }, bests.map(x => h('button', { class: 'prow', 'aria-label': 'Bestwert ' + x.n, onclick: () => { exName = x.n; backTo = 'exercises'; exPick = x.d; exMetric = 'e1rm'; exRange = 0; show('exercise'); } },
       h('span', { class: 'hl-ic sm' }, icon('trophy')), h('span', { class: 'grow' }, x.n), h('span', { class: 'nowrap' }, h('strong', {}, deNum(x.v)), h('span', { class: 'small muted' }, ' kg · ' + shortDate(x.d))))))] : null);
 }
@@ -2443,7 +2664,7 @@ function progGoal() {
     h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'gl-ist ' + c }), 'Ist'), h('span', {}, h('i', { class: 'gl-soll' }), 'Weg')),
     h('div', { class: 'gladder' }, p.ms.map(rung)));
 }
-function viewExercises() { return prog.lvl === 'goals' ? progGoals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
+function viewExercises() { return prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
 /* Bestwerte einer Übung aus allen Arbeitssätzen: schwerster Satz, bester Satz und beste Einheit nach Volumen, je Wiederholungszahl. */
 function exRecords(name) {
   const hst = exHistory(name), rep = Array(13).fill(null); let top = null, set = null, reps = null, day = null, e = null;
