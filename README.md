@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.18.0 (Phase 6, Stufe 1):
+Version 0.18.1 (Phase 6, Stufe 1):
 
+- Eine gestrichene oder ausgefallene Einheit aus einer vergangenen Woche wird nicht mehr jeden Tag als „heute“ angeboten
 - Übertrag auf die nächste Übung derselben Hauptmuskelgruppe: Lagen die Arbeitssätze mehr als 1 RIR unter dem Ziel (oder musste die Last gesenkt werden), startet die Folgeübung eine Stufe tiefer (etwa −5 %); nach oben nur ein Hinweis mit „eine Stufe mehr?“. Der Hinweis steht am ersten Arbeitssatz, ein Tipp stellt die Planlast wieder her. Im Export steht `carry` an der Übung
 - Zeitblatt mit Uhrzeit: zweite Steuerung „Fertig bis“ (±5 min oder Uhrzeit eintippen, z. B. 1745), und jede Kürzungsstufe zeigt neben der Dauer die Uhrzeit, zu der sie endet
 - Zeit im Blick: Beim Start fragt die App, ob die geplante Zeit heute passt. Die Uhr oben rechts zeigt Minuten/Budget und, wenn es nicht reicht, den Überhang; ein Tipp öffnet das Zeitblatt. Dort lässt sich das Budget ändern und in Stufen kürzen (ohne Add-on · letzter Satz der Nebenübungen optional · zwei Sätze je Übung), jeweils mit der voraussichtlichen Dauer. Gekürzte Sätze sind nur „optional“: gepunktet, weiter machbar, zählen aber nicht mehr mit. Reicht die Zeit unterwegs nicht mehr, meldet die App es einmal je Stufe. Im Export steht `time` (Plan, Budget, Stufe)

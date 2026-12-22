@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.18.0';
+const APP_VERSION = '0.18.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -601,6 +601,7 @@ function planDate(plan) {          // der Tag, an dem die Einheit laut Wochenpla
     const it = wk.items.find(x => x.sport === 'strength' && !x.done && labelMatch(plan.title, x.label));
     if (it) return addDays(wk.w.from, placeDay(it, wk.today));
     if (plan.date && plan.date >= wk.w.from && plan.date <= wk.w.to && (wk.w.items || []).some(x => labelMatch(plan.title, x.label) && struck(wk.w.id, x.label))) return ''; }
+  if (home && home < mondayOf(today())) return '';      // Woche vorbei: gestrichen oder ausgefallen, wird nicht als „heute“ nachgetragen; was nachgeholt wird, steht im neuen Wochenplan
   return plan.date || null;
 }
 function planItem(plan) { const home = plan.date ? mondayOf(plan.date) : null; for (const off of [0, 1]) { const wk = weekData(off); if (!wk.planned || (home && wk.w.from !== home)) continue; const it = wk.items.find(x => x.sport === 'strength' && !x.done && labelMatch(plan.title, x.label)); if (it) return { it, wk }; } return null; }
