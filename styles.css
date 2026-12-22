@@ -790,3 +790,5 @@ button.clock { padding: 8px 0 8px 10px; margin: -8px 0; display: inline-flex; al
 .panel input[type="date"] { color-scheme: dark; }
 .panel .seg.mto { margin: 14px 0 10px; }
 .ib.sure { color: var(--bad); }
+.waxacts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.waxacts .primary { font-size: 16px; padding: 0 8px; }

@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.19.0';
+const APP_VERSION = '0.19.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -2226,7 +2226,7 @@ function gearOpen() { const seen = new Set(((appdata && appdata.gear) || {}).see
 let gearTimer = null;
 function gearFlush() { clearTimeout(gearTimer); gearTimer = setTimeout(() => flush(), 3000); }     // mehrere Tipps hintereinander gehen als eine Datei hinaus
 function sendGear(changes) {
-  const last = gearPend[gearPend.length - 1], same = (a, b) => a.type === b.type && a.type !== 'service' && a.type !== 'unservice' && a.type !== 'set' && a.item === b.item && a.part === b.part && a.date === b.date && a.min === b.min;
+  const last = gearPend[gearPend.length - 1], same = (a, b) => a.type === b.type && a.type !== 'service' && a.type !== 'unservice' && a.type !== 'set' && a.item === b.item && a.part === b.part && (a.act || '') === (b.act || '') && a.date === b.date && a.min === b.min;
   if (last && !flushing && outbox().some(x => x.path.endsWith('/' + last.file))) {        // noch nicht unterwegs: dort anhängen
     last.changes = last.changes.filter(c => !changes.some(n => same(c, n))).concat(changes); store.set(LS.gear, gearPend);
     queue('inbox/app/gear/' + last.file, { schema: 'chad.gear/1', at: isoLocal(new Date()), changes: last.changes, app: { version: APP_VERSION } }); gearFlush(); return;
@@ -2242,7 +2242,7 @@ function gearDoc() {
   for (const x of gearOpen()) for (const c of x.changes) {
     const it = items.find(i => i.id === c.item);
     if (c.type === 'set' && it) ['odo_km', 'odo_date', 'color', 'retired'].forEach(k => { if (k in c) it[k] = c[k]; });
-    else if (c.type === 'every' && it) { const pt = it.parts.find(q => q.id === c.part); if (pt) pt.every_km = c.every_km; }
+    else if (c.type === 'every' && it) { const pt = it.parts.find(q => q.id === c.part); if (pt && c.act) pt.every_by = Object.assign({}, pt.every_by, { [c.act]: c.every_km }); else if (pt) pt.every_km = c.every_km; }
     else if (c.type === 'service' || c.type === 'unservice') {
       log = log.filter(e => !(e[0] === c.date && e[1] === c.item && e[2] === c.part && e[3] === c.act));
       if (c.type === 'service') log.push([c.date, c.item, c.part, c.act, c.after_ride ? 1 : 0]);
@@ -2250,6 +2250,8 @@ function gearDoc() {
   }
   return { items, log };
 }
+function everyOf(pt, act) { return (pt.every_by || {})[act] || pt.every_km; }      // Intervall je Art der Wartung (Heiß- oder Flüssigwachs), sonst das des Teils
+function actName(pt, act) { return (pt.acts.find(a => a[0] === act) || ['', 'Erledigt'])[1]; }
 function gearItems(sport) { return gearDoc().items.filter(i => !i.retired && (!sport || i.sport === sport)); }
 function gearById(id) { return id ? gearDoc().items.find(i => i.id === id) || null : null; }
 function gearDefault(sport) { const it = gearItems(sport).find(i => i.default); return it ? it.id : null; }
@@ -2266,10 +2268,11 @@ function gearStats() {
   const items = doc.items.map(it => {
     const use = all.filter(u => u.g === it.id), km = it.odo_km != null ? it.odo_km + sum(use.filter(u => u.d > (it.odo_date || ''))) : sum(use);
     const parts = (it.parts || []).map(pt => {
-      const log = doc.log.filter(e => e[1] === it.id && e[2] === pt.id).sort((a, b) => b[0].localeCompare(a[0])), last = log.find(e => pt.resets.includes(e[3]));
-      if (!last) return { pt, log, last: null, km: null, frac: 0, due: false, wet: false };
+      const log = doc.log.filter(e => e[1] === it.id && e[2] === pt.id).reverse().sort((a, b) => b[0].localeCompare(a[0])), last = log.find(e => pt.resets.includes(e[3]));
+      if (!last) return { pt, log, last: null, km: null, frac: 0, due: false, wet: false, every: pt.every_km };
+      const every = everyOf(pt, last[3]);
       const since = use.filter(u => u.d > last[0] || (u.d === last[0] && !last[4])), k = sum(since.filter(u => pt.indoor || u.c !== 'indoor')), wet = !!pt.wet && since.some(u => u.c === 'wet');
-      return { pt, log, last, km: k, frac: k / pt.every_km, due: wet || k >= pt.every_km, wet, least: last[0] < first };
+      return { pt, log, last, every, km: k, frac: k / every, due: wet || k >= every, wet, least: last[0] < first };
     });
     return { it, use, km, parts, last: use.length ? use[use.length - 1].d : null };
   });
@@ -2367,8 +2370,8 @@ function progGearItem() {
     x.use.length ? [h('div', { class: 'metas center' }, chip('run', x.use.length + (x.use.length === 1 ? ' Lauf' : ' Läufe')), chip('route', 'Ø ' + deNum(Math.round(x.use.reduce((a, u) => a + u.km, 0) / x.use.length * 10) / 10) + ' km')),
       h('div', { class: 'kicker sep' }, 'Zuletzt'), h('div', { class: 'plist' }, x.use.slice(-6).reverse().map(u => h('button', { class: 'prow', onclick: () => openEntry(u, u.d) }, h('span', { class: 'grow' }, weekday(u.d) + ' ' + shortDate(u.d)), h('span', { class: 'small muted' }, deNum(Math.round(u.km * 10) / 10) + ' km'), icon('right', 'faint'))))] : null);
   return h('div', { class: 'page' }, head, h('div', { class: 'metas center' }, chip('route', (it.odo_km == null ? '≥ ' : '') + Math.round(x.km) + ' km')),
-    h('div', { class: 'plist' }, x.parts.map(q => h('button', { class: 'prow part', 'aria-label': q.pt.name + (q.last ? ', ' + Math.round(q.km) + ' von ' + q.pt.every_km + ' km' : ', Stand unbekannt'), onclick: () => partSheet(it.id, q.pt.id) },
-      miniRing(q.wet ? 1 : q.frac, icon(q.pt.icon), !q.last ? 'none' : q.due ? 'due' : 'ride'), h('div', { class: 'grow' }, h('div', {}, q.pt.name), h('div', { class: 'small ' + (q.due ? 'gwarn' : 'muted') }, !q.last ? 'Wann zuletzt?' : q.wet ? 'nass gefahren' : (q.least ? '≥ ' : '') + Math.round(q.km) + ' / ' + q.pt.every_km + ' km')), icon('right', 'faint')))));
+    h('div', { class: 'plist' }, x.parts.map(q => h('button', { class: 'prow part', 'aria-label': q.pt.name + (q.last ? ', ' + Math.round(q.km) + ' von ' + q.every + ' km' : ', Stand unbekannt'), onclick: () => partSheet(it.id, q.pt.id) },
+      miniRing(q.wet ? 1 : q.frac, icon(q.pt.icon), !q.last ? 'none' : q.due ? 'due' : 'ride'), h('div', { class: 'grow' }, h('div', {}, q.pt.name), h('div', { class: 'small ' + (q.due ? 'gwarn' : 'muted') }, !q.last ? 'Wann zuletzt?' : q.wet ? 'nass gefahren' : (q.least ? '≥ ' : '') + Math.round(q.km) + ' / ' + q.every + ' km' + (q.pt.every_by ? ' · ' + actName(q.pt, q.last[3]) : ''))), icon('right', 'faint')))));
 }
 function gearSheet(x) {            // Kilometerstand, Farbe, ausmustern
   const it = x.it, d = { km: Math.round(x.km), color: it.color }, box = h('div', {});
@@ -2387,13 +2390,14 @@ function partSheet(id, pid) {      // Wartung eintragen: Tag, vor oder nach der 
   const draw = () => { const { x, q } = get(), pt = q.pt, ride = x.use.some(u => u.d === d.date), after = ride && d.after !== false;
     const inp = h('input', { type: 'date', max: today(), value: d.date, 'aria-label': 'Datum' }); inp.addEventListener('change', () => { if (inp.value && inp.value <= today()) { d.date = inp.value; d.after = null; } draw(); });
     const service = (act, label) => { sendGear([{ type: 'service', item: id, part: pid, act, date: d.date, after_ride: after }]); closeSheet(); render(); flash('check', label); };
-    const every = (n) => { sendGear([{ type: 'every', item: id, part: pid, every_km: Math.max(50, Math.min(50000, n)) }]); draw(); };
+    const every = (n, act) => { const c = { type: 'every', item: id, part: pid, every_km: Math.max(50, Math.min(50000, n)) }; if (act) c.act = act; sendGear([c]); draw(); };
+    const steps = (label, km, act) => stepper('repeat', label, String(km), () => every(km - 50, act), () => every(km + 50, act), (v) => { if (v) every(Math.round(v), act); else draw(); });
     box.replaceChildren(h('div', {}, h('div', { class: 'fact soft' }, icon('info'), h('span', {}, pt.hint)),
       h('div', { class: 'seg mto' }, [[today(), 'Heute'], [addDays(today(), -1), 'Gestern']].map(([v, l]) => h('button', { class: 'segb' + (d.date === v ? ' on' : ''), 'aria-pressed': d.date === v ? 'true' : 'false', onclick: () => { d.date = v; d.after = null; draw(); } }, l))), inp,
       ride ? h('div', { class: 'seg mto' }, [[true, 'nach der Fahrt'], [false, 'vor der Fahrt']].map(([v, l]) => h('button', { class: 'segb' + (after === v ? ' on' : ''), 'aria-pressed': after === v ? 'true' : 'false', onclick: () => { d.after = v; draw(); } }, l))) : null,
-      pt.acts.map(([a, l], i) => h('button', { class: 'primary' + (i ? ' quiet' : ''), onclick: () => service(a, l) }, icon(i ? 'refresh' : 'check'), l)),
-      stepper('repeat', 'Intervall in km', String(pt.every_km), () => every(pt.every_km - 50), () => every(pt.every_km + 50), (v) => { if (v) every(Math.round(v)); else draw(); }),
-      q.log.length ? [h('div', { class: 'kicker sep' }, 'Bisher'), h('div', { class: 'plist' }, q.log.slice(0, 6).map(e => h('div', { class: 'prow' }, h('span', { class: 'grow' }, (pt.acts.find(a => a[0] === e[3]) || ['', e[3]])[1]), h('span', { class: 'small muted' }, shortDate(e[0]) + e[0].slice(2, 4)),
+      h('div', { class: pt.every_by ? 'waxacts' : '' }, pt.acts.map(([a, l, ic], i) => h('button', { class: 'primary' + (i && !pt.every_by ? ' quiet' : ''), onclick: () => service(a, l) }, icon(ic || (i ? 'refresh' : 'check')), l))),
+      pt.every_by ? pt.acts.map(([a, l]) => steps(l + ' hält (km)', everyOf(pt, a), a)) : steps('Intervall in km', pt.every_km),
+      q.log.length ? [h('div', { class: 'kicker sep' }, 'Bisher'), h('div', { class: 'plist' }, q.log.slice(0, 6).map(e => h('div', { class: 'prow' }, h('span', { class: 'grow' }, actName(pt, e[3])), h('span', { class: 'small muted' }, shortDate(e[0]) + e[0].slice(2, 4)),
         iconBtn('trash', 'Eintrag löschen', (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); toast('Nochmal tippen zum Löschen'); return; } sendGear([{ type: 'unservice', item: id, part: pid, act: e[3], date: e[0] }]); draw(); }, 'bare sm'))))] : null)); };
   draw(); sheet(get().q.pt.name, box);
 }
