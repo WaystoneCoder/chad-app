@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.23.0 (Phase 6, Stufe 1):
+Version 0.24.0 (Phase 6, Stufe 1):
 
+- Jahresrückblick: acht Seiten zum Tippen oder Wischen (jeder Tag als Punkt, bewegte Last, stärker geworden, Rad, Lauf, Regelmäßigkeit, Wochentag und häufigste Übungen, Ziele fürs nächste Jahr). Auf der Startseite vom 15. Dezember bis Ende Januar, bis er einmal offen war, danach unter Fortschritt; ab dem 1. Januar einmal in der fertigen Fassung. Die Zahlen rechnet das Repo (`scripts/year_review.py`, `year` in `data/app.json`)
 - Neues Rep-Ziel: Weicht der Wiederholungsbereich vom letzten Mal ab (erster Arbeitssatz außerhalb oder anderer Bereich im letzten Plan), steht er in der Pause und vor dem ersten Arbeitssatz groß da, daneben „zuletzt 10“. Eine alte Zahl außerhalb des Ziels steht nicht mehr am Wiederholungsfeld
 - Einheit von Garmin ohne Angaben aus der App: Die Kachel fragt „Wie hart?“; Minuten und Kilometer stehen schon fest, es fehlen nur Härte, Beschwerden und Schuh (die letzten sieben Tage)
 - Plus und Minus überspringen Gewichte, die es am Gerät nicht gibt (`data/load_steps.csv` im Daten-Repo)

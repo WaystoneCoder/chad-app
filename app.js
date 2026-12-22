@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.23.0';
+const APP_VERSION = '0.24.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -266,9 +266,9 @@ function calRange() { const first = (allDates()[0] || today()).slice(0, 7), x = 
 function calShift(d) { const [y, m] = (calYM || today().slice(0, 7)).split('-').map(Number), x = new Date(y, m - 1 + d, 1); calYM = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); calSlide = d > 0 ? 'l' : 'r'; render(); }
 function canMonth(d) { const [lo, hi] = calRange(), cur = calYM || today().slice(0, 7); return d > 0 ? cur < hi : cur > lo; }
 function pageSwipe() {
-  const on = () => view === 'home' || view === 'calendar' || (view === 'session' && !!active);
-  const can = (d) => view === 'home' ? canDay(d) : view === 'calendar' ? canMonth(d) : view === 'session' && active ? (d > 0 ? active.step < steps().length - 1 : active.step > 0) : false;
-  const step = (d) => { if (view === 'home') dayStep(d); else if (view === 'calendar') calShift(d); else if (view === 'session' && active) { slideDir = d > 0 ? 'l' : 'r'; go(active.step + d); } };
+  const on = () => view === 'home' || view === 'year' || view === 'calendar' || (view === 'session' && !!active);
+  const can = (d) => view === 'year' ? yearCan(d) : view === 'home' ? canDay(d) : view === 'calendar' ? canMonth(d) : view === 'session' && active ? (d > 0 ? active.step < steps().length - 1 : active.step > 0) : false;
+  const step = (d) => { if (view === 'year') yearGo(d); else if (view === 'home') dayStep(d); else if (view === 'calendar') calShift(d); else if (view === 'session' && active) { slideDir = d > 0 ? 'l' : 'r'; go(active.step + d); } };
   swipeX(document, (ev) => {
     const t = ev.target;
     if (!on() || !document.getElementById('sheet').hidden) return null;
@@ -819,11 +819,12 @@ function render() {
   if (view === 'exercise' && !exName) view = 'exercises';
   if (view !== 'session' && wake) { wake.release().catch(() => {}); wake = null; }
   const ctx = [view, prog.lvl, prog.g, prog.sport, prog.goal, prog.gear, exName, homeOff].join('|'); if (ctx !== fxCtx) { fxCtx = ctx; seenFx.clear(); }
-  const views = { home: viewHome, preview: viewPreview, session: viewSession, finish: viewFinish, cheer: viewCheer, done: viewDone, checkin: viewCheckin, calendar: viewCalendar, exercises: viewExercises, exercise: viewExercise, settings: viewSettings, connect: viewConnect };
+  if (view === 'year' && !yearDoc()) view = 'home';
+  const views = { year: viewYear, home: viewHome, preview: viewPreview, session: viewSession, finish: viewFinish, cheer: viewCheer, done: viewDone, checkin: viewCheckin, calendar: viewCalendar, exercises: viewExercises, exercise: viewExercise, settings: viewSettings, connect: viewConnect };
   root.replaceChildren((views[view] || viewHome)());
   if (view === 'session') foot.replaceChildren(sessionNav());
   else if (view === 'preview') foot.replaceChildren(previewNav());
-  else if (['finish', 'cheer', 'done', 'checkin', 'connect'].includes(view)) foot.replaceChildren();
+  else if (['finish', 'cheer', 'done', 'checkin', 'connect', 'year'].includes(view)) foot.replaceChildren();
   else foot.replaceChildren(tabbar());
   document.body.dataset.view = view;
   justSet.clear();
@@ -994,6 +995,7 @@ function viewHome() {
     const nx = nextUp(false);
     if (new Date(td + 'T12:00').getDay() === 0 || (wk.planned && wk.items.some(x => !x.opt && !x.info) && wk.items.filter(x => !x.opt && !x.info && !x.extra).every(x => x.done))) kids.push(recapCard(wk));
     kids.push(gearHomeTile());
+    kids.push(yearHomeTile());
     if (nx) kids.push(nextCard(nx));
     kids.push(h('div', { class: 'tiles three' },
       h('button', { class: 'tile', 'aria-label': 'Check-in', onclick: () => show('checkin') }, icon(todayCheckin() ? 'check' : 'heart'), h('span', {}, 'Check-in')),
@@ -2208,6 +2210,7 @@ function goBack() {
   const sh = document.getElementById('sheet'); if (sh && !sh.hidden) { closeSheet(); return true; }
   const b = document.querySelector('#app [aria-label="Zurück"], #app [aria-label="Zur Übersicht"]');
   if (b && !b.disabled) { b.click(); return true; }
+  if (view === 'year') { closeYear(); return true; }
   if (view === 'cheer') { cheer = null; homeOff = 0; homeDay = null; show('home'); return true; }
   if (view === 'session') { leaveSession(); return true; }
   if (view === 'home') { if (homeOff || (homeDay && homeDay !== today())) { homeOff = 0; homeDay = null; render(); return true; } return false; }
@@ -2222,6 +2225,95 @@ window.addEventListener('popstate', () => {
 });
 document.addEventListener('click', () => setTimeout(syncHistory, 0));
 document.addEventListener('touchend', () => setTimeout(syncHistory, 0), { passive: true });
+
+// ---------- Jahresrückblick: ein Thema je Seite, die Zahlen rechnet scripts/year_review.py ----------
+/* Tippen oder wischen blättert, links zurück. Auf der Startseite steht er vom 15. Dezember bis Ende Januar, bis er
+   einmal offen war (nach dem 1. Januar noch einmal in der fertigen Fassung); danach unter Fortschritt. */
+let yrI = 0, yrFrom = 'home', yrDir = '';
+const MON1 = 'JFMAMJJASOND'.split(''), WDAY = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+function yearDoc() { const y = appdata && appdata.year; return y && y.kraft ? y : null; }
+function big(x) { return Math.round(x).toLocaleString('de-DE'); }
+function yearKey(y) { return y.y + (y.final ? ' fertig' : ''); }
+function openYear(from) { const y = yearDoc(); if (!y) return; yrFrom = from; yrI = 0; yrDir = ''; opts.yearSeen = yearKey(y); store.set(LS.opts, opts); show('year', 'year'); }
+function closeYear() { yrDir = ''; if (yrFrom === 'exercises') prog.lvl = 'hub'; show(yrFrom, 'year'); }
+function yearCan(d) { const n = yearPages(yearDoc()).length; return d > 0 ? yrI < n - 1 : yrI > 0; }
+function yearGo(d) { if (!yearCan(d)) { if (d > 0) closeYear(); return; } yrI += d; yrDir = d > 0 ? 'l' : 'r'; render(); window.scrollTo(0, 0); }
+function yearHomeTile() {
+  const y = yearDoc(), td = today(); if (!y || opts.yearSeen === yearKey(y) || td < y.y + '-12-15' || td > (y.y + 1) + '-01-31') return null;
+  return h('button', { class: 'yrtile', 'data-vt': 'year', 'aria-label': 'Jahresrückblick ' + y.y + ' ansehen', onclick: () => openYear('home') }, yearDots(y, true),
+    h('div', { class: 'yr-tt' }, h('div', { class: 'kicker' }, 'Rückblick'), h('div', { class: 'big' }, 'Dein ' + y.y)), h('span', { class: 'go' }, icon('right')));
+}
+function yearHubTile() {
+  const y = yearDoc(); if (!y) return null;
+  return [h('div', { class: 'kicker sep' }, 'Rückblick'), h('button', { class: 'ptile', 'data-vt': 'year', 'aria-label': 'Jahresrückblick ' + y.y + ' ansehen', onclick: () => openYear('exercises') },
+    h('span', { class: 'badge-ic' }, icon('star')), h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, 'Dein ' + y.y), h('div', { class: 'pt-v' }, String(y.act), h('span', { class: 'tc-u' }, 'aktive Tage'))), miniBars(y.kraft.mon), icon('right', 'faint'))];
+}
+function yearDots(y, mini) {        // jeder Tag ein Punkt, jeder Monat eine Zeile; Kraft und Ausdauer am selben Tag teilen sich den Punkt
+  const S = 10, R = 3.6, X0 = mini ? 0 : 14, kids = [], days = (appdata && appdata.days) || {};
+  for (let m = 0; m < 12; m++) {
+    if (!mini) kids.push(svg('text', { x: 4, y: m * S + 8.2, class: 'yd-m' }, MON1[m]));
+    const n = new Date(y.y, m + 1, 0).getDate();
+    for (let d = 1; d <= n; d++) {
+      const iso = y.y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0'), sp = [...new Set((iso <= y.asof ? days[iso] || [] : []).map(x => SPORT[x.s] ? x.s : 'other'))].sort((a, b) => ['strength', 'run', 'ride', 'other'].indexOf(a) - ['strength', 'run', 'ride', 'other'].indexOf(b));
+      const cx = X0 + (d - 1) * S + 5, cy = m * S + 5, st = mini ? null : 'animation-delay:' + (m * 45 + d * 6) + 'ms';
+      if (sp.length > 1) kids.push(svg('path', { d: 'M' + cx + ' ' + (cy - R) + 'a' + R + ' ' + R + ' 0 0 0 0 ' + 2 * R + 'z', class: 'yd ' + sp[0], style: st }), svg('path', { d: 'M' + cx + ' ' + (cy - R) + 'a' + R + ' ' + R + ' 0 0 1 0 ' + 2 * R + 'z', class: 'yd ' + sp[1], style: st }));
+      else kids.push(svg('circle', { cx, cy, r: sp.length ? R : 1.5, class: 'yd ' + (sp[0] || 'off'), style: sp.length ? st : null }));
+    }
+  }
+  return svg('svg', { viewBox: '0 0 ' + (X0 + 310) + ' 120', class: 'yrdots' + (mini ? ' mini' : ''), 'aria-hidden': 'true' }, kids);
+}
+function yearBars(cap, vals, labels, cls, from) {      // Säulen je Monat oder Wochentag, die höchste hervorgehoben; nicht erfasste Monate bleiben leer
+  const top = Math.max(...vals, 1e-9), hi = vals.indexOf(Math.max(...vals));
+  return [h('div', { class: 'kicker yr-cap' }, cap), h('div', { class: 'yrbars ' + (cls || '') }, vals.map((v, i) => { const bar = h('i', { class: i === hi ? 'hi' : '' }); bar.style.height = (from && i + 1 < from ? 0 : Math.max(3, v / top * 100)).toFixed(1) + '%'; bar.style.animationDelay = i * 35 + 'ms';
+    return h('div', { class: 'yb' }, h('span', { class: 'yb-v' }, i === hi ? big(v) : ''), h('div', { class: 'yb-t' }, bar), h('span', { class: 'yb-l' }, labels[i])); }))];
+}
+function yearHead(ic, cls, num, unit, sub) {
+  const el = h('span', { class: 'yr-num' + (num.length > 6 ? ' long' : ''), 'aria-label': num + ' ' + unit }, num);
+  const m = /^([\d.]+)$/.exec(num), end = m ? Number(num.replace(/\./g, '')) : null;
+  if (end > 30 && motionOn()) { const t0 = performance.now(), f = (t) => { if (!el.isConnected && t - t0 > 60) return; const k = Math.min(1, (t - t0) / 700), e = 1 - Math.pow(1 - k, 3); el.textContent = k < 1 ? big(end * e) : num; if (k < 1) requestAnimationFrame(f); }; requestAnimationFrame(f); }
+  return [h('span', { class: 'badge-ic yr-ic ' + cls }, icon(ic)), h('div', { class: 'yr-big' }, el, unit ? h('span', { class: 'yr-u' }, unit) : null), sub ? h('p', { class: 'yr-sub' }, sub) : null];
+}
+function yearFacts(...xs) { return h('div', { class: 'yr-facts' }, xs.filter(Boolean).map(([v, l]) => h('div', {}, h('strong', {}, v), h('span', {}, l)))); }
+function dayMonth(iso) { return new Date(iso + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long' }); }
+function monthName(m) { return new Date(2026, m - 1, 15).toLocaleDateString('de-DE', { month: 'long' }); }
+function yearPages(y) {
+  if (!y) return [];
+  const k = y.kraft, out = [], note = (t) => h('p', { class: 'yr-note' }, t);
+  out.push(() => [h('div', { class: 'kicker' }, 'Dein Jahr'), h('div', { class: 'yr-title' }, String(y.y)), yearDots(y),
+    h('div', { class: 'yr-legend' }, [['strength', 'Kraft'], ['run', 'Lauf'], ['ride', 'Rad']].map(([c, l]) => h('span', {}, h('i', { class: c }), l))),
+    h('p', { class: 'yr-sub' }, h('strong', {}, y.act), ' aktive Tage'), y.final ? null : note('Stand ' + dayMonth(y.asof) + ', wächst bis Silvester mit')]);
+  out.push(() => [yearHead('dumbbell', '', big(k.t), 't', 'hast du mindestens bewegt'), yearBars('Krafttage je Monat', k.mon, MON1, 'strength'),
+    yearFacts([big(k.n), 'Krafttage'], [big(k.sets), 'Sätze'], [big(k.reps), 'Wdh.'])]);
+  if ((y.lifts || []).length) out.push(() => [h('span', { class: 'badge-ic yr-ic' }, icon('up')), h('h1', { class: 'yr-h' }, 'Stärker geworden'),
+    h('div', { class: 'yr-lifts' }, y.lifts.map((x, i) => { const a = h('i', { class: 'a' }), b = h('i', { class: 'b' }), t = Math.max(...y.lifts.map(l => l.w[1] / l.w[0])); a.style.width = (100 / t).toFixed(1) + '%'; b.style.width = ((x.w[1] / x.w[0]) / t * 100).toFixed(1) + '%'; b.style.animationDelay = 120 + i * 110 + 'ms';
+      return h('div', { class: 'yr-lift' }, h('div', { class: 'row spread' }, h('span', { class: 'grow' }, x.n), h('span', { class: 'nowrap' }, h('span', { class: 'muted' }, deNum(x.w[0]) + ' → '), h('strong', {}, deNum(x.w[1])), h('span', { class: 'small muted' }, ' kg'))), h('div', { class: 'yl-bar' }, b, a)); })),
+    note('Schwerstes Gewicht mit mindestens ' + y.lifts[0].r + ' Wdh.: Jahresanfang gegen Bestwert')]);
+  if (y.ride) out.push(() => [yearHead('bike', 'ride', big(y.ride.km), 'km', y.ride.like ? 'Hamburg – ' + y.ride.like[0] + (y.ride.like[1] === 2 ? ' und zurück' : '') + ', Luftlinie' : null), yearBars('Kilometer je Monat', y.ride.mon, MON1, 'ride', y.ride.from),
+    yearFacts([big(y.ride.n), 'Fahrten'], [big(y.ride.min / 60), 'Stunden'], [big(y.ride.long[0]) + ' km', 'am ' + dayMonth(y.ride.long[1])]), y.ride.from > 1 ? note('Aufgezeichnet seit ' + monthName(y.ride.from)) : null]);
+  if (y.run) out.push(() => [yearHead('run', 'run', big(y.run.km), 'km', y.run.q4 >= y.run.n * 0.55 ? y.run.q4 + ' von ' + y.run.n + ' Läufen seit Oktober' : null), yearBars('Kilometer je Monat', y.run.mon, MON1, 'run', y.run.from),
+    yearFacts([big(y.run.n), 'Läufe'], [big(y.run.min / 60), 'Stunden'], [deNum(y.run.long[0]) + ' km', 'am ' + dayMonth(y.run.long[1])]), y.run.from > 1 ? note('Aufgezeichnet seit ' + monthName(y.run.from)) : null]);
+  out.push(() => { const top = Math.max(...y.weeks.per.map(w => w[1]), 1);
+    return [yearHead('flame', '', y.weeks.ok + ' von ' + y.weeks.n, '', 'verfügbaren Wochen mit 3 oder mehr Krafteinheiten'),
+      h('div', { class: 'yr-weeks', 'aria-hidden': 'true' }, y.weeks.per.map(([kw, n, free], i) => { const col = h('span', { class: free ? 'free' : n >= 3 ? 'ok' : '' }); for (let j = 0; j < top; j++) col.append(h('i', { class: j < n ? 'on' : '' })); col.style.animationDelay = i * 12 + 'ms'; return col; })),
+      yearFacts([y.weeks.best, 'Wochen am Stück']), note('Eine Spalte je Woche. Grau: Urlaub, Krankheit oder geplante Pause')]; });
+  out.push(() => { const wi = y.wd.indexOf(Math.max(...y.wd));
+    return [h('span', { class: 'badge-ic yr-ic' }, icon('heart')), h('h1', { class: 'yr-h' }, WDAY[wi] + ' ist dein Tag'), yearBars('Aktive Tage', y.wd, ['M', 'D', 'M', 'D', 'F', 'S', 'S'], 'strength'),
+      h('div', { class: 'kicker sep' }, 'Am häufigsten'), h('div', { class: 'yr-top' }, k.top.map(([n, t], i) => h('div', { class: 'row' }, h('span', { class: 'yr-rank' }, String(i + 1)), h('span', { class: 'grow' }, n), h('span', { class: 'nowrap' }, h('strong', {}, String(t)), h('span', { class: 'small muted' }, ' Tage')))))]; });
+  const g = goalsDoc(); if (g && g.year === y.y + 1) out.push(() => [h('div', { class: 'kicker' }, 'Als Nächstes'), h('div', { class: 'yr-title' }, String(g.year)),
+    h('div', { class: 'yr-goals' }, g.paths.filter(p => !p.ph && p.typ !== 'kraft_serie').slice(0, 5).map(p => { const m = p.ms.filter(x => !x.st).pop(), l = m && m.l !== p.t && !/\d/.test(p.t) ? m.l : ''; return h('div', { class: 'row' }, h('span', { class: 'badge-ic sm ' + (p.sport === 'strength' ? '' : p.sport) }, icon(p.icon)), h('span', { class: 'grow' }, p.t), h('strong', { class: 'nowrap' }, l)); })),
+    h('button', { class: 'primary', 'aria-label': 'Ziele ansehen', onclick: () => { view = 'exercises'; openGoals(); } }, icon('target'), 'Zu den Zielen')]);
+  return out;
+}
+function viewYear() {
+  const pages = yearPages(yearDoc()), n = pages.length; yrI = Math.max(0, Math.min(n - 1, yrI));
+  const dir = yrDir; yrDir = '';
+  const body = h('div', { class: 'swipebox yrbody' + (dir && motionOn() ? ' slide-' + dir : '') }, pages[yrI]());
+  if (yrI === n - 1 && dir === 'l' && motionOn()) setTimeout(() => { if (view === 'year') confetti(50); }, 150);
+  return h('div', { class: 'page yrpage', onclick: (ev) => { if (!ev.target.closest('button')) yearGo(ev.clientX < window.innerWidth * 0.3 ? -1 : 1); } },
+    h('div', { class: 'yr-prog', 'aria-hidden': 'true' }, pages.map((_, i) => h('i', { class: i <= yrI ? 'on' : '' }))),
+    h('div', { class: 'row spread' }, h('span', { class: 'small muted' }, (yrI + 1) + ' / ' + n), iconBtn('x', 'Rückblick schließen', closeYear, 'bare')), body,
+    h('div', { class: 'yr-nav' }, yrI ? iconBtn('left', 'Vorige Seite', () => yearGo(-1), 'bare') : h('span', { class: 'ib bare ghost' }), yrI < n - 1 ? iconBtn('right', 'Weiter', () => yearGo(1), 'accent') : iconBtn('check', 'Fertig', closeYear, 'accent')));
+}
 
 // ---------- Ausrüstung: Schuhe, Rotation, Verschleiß am Rad ----------
 /* Stammdaten, Grenzwerte und Wartungen stehen im Repo (data/gear.json, data/gear_log.csv, in data/app.json als „gear“).
@@ -2641,6 +2733,7 @@ function progHub() {
     tile('bike', 'ride', 'Rad', deNum(Math.round(sum4(b4) / 6) / 10), 'h', b4, () => { prog = { lvl: 'sport', g: '', sport: 'ride' }; spMetric = ''; spPick = null; nav('prog:ride'); }, 'prog:ride'),
     (() => { const dd = dailyData().filter(x => x.ready != null), l = dd[dd.length - 1]; return dd.length ? tile('heart', 'well', 'Befinden', String(l.ready), 'Readiness', dd.slice(-8).map(x => x.ready), () => { prog = { lvl: 'well', g: '', sport: prog.sport }; wellPick = null; nav('prog:well'); }, 'prog:well') : null; })(),
     gearHubTile(),
+    yearHubTile(),
     bests.length ? [h('div', { class: 'kicker sep' }, 'Neue Bestwerte'), h('div', { class: 'plist' }, bests.map(x => h('button', { class: 'prow', 'aria-label': 'Bestwert ' + x.n, onclick: () => { exName = x.n; backTo = 'exercises'; exPick = x.d; exMetric = 'e1rm'; exRange = 0; show('exercise'); } },
       h('span', { class: 'hl-ic sm' }, icon('trophy')), h('span', { class: 'grow' }, x.n), h('span', { class: 'nowrap' }, h('strong', {}, deNum(x.v)), h('span', { class: 'small muted' }, ' kg · ' + shortDate(x.d))))))] : null);
 }
