@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.20.0';
+const APP_VERSION = '0.21.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
@@ -2200,26 +2200,72 @@ document.addEventListener('touchend', () => setTimeout(syncHistory, 0), { passiv
 const EST_KMH = 27;                // Fahrt ohne Distanz (Rolle): Schätzung wie in scripts/gear.py
 const CONDS = [['dry', 'sun', 'Trocken'], ['wet', 'drop', 'Nass'], ['indoor', 'home', 'Rolle']];
 const GEAR_COLORS = { blue: ['#2f74e0', '#a9ccff', 'Blau'], brown: ['#6e4b35', '#c39a77', 'Braun'], silver: ['#aab4be', '#e6ebef', 'Silber'], white: ['#eef1f3', '#ffffff', 'Weiß'],
-  atlantic: ['#2b5672', '#8fb9d3', 'Blaugrün'], champagne: ['#cbb594', '#efe2cb', 'Champagner'], black: ['#3b4249', '#8b949d', 'Schwarz'], green: ['#2f8f6b', '#a5e3cb', 'Grün'], red: ['#d9483f', '#ffb3ac', 'Rot'] };
-const p2 = (d, a) => svg('path', Object.assign({ d }, a));
-const GEAR_ART = {                 // gezeichnete Typen, keine Markenzeichen: [Farbe, helle Farbe] färben Obermaterial bzw. Rahmen
-  road: (c, l) => [p2('M5.5 27.5c-1 3.5 0 7 4 7H52c5 0 8.5-2.8 8.5-6.5z', { fill: '#f1f4f6' }), p2('M9 34.5H52c3.6 0 6.3-1.4 7.6-3.5H6c.3 2 1.2 3.5 3 3.5z', { fill: l }),
-    p2('M7.5 28 6.8 13.5c-.2-3.3 2.6-4.3 4.5-2.5 3 2.8 7.3 2.6 10-1.5l2.2-3c.8-1.1 2.3-1.2 3-.1 3 5 8.3 8.7 14.8 10.6 8.8 2.4 18.2 3.5 19.5 11z', { fill: c }),
-    p2('M43.5 18.3c7.8 1.9 16 3.3 17.3 9.7H48.5c-1.2-3.8-2.9-6.9-5-9.7z', { fill: '#000', 'fill-opacity': 0.16 }), p2('M7 17.5c2 5.5 7.5 8.5 15 9', { stroke: l, 'stroke-width': 2, fill: 'none', 'stroke-linecap': 'round' }),
-    p2('M27 14.5l5-3.2M31.2 17.6l4.6-3.3M35.8 20l4.2-3.2', { stroke: '#fff', 'stroke-width': 1.9, 'stroke-linecap': 'round' })],
-  trail: (c, l) => [p2('M9 34l1 3h3.6l.8-3zM17 35l.8 2.4h3.6l.8-2.4zM25 35l.8 2.4h3.6l.8-2.4zM33 35l.8 2.4h3.6l.8-2.4zM41 35l.8 2.4h3.6l.8-2.4zM49 34l.6 2.4 3.6-.6 1-2.8z', { fill: '#4a3324' }),
-    p2('M4.2 22.5C1.8 27.5 3 35.5 9.5 35.5H47c7.5 0 12.8-3.4 14.300-9.300.4-1.700-.8-2.700-2.300-2.700z', { fill: l }), p2('M5.5 29.2c10 2.5 32 2.700 53.5-1', { stroke: c, 'stroke-opacity': 0.4, 'stroke-width': 1.5, fill: 'none', 'stroke-linecap': 'round' }),
-    p2('M7.300 24.5 6.6 11.8 5 7.6c-.5-1.5 1.700-2.300 2.5-.9l1.9 3.100c3 2.4 7.2 2.100 10.2-1.5l2.2-2.6c.8-1 2.300-1 2.9.1 2.9 4.9 8.300 8.300 15 10.2 9 2.5 18.8 3 20 8.5z', { fill: c }),
-    p2('M44.5 17.300c7 1.700 13.700 2.6 15.2 7.2H49c-.8-2.8-2.300-5.2-4.5-7.2z', { fill: '#000', 'fill-opacity': 0.24 }), p2('M8 16.5c2 4.2 7 6.300 14 6.6', { stroke: l, 'stroke-opacity': 0.75, 'stroke-width': 1.8, fill: 'none', 'stroke-linecap': 'round' }),
-    p2('M26 11.700l5-3M30.2 14.8l4.700-3.2M34.9 17.2l4.300-3.100', { stroke: l, 'stroke-width': 1.9, 'stroke-linecap': 'round' })],
-  roadbike: (c, l) => [[[13, 27], [51, 27]].map(([x, y]) => [svg('circle', { cx: x, cy: y, r: 10.6, fill: 'none', stroke: '#79828b', 'stroke-width': 1.5 }), svg('circle', { cx: x, cy: y, r: 8.3, fill: 'none', stroke: '#454d55', 'stroke-width': 3.1 }), svg('circle', { cx: x, cy: y, r: 1.3, fill: '#c3cad0' })]),
-    p2('M13 27 24.8 15.3M13 27h16.5', { stroke: c, 'stroke-width': 1.9, 'stroke-linecap': 'round' }), p2('M29.5 27 24 11.5', { stroke: c, 'stroke-width': 2.5, 'stroke-linecap': 'round' }),
-    p2('M24.9 14 44 11.3', { stroke: c, 'stroke-width': 2.5, 'stroke-linecap': 'round' }), p2('M29.5 27 44.8 14.5', { stroke: c, 'stroke-width': 3.6, 'stroke-linecap': 'round' }),
-    p2('M43.7 9.8 45.3 15.5 51 27', { stroke: l, 'stroke-width': 2.4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' }), p2('M24 11.5 22.9 8', { stroke: '#79828b', 'stroke-width': 1.7, 'stroke-linecap': 'round' }),
-    p2('M18.5 7.6c3 .6 5.5.4 9-.5', { stroke: '#e6ebef', 'stroke-width': 2.4, 'stroke-linecap': 'round', fill: 'none' }), p2('M43.7 9.8 43.2 8.1 49.2 7.6c3.3.1 3.6 5.1-.4 5.5l-2-.1', { stroke: '#e6ebef', 'stroke-width': 1.9, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' }),
-    svg('circle', { cx: 29.5, cy: 27, r: 3.7, fill: 'none', stroke: '#c3cad0', 'stroke-width': 1.5 }), p2('M29.5 27l3.6 4.6M31.5 32h3.4', { stroke: '#c3cad0', 'stroke-width': 1.5, 'stroke-linecap': 'round' })],
+  atlantic: ['#2b5672', '#8fb9d3', 'Blaugrün'], champagne: ['#cbb594', '#efe2cb', 'Champagner'], black: ['#454e57', '#c2ccd5', 'Schwarz'], green: ['#2f8f6b', '#a5e3cb', 'Grün'], red: ['#d9483f', '#ffb3ac', 'Rot'] };
+const GEAR_ART = {                 // gezeichnete Typen mit Material und Schatten, keine Markenzeichen: c Farbe, l helle Farbe, k eindeutige Kennung für Verläufe
+  road: (c, l, k) => { const U = 'M27 108C20 96 20 84 23 71c1-6-3-10-1-15 3-5 11-2 17 4 10 9 24 10 36 3 8-5 12-12 18-17 4-4 10-3 13 1 10 13 31 24 55 30 27 7 56 6 65 29l1 8z';
+    return `<defs><linearGradient id="${k}u" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/></linearGradient>
+<linearGradient id="${k}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#edf1f5"/><stop offset="1" stop-color="#aeb9c5"/></linearGradient>
+<pattern id="${k}p" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><circle cx="1.2" cy="1.2" r=".8" fill="#000" fill-opacity=".26"/><circle cx="3.2" cy="3.2" r=".6" fill="#fff" fill-opacity=".15"/></pattern>
+<clipPath id="${k}c"><path d="${U}"/></clipPath></defs>
+<ellipse cx="122" cy="135" rx="104" ry="3.6" fill="#000" fill-opacity=".5"/>
+<path d="M33 58c10-14 38-18 62-13L78 66 44 70z" fill="#0e1319"/><path d="M35 57c13-10 34-14 56-11" fill="none" stroke="${c}" stroke-opacity=".75" stroke-width="3.2"/>
+<path d="M80 60c2-12 9-26 18-29 8-2 12 4 11 12l11 20-20 10z" fill="${c}"/><path d="M80 60c2-12 9-26 18-29 8-2 12 4 11 12l11 20-20 10z" fill="#000" fill-opacity=".28"/><path d="M87 49c3-7 7-13 12-14" stroke="${l}" stroke-width="2" fill="none" stroke-linecap="round"/>
+<path d="${U}" fill="${c}"/><g clip-path="url(#${k}c)"><path d="M16 40h214v80H16z" fill="url(#${k}p)"/>
+<path d="M16 50h22c2 22 10 40 30 60H16z" fill="#000" fill-opacity=".28"/><path d="M39 60c3 20 11 34 29 48" fill="none" stroke="${l}" stroke-opacity=".6" stroke-width="1.1" stroke-dasharray="2.6 1.8"/>
+<path d="M184 82c12 5 17 14 18 28h30V80z" fill="#000" fill-opacity=".2"/><path d="M184 83c11 5 16 13 17 25" fill="none" stroke="${l}" stroke-opacity=".5" stroke-width="1.1" stroke-dasharray="2.6 1.8"/>
+<path d="M92 46c12 18 38 32 70 38l-8 12c-30-5-58-18-73-38z" fill="#000" fill-opacity=".34"/><path d="M81 58c15 20 43 33 73 38" fill="none" stroke="${l}" stroke-opacity=".75" stroke-width="1.2"/>
+<path d="M66 72c4 14 14 26 28 34M86 78c6 11 15 20 28 27M108 90c6 7 14 12 24 16" fill="none" stroke="${l}" stroke-opacity=".32" stroke-width="3" stroke-linecap="round"/>
+<path d="M16 40h214v80H16z" fill="url(#${k}u)"/><path d="M165 79c22 4 42 7 51 18" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3" stroke-linecap="round"/></g>
+<path d="M23 57c3-4 10-1 16 5 10 9 24 10 36 3 8-5 12-12 18-17" fill="none" stroke="${l}" stroke-opacity=".8" stroke-width="2.4" stroke-linecap="round"/>
+<g fill="none" stroke-linecap="round"><path d="M92 66l14-14M102 74l14-13M114 82l13-13M128 88l12-12M142 93l11-11" stroke="#0a0f15" stroke-opacity=".5" stroke-width="5.4"/><path d="M91 64l14-14M101 72l14-13M113 80l13-13M127 86l12-12M141 91l11-11" stroke="#f7fafc" stroke-width="3.6"/><path d="M104 49c5-9 17-12 23-7-2 7-13 10-23 7-8-6-18-7-23-1 3 7 14 7 23 1M104 50c1 6-2 11-7 14M105 50c5 3 9 7 14 8" stroke="#f7fafc" stroke-width="2.3" stroke-linejoin="round"/></g>
+<path d="M18 97c-6 9-8 23-2 30 3 3 7 4 12 4h140c28 0 47-7 58-19 5-6 2-11-5-11-32 5-64 6-96 3-36-3-70-12-107-7z" fill="url(#${k}m)"/>
+<path d="M19 98c36-4 70 4 106 8 32 3 64 2 96-3" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M14 116c36-8 72 5 110 2 38-3 68-1 101-9" fill="none" stroke="${c}" stroke-opacity=".55" stroke-width="2"/><path d="M20 107c22-4 42 0 62 4M150 113c22 1 42 0 62-5" fill="none" stroke="#9aa7b4" stroke-width="1.3" stroke-linecap="round"/>
+<path d="M15 125c3 5 8 6 13 6h36l4-5H27c-5 0-9 0-12-1zM72 131h40l4-5H76zM120 131h30l5-5h-31zM159 131h9c28 0 47-7 58-19l-3-1c-14 10-34 15-59 15z" fill="#26303a"/>`; },
+  trail: (c, l, k) => { const U = 'M29 104C21 92 21 80 24 67c1-6-1-10 0-15 3-5 10-3 16 3 10 9 24 10 36 3 8-5 12-12 18-17 4-4 10-3 13 1 10 13 31 25 55 31 27 7 54 7 63 30l1 7z';
+    return `<defs><linearGradient id="${k}u" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset=".48" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></linearGradient>
+<linearGradient id="${k}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/></linearGradient>
+<pattern id="${k}p" width="4.6" height="4.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0h4.6M0 0v4.6" stroke="#000" stroke-opacity=".3" stroke-width="1"/><path d="M0 1.1h4.6" stroke="#fff" stroke-opacity=".1" stroke-width=".7"/></pattern>
+<clipPath id="${k}c"><path d="${U}"/></clipPath></defs>
+<ellipse cx="120" cy="141" rx="98" ry="3.6" fill="#000" fill-opacity=".5"/>
+<path d="M34 54c10-15 38-19 62-13L79 62 45 66z" fill="#130d09"/><path d="M36 53c13-11 34-15 56-12" fill="none" stroke="${c}" stroke-width="3.4"/>
+<path d="M25 56c-6-6-9-13-6-18 3-3 7-1 8 3l3 11" fill="none" stroke="${l}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M81 56c2-13 9-27 18-30 8-2 12 4 11 12l11 21-20 10z" fill="${c}"/><path d="M81 56c2-13 9-27 18-30 8-2 12 4 11 12l11 21-20 10z" fill="#000" fill-opacity=".32"/>
+<path d="${U}" fill="${c}"/><g clip-path="url(#${k}c)"><path d="M16 34h214v82H16z" fill="url(#${k}p)"/>
+<path d="M16 46h24c2 22 10 40 30 60H16z" fill="#000" fill-opacity=".34"/><path d="M40 55c3 20 11 36 29 50" fill="none" stroke="${l}" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="2.6 1.8"/>
+<path d="M176 76c7 7 8 16 6 30h50V70z" fill="#000" fill-opacity=".4"/><path d="M176 77c7 7 8 16 6 28" fill="none" stroke="${l}" stroke-opacity=".5" stroke-width="1.2"/>
+<path d="M93 41c12 18 38 33 70 39l-8 12c-30-5-58-18-73-38z" fill="#000" fill-opacity=".36"/><path d="M82 54c15 20 43 33 73 38" fill="none" stroke="${l}" stroke-opacity=".75" stroke-width="1.3"/>
+<path d="M62 68l42 34M84 70l38 32" fill="none" stroke="${l}" stroke-opacity=".3" stroke-width="3.2" stroke-linecap="round"/>
+<path d="M16 34h214v82H16z" fill="url(#${k}u)"/><path d="M186 80c12 2 22 5 28 12" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="3" stroke-linecap="round"/></g>
+<path d="M25 53c3-4 10-2 16 4 10 9 24 10 36 3 8-5 12-12 18-17" fill="none" stroke="${l}" stroke-opacity=".75" stroke-width="2.4" stroke-linecap="round"/>
+<g fill="none" stroke-linecap="round"><path d="M93 62l14-14M103 70l14-13M115 78l13-13M129 84l12-12M143 89l11-11" stroke="#0d0805" stroke-opacity=".6" stroke-width="5.4"/><path d="M92 60l14-14M102 68l14-13M114 76l13-13M128 82l12-12M142 87l11-11" stroke="${l}" stroke-width="3.5"/><path d="M105 45c5-9 17-12 23-7-2 7-13 10-23 7-8-6-18-7-23-1 3 7 14 7 23 1M105 46c1 6-2 11-7 14M106 46c5 3 9 7 14 8" stroke="${l}" stroke-width="2.2" stroke-linejoin="round"/></g>
+<path d="M30 131l2 8h11l3-8zM51 132l2 7h11l3-7zM73 132l2 7h11l3-7zM95 132l2 7h11l3-7zM117 132l2 7h11l3-7zM139 132l2 7h11l3-7zM161 131l3 7 11-1 2-8zM183 128l5 6 10-4v-8zM203 119l6 5 8-7-3-6z" fill="#2a1e16"/>
+<path d="M17 90C6 101 4 121 14 130c4 4 9 5 16 5h128c34 0 55-9 66-25 4-7 0-12-7-12-32 5-62 5-94 2-36-3-70-16-106-10z" fill="${l}"/><path d="M17 90C6 101 4 121 14 130c4 4 9 5 16 5h128c34 0 55-9 66-25 4-7 0-12-7-12-32 5-62 5-94 2-36-3-70-16-106-10z" fill="url(#${k}m)"/>
+<path d="M18 91c36-5 70 7 105 11 32 3 62 3 94-2" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.5"/><path d="M10 115c36-11 68 6 106 4 40-2 70-2 106-13" fill="none" stroke="${c}" stroke-opacity=".6" stroke-width="2.2"/><path d="M18 103c22-5 42 0 64 5M146 111c24 1 44 0 66-5" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M12 126c4 8 10 9 18 9h128c34 0 55-9 66-25-16 13-36 18-66 18H31c-8 0-14 0-19-2z" fill="#35261c"/>`; },
+  roadbike: (c, l, k) => {
+    const W = (x, y) => { let s = ''; for (let i = 0; i < 24; i++) { const a = i * Math.PI / 12, b = a + (i % 2 ? .5 : -.5), f = (n) => n.toFixed(1); s += `M${f(x + 4 * Math.cos(b))} ${f(y + 4 * Math.sin(b))}L${f(x + 35 * Math.cos(a))} ${f(y + 35 * Math.sin(a))}`; }
+      return `<circle cx="${x}" cy="${y}" r="45" fill="none" stroke="#30363d" stroke-width="4.6"/><circle cx="${x}" cy="${y}" r="46.6" fill="none" stroke="#98a3ad" stroke-opacity=".9" stroke-width="1.3"/><circle cx="${x}" cy="${y}" r="38.8" fill="none" stroke="url(#${k}r)" stroke-width="8"/><circle cx="${x}" cy="${y}" r="42.7" fill="none" stroke="#8a949e" stroke-opacity=".55" stroke-width=".7"/><circle cx="${x}" cy="${y}" r="34.8" fill="none" stroke="#97a1ab" stroke-opacity=".6" stroke-width=".7"/><path d="${s}" stroke="#aeb8c2" stroke-opacity=".6" stroke-width=".6"/><circle cx="${x}" cy="${y}" r="10" fill="none" stroke="#aab4be" stroke-width="2.2" stroke-dasharray="3.4 1"/><circle cx="${x}" cy="${y}" r="3.6" fill="#444d56" stroke="#c9d1d8" stroke-width="1"/>`; };
+    const T = (d, w, o) => `<path d="${d}" stroke="#05070a" stroke-width="${w + 1.6}"/><path d="${d}" stroke="${c}" stroke-width="${w}"/><path d="${d}" stroke="${l}" stroke-opacity=".75" stroke-width="${(w * .26).toFixed(1)}" transform="translate(0 ${-(o || w * .24).toFixed(1)})"/>`;
+    return `<defs><linearGradient id="${k}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#59636d"/><stop offset=".45" stop-color="#1d2227"/><stop offset="1" stop-color="#3f4851"/></linearGradient></defs>
+<ellipse cx="121" cy="145.5" rx="104" ry="2.6" fill="#000" fill-opacity=".5"/>${W(52, 97)}${W(190, 97)}
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">${T('M52 97L92 58', 2.6)}${T('M52 97L107 107', 4)}
+<path d="M88 44L80 15" stroke="#05070a" stroke-width="5.6"/><path d="M88 44L80 15" stroke="#454e57" stroke-width="4"/><path d="M87 42L79.5 15" stroke="#aab4be" stroke-opacity=".6" stroke-width=".9"/>
+${T('M107 107L88 43', 5.4, .6)}${T('M89 46L161 31', 4.6)}${T('M107 107L164 43', 8)}
+<path d="M161 26L166.5 46" stroke="#05070a" stroke-width="9"/><path d="M161 26L166.5 46" stroke="${c}" stroke-width="7.4"/><path d="M163 26.5L168 45" stroke="${l}" stroke-opacity=".7" stroke-width="1.5"/>
+<path d="M167 48C172 64 180 84 190 97" stroke="#05070a" stroke-width="6.2"/><path d="M167 48C172 64 180 84 190 97" stroke="${c}" stroke-width="4.6"/><path d="M168.5 49C174 65 182 84 190.5 96" stroke="${l}" stroke-opacity=".7" stroke-width="1.1"/>
+<path d="M160 23L174 19" stroke="#2f363d" stroke-width="5.5"/><path d="M160 21.5L174 17.5" stroke="#8d97a1" stroke-width="1"/>
+<path d="M173 19c6-1 11-1 15 1 9 5 9 20 0 23-4 1-9 1-14 0" stroke="#05070a" stroke-width="6"/><path d="M173 19c6-1 11-1 15 1 9 5 9 20 0 23-4 1-9 1-14 0" stroke="#3a424a" stroke-width="4.4"/><path d="M175 17.7c5-1 10-.5 13 1.5 6 4 7 12 4 17" stroke="#a5afb9" stroke-opacity=".65" stroke-width="1"/>
+<path d="M183 20c3-5 6-9 10-9 4 1 4 6 1 10z" fill="#4a535c" stroke="#8d97a1" stroke-width=".8"/><path d="M193 19c6 5 7 13 4 21" stroke="#b9c2ca" stroke-width="2"/></g>
+<path d="M58 11c8-3 14 0 22 0 8 0 15-2 23 0 2 1 1 3-2 3-9 1-15 2-22 4-8 1-16 0-20-3-2-1-3-3-1-4z" fill="#3b434b"/><path d="M59 11c8-2.5 13 0 21 0 8 0 14-2 22 0" fill="none" stroke="#aeb8c2" stroke-width="1.2" stroke-linecap="round"/>
+<g fill="none"><path d="M54 90.5L106 94M53 104.5L58 116M61 121L108 120.5" stroke="#c9b27a" stroke-width="1.5"/><circle cx="52" cy="97" r="6.6" stroke="#c3ccd4" stroke-width="2.6" stroke-dasharray="1.3 .8"/><path d="M53 101l5 9 1 10" stroke="#59636d" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="58" cy="110" r="2.6" stroke="#c3ccd4" stroke-width="1.3"/><circle cx="60" cy="121" r="2.6" stroke="#c3ccd4" stroke-width="1.3"/>
+<circle cx="107" cy="107" r="13.3" stroke="#d3dae0" stroke-width="2" stroke-dasharray="1.7 .9"/><circle cx="107" cy="107" r="10.6" stroke="#59636d" stroke-width="2.6"/><path d="M107 107l8 7M107 107l-9 5M107 107l1-11M107 107l-6-8" stroke="#59636d" stroke-width="3"/><path d="M107 107l12 20" stroke="#05070a" stroke-width="6" stroke-linecap="round"/><path d="M107 107l12 20" stroke="#6b757f" stroke-width="4.4" stroke-linecap="round"/><path d="M108 106l11.5 19.5" stroke="#dfe5ea" stroke-opacity=".7" stroke-width="1" stroke-linecap="round"/><path d="M113 129h14" stroke="#8d97a1" stroke-width="3.6" stroke-linecap="round"/></g><circle cx="107" cy="107" r="3.2" fill="#dfe5ea"/>`; },
 };
-function gearArt(it, cls) { const c = GEAR_COLORS[it.color] || GEAR_COLORS.silver; return svg('svg', { viewBox: '0 0 64 40', class: 'gart' + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, (GEAR_ART[it.art] || GEAR_ART.road)(c[0], c[1])); }
+let artNo = 0;
+function gearArt(it, cls) {
+  const c = GEAR_COLORS[it.color] || GEAR_COLORS.silver, inner = (GEAR_ART[it.art] || GEAR_ART.road)(c[0], c[1], 'ga' + (++artNo));
+  const el = document.importNode(new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 244 152">' + inner + '</svg>', 'image/svg+xml').documentElement, true);
+  el.setAttribute('class', 'gart' + (cls ? ' ' + cls : '')); el.setAttribute('aria-hidden', 'true'); return el;
+}
 
 let gearPend = store.get(LS.gear, []);          // noch nicht übernommene Änderungen: { file, changes }
 function gearOpen() { const seen = new Set(((appdata && appdata.gear) || {}).seen || []); return gearPend.filter(x => !seen.has(x.file)); }

@@ -6,7 +6,7 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.20.0 (Phase 6, Stufe 1):
+Version 0.21.0 (Phase 6, Stufe 1):
 
 - Ausrüstung: Beim Abhaken von Lauf und Rad das Paar Schuhe bzw. Rad und Bedingung (trocken, nass, Rolle) wählen. Unter Fortschritt → Ausrüstung stehen Kilometer je Paar, Rotation der letzten Läufe und der Verschleiß am Rad (Wachs, Kette, Reifen, Bremsbeläge) mit Wartungseinträgen; Nachwachsen und Heißwachsbad zählen getrennt. Die Startseite meldet nur, was fällig ist. Stammdaten und Grenzwerte liest die App aus dem Daten-Repo
 - Eine gestrichene oder ausgefallene Einheit aus einer vergangenen Woche wird nicht mehr jeden Tag als „heute“ angeboten
