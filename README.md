@@ -6,9 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.21.0 (Phase 6, Stufe 1):
+Version 0.22.0 (Phase 6, Stufe 1):
 
-- Ausrüstung: Beim Abhaken von Lauf und Rad das Paar Schuhe bzw. Rad und Bedingung (trocken, nass, Rolle) wählen. Unter Fortschritt → Ausrüstung stehen Kilometer je Paar, Rotation der letzten Läufe und der Verschleiß am Rad (Wachs, Kette, Reifen, Bremsbeläge) mit Wartungseinträgen; Nachwachsen und Heißwachsbad zählen getrennt. Die Startseite meldet nur, was fällig ist. Stammdaten und Grenzwerte liest die App aus dem Daten-Repo
+- Ausrüstung: Beim Abhaken von Lauf und Rad das Paar Schuhe bzw. Rad und Bedingung (trocken, nass, Rolle) wählen. Unter Fortschritt → Ausrüstung stehen Kilometer je Paar, Rotation der letzten Läufe und der Verschleiß am Rad (Wachs, Kette, Reifen, Bremsbeläge) mit Wartungseinträgen; die App nennt das nächste Wachsen (Flüssig- oder Heißwachs) und die Kilometer bis dahin. Statt der Zeichnung geht ein eigenes, freigestelltes Foto. Die Startseite meldet nur, was fällig ist. Stammdaten und Grenzwerte liest die App aus dem Daten-Repo
 - Eine gestrichene oder ausgefallene Einheit aus einer vergangenen Woche wird nicht mehr jeden Tag als „heute“ angeboten
 - Übertrag auf die nächste Übung derselben Hauptmuskelgruppe: Lagen die Arbeitssätze mehr als 1 RIR unter dem Ziel (oder musste die Last gesenkt werden), startet die Folgeübung eine Stufe tiefer (etwa −5 %); nach oben nur ein Hinweis mit „eine Stufe mehr?“. Der Hinweis steht am ersten Arbeitssatz, ein Tipp stellt die Planlast wieder her. Im Export steht `carry` an der Übung
 - Zeitblatt mit Uhrzeit: zweite Steuerung „Fertig bis“ (±5 min oder Uhrzeit eintippen, z. B. 1745), und jede Kürzungsstufe zeigt neben der Dauer die Uhrzeit, zu der sie endet

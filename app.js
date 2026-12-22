@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.21.0';
+const APP_VERSION = '0.22.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos' };
 const PAIN_BY_SPORT = { strength: [['knee_right', 'Knie'], ['shoulder_right', 'Schulter']], run: [['knee_right', 'Knie'], ['achilles_right', 'Achilles']], ride: [['knee_right', 'Knie']], other: [['knee_right', 'Knie']] };
 const PAIN_LABEL = { knee_right: 'Knie', shoulder_right: 'Schulter', achilles_right: 'Achilles' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -70,6 +70,7 @@ const ICONS = {
   run: ['M13 4a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0', 'M6 20l4-4-2-4 5-3 3 4h3', 'M11 16l4 1v4'],
   bike: ['M3 17a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0', 'M14 17a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0', 'M6.5 17l4-8h5l2 8', 'M10.5 9l3 8M14 6h3'],
   shoe: ['M3 17V8.5c1.8 1.5 4.5 1.3 6-1l1-1.5c1.5 3.5 4.5 5 7.5 5.8C20.5 12.5 21.5 14.5 21.5 17z', 'M3 17v2h18.5v-2', 'M11.5 10.5l1.8-1.3', 'M14.5 12l1.5-1.5'],
+  camera: ['M4 8.5h3.5l1.5-2.5h6l1.5 2.5H20v10H4z', 'M12 10.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6z'],
   drop: ['M12 3.5c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z'],
   chain: ['M8.5 8.5h-2a3.5 3.5 0 0 0 0 7h2.5', 'M15.5 15.5h2a3.5 3.5 0 0 0 0-7H15', 'M8.5 12h7'],
   tire: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z', 'M12 6.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11z', 'M12 12h.01'],
@@ -355,7 +356,7 @@ async function fetchData() {
   saveBig(LS.cockpit, cockpit); if (appdata) saveBig(LS.appdata, appdata);
   const waiting = new Set(outbox().map(x => x.path));       // gelöschte Einheiten vergessen, sobald das Repo sie nicht mehr führt
   store.set(LS.gone, goneList().filter(g => waiting.has('inbox/app/sessions/' + g.id + '.json') || (((appdata && appdata.days) || {})[g.date] || []).some(x => x.id === g.id)));
-  reconcileDrafts();
+  reconcileDrafts(); syncPhotos();
 }
 function goneList() { return store.get(LS.gone, []); }
 /* Wochenentwürfe: Verschieben, Streichen und die gewünschte Zahl der Einheiten. Die App zeigt die Änderung sofort,
@@ -2202,7 +2203,7 @@ const CONDS = [['dry', 'sun', 'Trocken'], ['wet', 'drop', 'Nass'], ['indoor', 'h
 const GEAR_COLORS = { blue: ['#2f74e0', '#a9ccff', 'Blau'], brown: ['#6e4b35', '#c39a77', 'Braun'], silver: ['#aab4be', '#e6ebef', 'Silber'], white: ['#eef1f3', '#ffffff', 'Weiß'],
   atlantic: ['#2b5672', '#8fb9d3', 'Blaugrün'], champagne: ['#cbb594', '#efe2cb', 'Champagner'], black: ['#454e57', '#c2ccd5', 'Schwarz'], green: ['#2f8f6b', '#a5e3cb', 'Grün'], red: ['#d9483f', '#ffb3ac', 'Rot'] };
 const GEAR_ART = {                 // gezeichnete Typen mit Material und Schatten, keine Markenzeichen: c Farbe, l helle Farbe, k eindeutige Kennung für Verläufe
-  road: (c, l, k) => { const U = 'M27 108C20 96 20 84 23 71c1-6-3-10-1-15 3-5 11-2 17 4 10 9 24 10 36 3 8-5 12-12 18-17 4-4 10-3 13 1 10 13 31 24 55 30 27 7 56 6 65 29l1 8z';
+  road: (c, l, k) => { const U = 'M27 108C20 96 20 84 23 71c1-6-3-10-1-15 3-5 11-2 17 4 10 9 24 10 36 3 8-5 12-12 18-17 4-4 10-3 13 1 10 13 31 24 55 30 27 7 56 6 65 29l-14 6z';
     return `<defs><linearGradient id="${k}u" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/></linearGradient>
 <linearGradient id="${k}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset=".55" stop-color="#edf1f5"/><stop offset="1" stop-color="#aeb9c5"/></linearGradient>
 <pattern id="${k}p" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(24)"><circle cx="1.2" cy="1.2" r=".8" fill="#000" fill-opacity=".26"/><circle cx="3.2" cy="3.2" r=".6" fill="#fff" fill-opacity=".15"/></pattern>
@@ -2213,15 +2214,15 @@ const GEAR_ART = {                 // gezeichnete Typen mit Material und Schatte
 <path d="${U}" fill="${c}"/><g clip-path="url(#${k}c)"><path d="M16 40h214v80H16z" fill="url(#${k}p)"/>
 <path d="M16 50h22c2 22 10 40 30 60H16z" fill="#000" fill-opacity=".28"/><path d="M39 60c3 20 11 34 29 48" fill="none" stroke="${l}" stroke-opacity=".6" stroke-width="1.1" stroke-dasharray="2.6 1.8"/>
 <path d="M184 82c12 5 17 14 18 28h30V80z" fill="#000" fill-opacity=".2"/><path d="M184 83c11 5 16 13 17 25" fill="none" stroke="${l}" stroke-opacity=".5" stroke-width="1.1" stroke-dasharray="2.6 1.8"/>
-<path d="M92 46c12 18 38 32 70 38l-8 12c-30-5-58-18-73-38z" fill="#000" fill-opacity=".34"/><path d="M81 58c15 20 43 33 73 38" fill="none" stroke="${l}" stroke-opacity=".75" stroke-width="1.2"/>
+
 <path d="M66 72c4 14 14 26 28 34M86 78c6 11 15 20 28 27M108 90c6 7 14 12 24 16" fill="none" stroke="${l}" stroke-opacity=".32" stroke-width="3" stroke-linecap="round"/>
 <path d="M16 40h214v80H16z" fill="url(#${k}u)"/><path d="M165 79c22 4 42 7 51 18" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="3" stroke-linecap="round"/></g>
 <path d="M23 57c3-4 10-1 16 5 10 9 24 10 36 3 8-5 12-12 18-17" fill="none" stroke="${l}" stroke-opacity=".8" stroke-width="2.4" stroke-linecap="round"/>
-<g fill="none" stroke-linecap="round"><path d="M92 66l14-14M102 74l14-13M114 82l13-13M128 88l12-12M142 93l11-11" stroke="#0a0f15" stroke-opacity=".5" stroke-width="5.4"/><path d="M91 64l14-14M101 72l14-13M113 80l13-13M127 86l12-12M141 91l11-11" stroke="#f7fafc" stroke-width="3.6"/><path d="M104 49c5-9 17-12 23-7-2 7-13 10-23 7-8-6-18-7-23-1 3 7 14 7 23 1M104 50c1 6-2 11-7 14M105 50c5 3 9 7 14 8" stroke="#f7fafc" stroke-width="2.3" stroke-linejoin="round"/></g>
+<path d="M108.7 48L110.4 49.8L112.2 51.6L114.2 53.4L116.4 55.1L118.6 56.9L121 58.5L123.6 60.2L126.2 61.8L129 63.3L131.8 64.8L134.8 66.2L137.8 67.6L141 68.9L144.2 70.2L147.5 71.4L150.9 72.5L154.3 73.6L157.8 74.6" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round"/><path d="M108.7 48L110.4 49.8L112.2 51.6L114.2 53.4L116.4 55.1L118.6 56.9L121 58.5L123.6 60.2L126.2 61.8L129 63.3L131.8 64.8L134.8 66.2L137.8 67.6L141 68.9L144.2 70.2L147.5 71.4L150.9 72.5L154.3 73.6L157.8 74.6" fill="none" stroke="#000" stroke-opacity=".38" stroke-width="6" stroke-linecap="round"/><path d="M103 52.9L105 55L107.1 57.1L109.3 59.1L111.7 61L114.2 62.9L116.9 64.8L119.6 66.5L122.4 68.3L125.4 69.9L128.5 71.5L131.6 73L134.8 74.5L138.2 75.9L141.6 77.2L145 78.5L148.6 79.7L152.2 80.8L155.8 81.8" fill="none" stroke="#000" stroke-opacity=".34" stroke-width="8" stroke-linecap="round"/><path d="M99.6 55.8L101.8 58.1L104 60.4L106.4 62.5L108.9 64.6L111.6 66.6L114.3 68.5L117.2 70.4L120.2 72.1L123.3 73.9L126.4 75.5L129.7 77.1L133 78.6L136.5 80.1L140 81.4L143.6 82.7L147.2 84L150.9 85.1L154.6 86.2" fill="none" stroke="${l}" stroke-opacity=".6" stroke-width="1"/><circle cx="104.6" cy="55.3" r="1.7" fill="#0c1218"/><circle cx="111.4" cy="61.4" r="1.7" fill="#0c1218"/><circle cx="119.3" cy="67" r="1.7" fill="#0c1218"/><circle cx="128.2" cy="71.9" r="1.7" fill="#0c1218"/><circle cx="138" cy="76.4" r="1.7" fill="#0c1218"/><circle cx="148.4" cy="80.2" r="1.7" fill="#0c1218"/><g fill="none" stroke-linecap="round"><path d="M113.8 49.6L115.5 54.5M119.9 54.7L122.5 59.5M127.2 59.4L130.7 64.2M135.6 63.8L139.7 68.4M144.8 67.7L149.5 72.1" stroke="#b9c6d3" stroke-width="2.6"/><path d="M104.6 55.3Q109.9 51.4 113.6 49.1M111.4 61.4Q116.1 56.9 119.6 54.2M119.3 67Q123.6 61.9 126.8 59M128.2 71.9Q132 66.6 135.1 63.4M138 76.4Q141.4 70.7 144.2 67.3M148.4 80.2Q151.5 74.3 154.1 70.7" stroke="#05080c" stroke-opacity=".55" stroke-width="5"/><path d="M104.6 55.3Q109.9 51.4 113.6 49.1M111.4 61.4Q116.1 56.9 119.6 54.2M119.3 67Q123.6 61.9 126.8 59M128.2 71.9Q132 66.6 135.1 63.4M138 76.4Q141.4 70.7 144.2 67.3M148.4 80.2Q151.5 74.3 154.1 70.7" stroke="#f7fafc" stroke-width="3.4"/><path d="M110.8 45C115.8 37 127.8 39 128.8 46C125.8 51 116.8 50 110.8 45C106.8 36 95.8 35 93.8 41C96.8 47 104.8 48 110.8 45M110.8 45C115.8 49 119.8 54 125.8 56M110.8 45C107.8 49 104.8 52 99.8 53" stroke="#05080c" stroke-opacity=".5" stroke-width="4"/><path d="M110.8 45C115.8 37 127.8 39 128.8 46C125.8 51 116.8 50 110.8 45C106.8 36 95.8 35 93.8 41C96.8 47 104.8 48 110.8 45M110.8 45C115.8 49 119.8 54 125.8 56M110.8 45C107.8 49 104.8 52 99.8 53" stroke="#f7fafc" stroke-width="2.4" stroke-linejoin="round"/><path d="M109.2 44L112.6 46" stroke="#f7fafc" stroke-width="4.6"/></g>
 <path d="M18 97c-6 9-8 23-2 30 3 3 7 4 12 4h140c28 0 47-7 58-19 5-6 2-11-5-11-32 5-64 6-96 3-36-3-70-12-107-7z" fill="url(#${k}m)"/>
 <path d="M19 98c36-4 70 4 106 8 32 3 64 2 96-3" fill="none" stroke="#fff" stroke-width="1.6"/><path d="M14 116c36-8 72 5 110 2 38-3 68-1 101-9" fill="none" stroke="${c}" stroke-opacity=".55" stroke-width="2"/><path d="M20 107c22-4 42 0 62 4M150 113c22 1 42 0 62-5" fill="none" stroke="#9aa7b4" stroke-width="1.3" stroke-linecap="round"/>
 <path d="M15 125c3 5 8 6 13 6h36l4-5H27c-5 0-9 0-12-1zM72 131h40l4-5H76zM120 131h30l5-5h-31zM159 131h9c28 0 47-7 58-19l-3-1c-14 10-34 15-59 15z" fill="#26303a"/>`; },
-  trail: (c, l, k) => { const U = 'M29 104C21 92 21 80 24 67c1-6-1-10 0-15 3-5 10-3 16 3 10 9 24 10 36 3 8-5 12-12 18-17 4-4 10-3 13 1 10 13 31 25 55 31 27 7 54 7 63 30l1 7z';
+  trail: (c, l, k) => { const U = 'M29 104C21 92 21 80 24 67c1-6-1-10 0-15 3-5 10-3 16 3 10 9 24 10 36 3 8-5 12-12 18-17 4-4 10-3 13 1 10 13 31 25 55 31 27 7 54 7 63 30l-14 6z';
     return `<defs><linearGradient id="${k}u" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".3"/><stop offset=".48" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></linearGradient>
 <linearGradient id="${k}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".4"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".34"/></linearGradient>
 <pattern id="${k}p" width="4.6" height="4.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0h4.6M0 0v4.6" stroke="#000" stroke-opacity=".3" stroke-width="1"/><path d="M0 1.1h4.6" stroke="#fff" stroke-opacity=".1" stroke-width=".7"/></pattern>
@@ -2233,11 +2234,11 @@ const GEAR_ART = {                 // gezeichnete Typen mit Material und Schatte
 <path d="${U}" fill="${c}"/><g clip-path="url(#${k}c)"><path d="M16 34h214v82H16z" fill="url(#${k}p)"/>
 <path d="M16 46h24c2 22 10 40 30 60H16z" fill="#000" fill-opacity=".34"/><path d="M40 55c3 20 11 36 29 50" fill="none" stroke="${l}" stroke-opacity=".55" stroke-width="1.2" stroke-dasharray="2.6 1.8"/>
 <path d="M176 76c7 7 8 16 6 30h50V70z" fill="#000" fill-opacity=".4"/><path d="M176 77c7 7 8 16 6 28" fill="none" stroke="${l}" stroke-opacity=".5" stroke-width="1.2"/>
-<path d="M93 41c12 18 38 33 70 39l-8 12c-30-5-58-18-73-38z" fill="#000" fill-opacity=".36"/><path d="M82 54c15 20 43 33 73 38" fill="none" stroke="${l}" stroke-opacity=".75" stroke-width="1.3"/>
+
 <path d="M62 68l42 34M84 70l38 32" fill="none" stroke="${l}" stroke-opacity=".3" stroke-width="3.2" stroke-linecap="round"/>
 <path d="M16 34h214v82H16z" fill="url(#${k}u)"/><path d="M186 80c12 2 22 5 28 12" fill="none" stroke="#fff" stroke-opacity=".22" stroke-width="3" stroke-linecap="round"/></g>
 <path d="M25 53c3-4 10-2 16 4 10 9 24 10 36 3 8-5 12-12 18-17" fill="none" stroke="${l}" stroke-opacity=".75" stroke-width="2.4" stroke-linecap="round"/>
-<g fill="none" stroke-linecap="round"><path d="M93 62l14-14M103 70l14-13M115 78l13-13M129 84l12-12M143 89l11-11" stroke="#0d0805" stroke-opacity=".6" stroke-width="5.4"/><path d="M92 60l14-14M102 68l14-13M114 76l13-13M128 82l12-12M142 87l11-11" stroke="${l}" stroke-width="3.5"/><path d="M105 45c5-9 17-12 23-7-2 7-13 10-23 7-8-6-18-7-23-1 3 7 14 7 23 1M105 46c1 6-2 11-7 14M106 46c5 3 9 7 14 8" stroke="${l}" stroke-width="2.2" stroke-linejoin="round"/></g>
+<path d="M109.7 44L111.4 45.8L113.3 47.7L115.2 49.5L117.4 51.3L119.7 53.1L122.1 54.8L124.6 56.5L127.2 58.2L130 59.8L132.9 61.4L135.8 62.9L138.9 64.3L142 65.7L145.2 67.1L148.5 68.3L151.9 69.5L155.3 70.6L158.8 71.6" fill="none" stroke="${c}" stroke-width="6" stroke-linecap="round"/><path d="M109.7 44L111.4 45.8L113.3 47.7L115.2 49.5L117.4 51.3L119.7 53.1L122.1 54.8L124.6 56.5L127.2 58.2L130 59.8L132.9 61.4L135.8 62.9L138.9 64.3L142 65.7L145.2 67.1L148.5 68.3L151.9 69.5L155.3 70.6L158.8 71.6" fill="none" stroke="#000" stroke-opacity=".38" stroke-width="6" stroke-linecap="round"/><path d="M104 48.9L106 51L108.1 53.1L110.3 55.1L112.7 57.1L115.1 59.1L117.8 61L120.5 62.8L123.3 64.6L126.3 66.3L129.4 68L132.5 69.6L135.7 71.2L139.1 72.6L142.5 74L146 75.4L149.5 76.6L153.1 77.8L156.8 78.8" fill="none" stroke="#000" stroke-opacity=".34" stroke-width="8" stroke-linecap="round"/><path d="M100.6 51.8L102.7 54.1L104.9 56.3L107.3 58.5L109.8 60.6L112.4 62.7L115.2 64.7L118 66.6L121 68.5L124.1 70.3L127.3 72L130.5 73.7L133.9 75.3L137.3 76.8L140.8 78.2L144.4 79.6L148.1 80.9L151.8 82.1L155.6 83.2" fill="none" stroke="${l}" stroke-opacity=".6" stroke-width="1"/><circle cx="105.6" cy="51.3" r="1.7" fill="#120c08"/><circle cx="112.3" cy="57.5" r="1.7" fill="#120c08"/><circle cx="120.2" cy="63.2" r="1.7" fill="#120c08"/><circle cx="129.1" cy="68.5" r="1.7" fill="#120c08"/><circle cx="138.9" cy="73.1" r="1.7" fill="#120c08"/><circle cx="149.4" cy="77.1" r="1.7" fill="#120c08"/><g fill="none" stroke-linecap="round"><path d="M114.8 45.7L116.5 50.6M120.9 50.9L123.6 55.9M128.3 55.9L131.7 60.8M136.6 60.5L140.7 65.2M145.8 64.6L150.6 69" stroke="#7d5d44" stroke-width="2.6"/><path d="M105.6 51.3Q110.9 47.4 114.6 45.2M112.3 57.5Q117.1 53 120.6 50.4M120.2 63.2Q124.6 58.3 127.8 55.4M129.1 68.5Q133 63.2 136.1 60M138.9 73.1Q142.4 67.5 145.3 64.2M149.4 77.1Q152.5 71.3 155.1 67.7" stroke="#05080c" stroke-opacity=".55" stroke-width="5"/><path d="M105.6 51.3Q110.9 47.4 114.6 45.2M112.3 57.5Q117.1 53 120.6 50.4M120.2 63.2Q124.6 58.3 127.8 55.4M129.1 68.5Q133 63.2 136.1 60M138.9 73.1Q142.4 67.5 145.3 64.2M149.4 77.1Q152.5 71.3 155.1 67.7" stroke="${l}" stroke-width="3.4"/><path d="M111.8 41C116.8 33 128.8 35 129.8 42C126.8 47 117.8 46 111.8 41C107.8 32 96.8 31 94.8 37C97.8 43 105.8 44 111.8 41M111.8 41C116.8 45 120.8 50 126.8 52M111.8 41C108.8 45 105.8 48 100.8 49" stroke="#05080c" stroke-opacity=".5" stroke-width="4"/><path d="M111.8 41C116.8 33 128.8 35 129.8 42C126.8 47 117.8 46 111.8 41C107.8 32 96.8 31 94.8 37C97.8 43 105.8 44 111.8 41M111.8 41C116.8 45 120.8 50 126.8 52M111.8 41C108.8 45 105.8 48 100.8 49" stroke="${l}" stroke-width="2.4" stroke-linejoin="round"/><path d="M110.2 40L113.6 42" stroke="${l}" stroke-width="4.6"/></g>
 <path d="M30 131l2 8h11l3-8zM51 132l2 7h11l3-7zM73 132l2 7h11l3-7zM95 132l2 7h11l3-7zM117 132l2 7h11l3-7zM139 132l2 7h11l3-7zM161 131l3 7 11-1 2-8zM183 128l5 6 10-4v-8zM203 119l6 5 8-7-3-6z" fill="#2a1e16"/>
 <path d="M17 90C6 101 4 121 14 130c4 4 9 5 16 5h128c34 0 55-9 66-25 4-7 0-12-7-12-32 5-62 5-94 2-36-3-70-16-106-10z" fill="${l}"/><path d="M17 90C6 101 4 121 14 130c4 4 9 5 16 5h128c34 0 55-9 66-25 4-7 0-12-7-12-32 5-62 5-94 2-36-3-70-16-106-10z" fill="url(#${k}m)"/>
 <path d="M18 91c36-5 70 7 105 11 32 3 62 3 94-2" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1.5"/><path d="M10 115c36-11 68 6 106 4 40-2 70-2 106-13" fill="none" stroke="${c}" stroke-opacity=".6" stroke-width="2.2"/><path d="M18 103c22-5 42 0 64 5M146 111c24 1 44 0 66-5" fill="none" stroke="#000" stroke-opacity=".22" stroke-width="1.5" stroke-linecap="round"/>
@@ -2261,7 +2262,10 @@ ${T('M107 107L88 43', 5.4, .6)}${T('M89 46L161 31', 4.6)}${T('M107 107L164 43', 
 <circle cx="107" cy="107" r="13.3" stroke="#d3dae0" stroke-width="2" stroke-dasharray="1.7 .9"/><circle cx="107" cy="107" r="10.6" stroke="#59636d" stroke-width="2.6"/><path d="M107 107l8 7M107 107l-9 5M107 107l1-11M107 107l-6-8" stroke="#59636d" stroke-width="3"/><path d="M107 107l12 20" stroke="#05070a" stroke-width="6" stroke-linecap="round"/><path d="M107 107l12 20" stroke="#6b757f" stroke-width="4.4" stroke-linecap="round"/><path d="M108 106l11.5 19.5" stroke="#dfe5ea" stroke-opacity=".7" stroke-width="1" stroke-linecap="round"/><path d="M113 129h14" stroke="#8d97a1" stroke-width="3.6" stroke-linecap="round"/></g><circle cx="107" cy="107" r="3.2" fill="#dfe5ea"/>`; },
 };
 let artNo = 0;
+let gearPhotos = store.get(LS.gphoto, {});     // eigene Fotos: Kennung → { h: Prüfsumme im Repo, data }
 function gearArt(it, cls) {
+  const ph = it.photo && gearPhotos[it.id];
+  if (ph) return h('img', { class: 'gart' + (cls ? ' ' + cls : ''), src: ph.data, alt: '' });
   const c = GEAR_COLORS[it.color] || GEAR_COLORS.silver, inner = (GEAR_ART[it.art] || GEAR_ART.road)(c[0], c[1], 'ga' + (++artNo));
   const el = document.importNode(new DOMParser().parseFromString('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 244 152">' + inner + '</svg>', 'image/svg+xml').documentElement, true);
   el.setAttribute('class', 'gart' + (cls ? ' ' + cls : '')); el.setAttribute('aria-hidden', 'true'); return el;
@@ -2288,6 +2292,7 @@ function gearDoc() {
   for (const x of gearOpen()) for (const c of x.changes) {
     const it = items.find(i => i.id === c.item);
     if (c.type === 'set' && it) ['odo_km', 'odo_date', 'color', 'retired'].forEach(k => { if (k in c) it[k] = c[k]; });
+    else if (c.type === 'photo' && it) it.photo = c.data ? 'lokal' : null;
     else if (c.type === 'every' && it) { const pt = it.parts.find(q => q.id === c.part); if (pt && c.act) pt.every_by = Object.assign({}, pt.every_by, { [c.act]: c.every_km }); else if (pt) pt.every_km = c.every_km; }
     else if (c.type === 'service' || c.type === 'unservice') {
       log = log.filter(e => !(e[0] === c.date && e[1] === c.item && e[2] === c.part && e[3] === c.act));
@@ -2296,8 +2301,6 @@ function gearDoc() {
   }
   return { items, log };
 }
-function partLog(pt) { return pt.log_of || pt.id; }      // Heißwachsbad liest die Einträge von „Kette nachwachsen“ mit
-function everyOf(pt, act) { return (pt.every_by || {})[act] || pt.every_km; }      // Intervall je Art der Wartung (Heiß- oder Flüssigwachs), sonst das des Teils
 function actName(pt, act) { return (pt.acts.find(a => a[0] === act) || ['', 'Erledigt'])[1]; }
 function gearItems(sport) { return gearDoc().items.filter(i => !i.retired && (!sport || i.sport === sport)); }
 function gearById(id) { return id ? gearDoc().items.find(i => i.id === id) || null : null; }
@@ -2315,21 +2318,33 @@ function gearStats() {
   const items = doc.items.map(it => {
     const use = all.filter(u => u.g === it.id), km = it.odo_km != null ? it.odo_km + sum(use.filter(u => u.d > (it.odo_date || ''))) : sum(use);
     const parts = (it.parts || []).map(pt => {
-      const log = doc.log.filter(e => e[1] === it.id && e[2] === partLog(pt) && pt.resets.includes(e[3])).reverse().sort((a, b) => b[0].localeCompare(a[0])), last = log.find(e => pt.resets.includes(e[3]));
+      const log = doc.log.filter(e => e[1] === it.id && e[2] === pt.id && pt.resets.includes(e[3])).reverse().sort((a, b) => b[0].localeCompare(a[0])), last = log.find(e => pt.resets.includes(e[3]));
       if (!last) return { pt, log, last: null, km: null, frac: 0, due: false, wet: false, every: pt.every_km };
-      const every = everyOf(pt, last[3]);
+      const every = pt.every_km;
       const since = use.filter(u => u.d > last[0] || (u.d === last[0] && !last[4])), k = sum(since.filter(u => pt.indoor || u.c !== 'indoor')), wet = !!pt.wet && since.some(u => u.c === 'wet');
+      if (pt.cycle) return Object.assign({ pt, log, last, every, wet, km: k, least: last[0] < first }, waxNext(pt, log, use, k, wet));
       return { pt, log, last, every, km: k, frac: k / every, due: wet || k >= every, wet, least: last[0] < first };
     });
     return { it, use, km, parts, last: use.length ? use[use.length - 1].d : null };
   });
   return { items, all, first };
 }
+function kmAfter(use, e) { return use.filter(u => u.d > e[0] || (u.d === e[0] && !e[4])).reduce((s, u) => s + u.km, 0); }
+function waxNext(pt, log, use, km, wet) {      // eine Runde: alle … km Flüssigwachs, nach … km Heißwachs; Regel wie wax_state in scripts/gear.py
+  const D = pt.every_by.drip, H = pt.every_by.hot, hot = log.find(e => e[3] === 'hot'), b = hot ? kmAfter(use, hot) : null, leftHot = hot ? H - b : null;
+  let left = D - km, next = 'drip';
+  if (hot && leftHot - Math.max(left, 0) < D / 2) { next = 'hot'; left = Math.min(left, leftHot); }
+  const plan = []; if (hot) for (let p = b + (wet ? 0 : Math.max(D - km, 0)); p < H - D / 2; p += D) plan.push(p);
+  return { next, left: wet ? 0 : left, leftHot, hot, sinceHot: b, plan, done: hot ? log.filter(e => e[3] === 'drip' && (e[0] > hot[0] || e[0] === hot[0])).map(e => b - kmAfter(use, e)).filter(p => p > 0) : [], frac: km / D, due: wet || left <= 0 };
+}
+function ridesFor(x, km) { const l = x.use.filter(u => u.km > 0).slice(-10); if (!l.length) return 0; return Math.max(1, Math.ceil(km / (l.reduce((a, u) => a + u.km, 0) / l.length))); }
+function countTxt(n, one, many) { return 'etwa ' + n + ' ' + (n === 1 ? one : many); }
 function gearDue(st) {
   const out = [];
   st.items.filter(x => !x.it.retired).forEach(x => {
     if (x.it.kind === 'shoe' && x.km >= x.it.max_km) out.push({ id: x.it.id, t: x.it.name + ' ersetzen', sub: Math.round(x.km) + ' km', it: x.it });
-    x.parts.filter(q => q.due && !x.parts.some(o => o.due && o.pt.log_of === q.pt.id)).forEach(q => out.push({ id: x.it.id, t: q.pt.due_label || q.pt.name + (/(wachsen|prüfen)$/.test(q.pt.name) ? '' : ' prüfen'), sub: q.wet ? 'nass gefahren' : Math.round(q.km) + ' km', ic: q.pt.icon }));
+    x.parts.filter(q => q.due).forEach(q => out.push(q.pt.cycle ? { id: x.it.id, t: actName(q.pt, q.next) + ' fällig', sub: q.wet ? 'nass gefahren' : Math.round(q.km) + ' km seit dem letzten Wachsen', ic: q.next === 'hot' ? 'flame' : 'drop' }
+      : { id: x.it.id, t: q.pt.name + (/(wachsen|prüfen)$/.test(q.pt.name) ? '' : ' prüfen'), sub: q.wet ? 'nass gefahren' : Math.round(q.km) + ' km', ic: q.pt.icon }));
   });
   return out;
 }
@@ -2364,9 +2379,21 @@ function gearHubTile() {
   return [h('div', { class: 'kicker sep' }, 'Ausrüstung'), h('button', { class: 'ptile', 'aria-label': 'Ausrüstung ansehen', onclick: () => openGear() },
     h('div', { class: 'garts grow' }, items.slice(0, 3).map(i => gearArt(i))), n ? h('span', { class: 'tag due' }, n + ' fällig') : null, icon('right', 'faint'))];
 }
-function shoeBar(x) {              // Balken bis zum Ende; Strich = ab hier prüfen
-  const it = x.it, cls = x.km >= it.max_km ? 'bad' : x.km >= it.check_km ? 'warn' : 'run', mk = pbar('gmark', 0, it.check_km / it.max_km * 100); mk.style.width = '2px';
-  return h('div', { class: 'gbar gearbar' }, pbar('gbar-f ' + cls, x.km / it.max_km * 100), mk);
+function shoeBar(x) {              // zwei Abschnitte: bis zum Check, danach bis zum Ersetzen
+  const a = x.it.check_km, b = x.it.max_km, seg = (cls, from, to) => { const el = h('div', { class: 'gbar' }, pbar('gbar-f ' + cls, Math.max(0, Math.min(1, (x.km - from) / (to - from))) * 100)); el.style.flexGrow = String(to - from); return el; };
+  return h('div', { class: 'shoebar' }, seg('run', 0, a), seg(x.km >= b ? 'bad' : 'warn', a, b));
+}
+function shoeState(x) {
+  const a = x.it.check_km, b = x.it.max_km, avg = x.use.length ? x.use.reduce((s, u) => s + u.km, 0) / x.use.length : 0, runs = (km) => avg ? countTxt(Math.max(1, Math.ceil(km / avg)), 'Lauf', 'Läufe') : '';
+  if (x.km >= b) return { cls: 'gbad', t: 'Ersetzen', short: 'ersetzen', sub: '' };
+  if (x.km >= a) return { cls: 'gwarn', t: 'Sohle prüfen', short: 'Sohle prüfen', sub: 'noch ' + Math.round(b - x.km) + ' km bis zum Ersetzen' };
+  return { cls: '', t: 'Noch ' + Math.round(a - x.km) + ' km bis zum Check', short: 'Check in ' + Math.round(a - x.km) + ' km', sub: runs(a - x.km) };
+}
+function shoeInfo(it) {
+  const row = (c, t, s) => h('div', { class: 'prow' }, h('i', { class: 'leg ' + c }), h('div', { class: 'grow' }, h('div', {}, t), h('div', { class: 'small muted' }, s)));
+  sheet('Was heißt der Balken?', h('div', { class: 'plist' }, row('run', '0 bis ' + it.check_km + ' km', 'Alles gut, einfach laufen.'),
+    row('warn', it.check_km + ' bis ' + it.max_km + ' km', 'Weiterlaufen ist in Ordnung. Ab und zu nachsehen: Profil glatt? Sohle schief? Fühlt er sich platt an?'),
+    row('bad', 'ab ' + it.max_km + ' km', 'Neues Paar besorgen.')), h('p', { class: 'small muted' }, 'Richtwerte: Brooks nennt 300 bis 500 Meilen, also etwa 480 bis 800 km.'));
 }
 function rotationCard(st) {
   const sh = st.items.filter(x => x.it.kind === 'shoe' && !x.it.retired); if (sh.length < 2) return null;
@@ -2383,10 +2410,10 @@ function rotationInfo() {
 function progGear() {
   const st = gearStats(), act = st.items.filter(x => !x.it.retired), old = st.items.filter(x => x.it.retired), free = st.all.filter(u => u.s === 'run' && !u.g).reverse();
   const shoe = (x) => h('button', { class: 'gcard gear', 'aria-label': x.it.brand + ' ' + x.it.name + ', ' + Math.round(x.km) + ' km', onclick: () => openGear(x.it.id) }, gearArt(x.it),
-    h('div', { class: 'grow' }, h('div', { class: 'gc-t' }, x.it.brand), h('div', { class: 'gc-n' }, h('strong', {}, x.it.name), h('span', { class: 'small muted' }, Math.round(x.km) + ' km')), shoeBar(x)), icon('right', 'faint'));
-  const bike = (x) => { const due = x.parts.filter(q => q.due).length, unk = x.parts.filter(q => !q.last).length;
+    h('div', { class: 'grow' }, h('div', { class: 'gc-t' }, x.it.brand), h('div', { class: 'gc-n' }, h('strong', {}, x.it.name), h('span', { class: 'small muted' }, Math.round(x.km) + ' km')), shoeBar(x), h('div', { class: 'small gsub ' + (shoeState(x).cls || 'muted') }, shoeState(x).short)), icon('right', 'faint'));
+  const bike = (x) => { const w = x.parts.find(q => q.pt.cycle), due = x.parts.filter(q => q.due && !q.pt.cycle).length;
     return h('button', { class: 'gcard gear', 'aria-label': x.it.brand + ' ' + x.it.name, onclick: () => openGear(x.it.id) }, gearArt(x.it),
-      h('div', { class: 'grow' }, h('div', { class: 'gc-t' }, x.it.brand), h('div', { class: 'gc-n wrap' }, h('strong', {}, x.it.name)), h('div', { class: 'pdots' }, x.parts.map(q => h('i', { class: !q.last ? '' : q.due ? 'warn' : 'on' })), h('span', { class: 'small ' + (due ? 'gwarn' : 'muted') }, due ? due + ' fällig' : unk ? unk + ' ohne Stand' : 'alles gut'))), icon('right', 'faint')); };
+      h('div', { class: 'grow' }, h('div', { class: 'gc-t' }, x.it.brand), h('div', { class: 'gc-n wrap' }, h('strong', {}, x.it.name)), w ? h('div', { class: 'small gsub ' + (w.due ? 'gwarn' : 'muted') }, waxShort(w)) : null, due ? h('div', { class: 'small gsub gwarn' }, due + (due === 1 ? ' Teil prüfen' : ' Teile prüfen')) : null), icon('right', 'faint')); };
   return h('div', { class: 'page' }, h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; render(); }, 'bare'), h('h1', { class: 'exname grow' }, 'Ausrüstung')),
     act.filter(x => x.it.kind === 'shoe').map(shoe), rotationCard(st),
     free.length && act.some(x => x.it.kind === 'shoe') ? h('button', { class: 'rowbtn', onclick: assignSheet }, icon('shoe'), h('span', { class: 'grow' }, 'Läufe zuordnen'), h('span', { class: 'tag' }, String(free.length)), icon('right', 'faint')) : null,
@@ -2404,6 +2431,19 @@ function setGear(u, id) {
   if (ses) { ses.gear = id; ses.edited_at = isoLocal(new Date()); saveLocal(ses); queue('inbox/app/sessions/' + ses.id + '.json', ses); gearFlush(); return; }
   sendGear([{ type: 'assign', date: u.d, sport: u.s, min: u.m != null ? Math.round(u.m * 10) / 10 : null, gear: id }]);
 }
+function shoeTicks(it) { const a = h('span', {}, it.check_km + ' prüfen'), b = h('span', {}, it.max_km + ' ersetzen'); a.style.width = (it.check_km / it.max_km * 100) + '%'; return h('div', { class: 'shoeticks small muted' }, a, b); }
+function waxShort(q) { return !q.last ? 'Wann zuletzt gewachst?' : actName(q.pt, q.next) + (q.due ? ' fällig' : ' in ' + Math.ceil(q.left) + ' km'); }
+function waxCard(x, q) {           // eine Anzeige: was als Nächstes dran ist, wann, und wo in der Runde die Kette steht
+  const open = () => partSheet(x.it.id, q.pt.id);
+  if (!q.last) return h('button', { class: 'tile wide', onclick: open }, h('span', { class: 'badge-ic ride' }, icon('drop')), h('div', { class: 'grow' }, h('div', {}, q.pt.name), h('div', { class: 'small muted' }, 'Wann zuletzt?')), icon('right', 'faint'));
+  const H = q.pt.every_by.hot, at = (cls, km, ic) => { const el = h('i', { class: 'wmark ' + cls }, icon(ic)); el.style.left = Math.max(3, Math.min(97, km / H * 100)) + '%'; return el; };
+  return h('button', { class: 'waxcard' + (q.due ? ' due' : ''), 'aria-label': waxShort(q) + ', eintragen', onclick: open },
+    h('div', { class: 'row' }, h('span', { class: 'badge-ic ' + (q.due ? 'warnb' : 'ride') }, icon(q.next === 'hot' ? 'flame' : 'drop')), h('div', { class: 'grow' }, h('div', { class: 'kicker' }, 'Nächstes Wachsen'), h('div', { class: 'wx-t' }, actName(q.pt, q.next))),
+      h('div', { class: 'wx-n' }, q.due ? h('strong', { class: 'gwarn' }, 'jetzt') : [h('strong', {}, String(Math.ceil(q.left))), ' km'], h('div', { class: 'small muted' }, q.due ? (q.wet ? 'nass gefahren' : Math.round(-q.left) + ' km drüber') : countTxt(ridesFor(x, q.left), 'Fahrt', 'Fahrten')))),
+    q.hot ? [h('div', { class: 'wxbar' }, pbar('wxfill', Math.min(1, q.sinceHot / H) * 100), q.done.map(p => at('done', p, 'drop')), q.plan.map((p, i) => at(i || q.next === 'hot' ? '' : 'nx', p, 'drop')), at(q.next === 'hot' ? 'nx hot' : 'hot', H, 'flame')),
+      h('div', { class: 'row spread small muted' }, h('span', {}, 'Heißwachs ' + shortDate(q.hot[0])), h('span', {}, q.leftHot > 0 ? 'Heißwachs in ' + Math.round(q.leftHot) + ' km' : 'Heißwachs fällig'))]
+      : h('div', { class: 'small muted' }, 'Heißwachs noch nicht eingetragen'));
+}
 function progGearItem() {
   const st = gearStats(), x = st.items.find(q => q.it.id === prog.gear);
   if (!x) { prog.lvl = 'gear'; return progGear(); }
@@ -2411,41 +2451,97 @@ function progGearItem() {
   const head = [h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'gear'; render(); }, 'bare'), h('span', { class: 'grow' }), iconBtn('sliders', 'Einstellen', () => gearSheet(x), 'bare')),
     h('div', { class: 'ghero' }, gearArt(it), h('div', { class: 'kicker' }, it.brand), h('h1', { class: 'exname' }, it.name), it.use ? h('div', { class: 'small muted' }, it.use) : null)];
   if (shoe) return h('div', { class: 'page' }, head,
-    h('div', { class: 'stat center' }, h('span', { class: 'num' }, String(Math.round(x.km))), h('span', { class: 'unit' }, 'km')), shoeBar(x),
-    h('div', { class: 'row spread small muted barl' }, h('span', {}, x.km >= it.max_km ? 'Ersetzen' : x.km >= it.check_km ? 'Sohle und Dämpfung prüfen' : 'prüfen ab ' + it.check_km), h('span', {}, it.max_km + ' km')),
+    h('div', { class: 'stat center' }, h('span', { class: 'num' }, String(Math.round(x.km))), h('span', { class: 'unit' }, 'km')), shoeBar(x), shoeTicks(it),
+    h('button', { class: 'tile wide gstate', 'aria-label': shoeState(x).t + ', Erklärung', onclick: () => shoeInfo(it) }, h('div', { class: 'grow' }, h('div', { class: shoeState(x).cls }, shoeState(x).t), shoeState(x).sub ? h('div', { class: 'small muted' }, shoeState(x).sub) : null), icon('info', 'faint')),
     it.odo_km == null ? h('button', { class: 'pill wide mto', onclick: () => gearSheet(x) }, icon('note'), 'Bisherige km eintragen') : null,
     x.use.length ? [h('div', { class: 'metas center' }, chip('run', x.use.length + (x.use.length === 1 ? ' Lauf' : ' Läufe')), chip('route', 'Ø ' + deNum(Math.round(x.use.reduce((a, u) => a + u.km, 0) / x.use.length * 10) / 10) + ' km')),
       h('div', { class: 'kicker sep' }, 'Zuletzt'), h('div', { class: 'plist' }, x.use.slice(-6).reverse().map(u => h('button', { class: 'prow', onclick: () => openEntry(u, u.d) }, h('span', { class: 'grow' }, weekday(u.d) + ' ' + shortDate(u.d)), h('span', { class: 'small muted' }, deNum(Math.round(u.km * 10) / 10) + ' km'), icon('right', 'faint'))))] : null);
   return h('div', { class: 'page' }, head, h('div', { class: 'metas center' }, chip('route', (it.odo_km == null ? '≥ ' : '') + Math.round(x.km) + ' km')),
-    h('div', { class: 'plist' }, x.parts.map(q => h('button', { class: 'prow part', 'aria-label': q.pt.name + (q.last ? ', ' + Math.round(q.km) + ' von ' + q.every + ' km' : ', Stand unbekannt'), onclick: () => partSheet(it.id, q.pt.id) },
-      miniRing(q.wet ? 1 : q.frac, icon(q.pt.icon), !q.last ? 'none' : q.due ? 'due' : 'ride'), h('div', { class: 'grow' }, h('div', {}, q.pt.name), h('div', { class: 'small ' + (q.due ? 'gwarn' : 'muted') }, !q.last ? 'Wann zuletzt?' : q.wet ? 'nass gefahren' : (q.least ? '≥ ' : '') + Math.round(q.km) + ' / ' + q.every + ' km' + (q.pt.every_by ? ' · ' + actName(q.pt, q.last[3]) : ''))), icon('right', 'faint')))));
+    x.parts.filter(q => q.pt.cycle).map(q => waxCard(x, q)),
+    h('div', { class: 'plist' }, x.parts.filter(q => !q.pt.cycle).map(q => h('button', { class: 'prow part', 'aria-label': q.pt.name + (q.last ? ', ' + Math.round(q.km) + ' von ' + q.every + ' km' : ', Stand unbekannt'), onclick: () => partSheet(it.id, q.pt.id) },
+      miniRing(q.wet ? 1 : q.frac, icon(q.pt.icon), !q.last ? 'none' : q.due ? 'due' : 'ride'), h('div', { class: 'grow' }, h('div', {}, q.pt.name, q.pt.sub ? h('span', { class: 'muted' }, ' · ' + q.pt.sub) : null), h('div', { class: 'small ' + (q.due ? 'gwarn' : 'muted') }, !q.last ? 'Wann zuletzt?' : q.wet ? 'nass gefahren' : (q.least ? '≥ ' : '') + Math.round(q.km) + ' / ' + q.every + ' km')), icon('right', 'faint')))));
 }
 function gearSheet(x) {            // Kilometerstand, Farbe, ausmustern
   const it = x.it, d = { km: Math.round(x.km), color: it.color }, box = h('div', {});
-  const draw = () => box.replaceChildren(h('div', {}, h('div', { class: 'ghero sm' }, gearArt({ art: it.art, color: d.color })),
+  const draw = () => box.replaceChildren(h('div', {}, h('div', { class: 'ghero sm' }, gearArt(Object.assign({}, it, { color: d.color }))),
     stepper('route', 'km gesamt bis heute', String(d.km), () => { d.km = Math.max(0, d.km - 10); draw(); }, () => { d.km += 10; draw(); }, (v) => { if (v != null && v >= 0) d.km = Math.round(v); draw(); }),
-    h('div', { class: 'swatches', role: 'group', 'aria-label': 'Farbe' }, Object.keys(GEAR_COLORS).map(k => { const b = h('button', { class: 'swatch' + (d.color === k ? ' on' : ''), 'aria-label': GEAR_COLORS[k][2], 'aria-pressed': d.color === k ? 'true' : 'false', onclick: () => { d.color = k; draw(); } }); b.style.background = GEAR_COLORS[k][0]; return b; })),
+    h('div', { class: 'row gphoto' }, photoButton(it), it.photo ? h('button', { class: 'pill', onclick: () => { closeSheet(); sendGear([{ type: 'photo', item: it.id, data: null }]); render(); } }, icon('trash'), 'Foto weg') : null),
+    it.photo ? null : h('div', { class: 'swatches', role: 'group', 'aria-label': 'Farbe' }, Object.keys(GEAR_COLORS).map(k => { const b = h('button', { class: 'swatch' + (d.color === k ? ' on' : ''), 'aria-label': GEAR_COLORS[k][2], 'aria-pressed': d.color === k ? 'true' : 'false', onclick: () => { d.color = k; draw(); } }); b.style.background = GEAR_COLORS[k][0]; return b; })),
     h('button', { class: 'primary', 'aria-label': 'Speichern', onclick: () => { const c = { type: 'set', item: it.id }; if (d.km !== Math.round(x.km)) { c.odo_km = d.km; c.odo_date = today(); } if (d.color !== it.color) c.color = d.color;
       closeSheet(); if (Object.keys(c).length > 2) { sendGear([c]); toast('Gemerkt'); } render(); } }, icon('check')),
     h('p', { class: 'center' }, h('button', { class: 'link' + (it.retired ? '' : ' danger'), onclick: (ev) => { const b = ev.currentTarget; if (!it.retired && !b.dataset.sure) { b.dataset.sure = '1'; b.replaceChildren('Wirklich ausmustern?'); return; }
       closeSheet(); sendGear([{ type: 'set', item: it.id, retired: it.retired ? null : today() }]); render(); } }, it.retired ? 'Wieder benutzen' : 'Ausmustern'))));
   draw(); sheet(it.name, box);
 }
+function photoButton(it) {
+  const inp = h('input', { type: 'file', accept: 'image/*', class: 'hidefile', 'aria-label': 'Eigenes Foto wählen' });
+  inp.addEventListener('change', async () => { const f = inp.files && inp.files[0]; if (!f) return; try { photoSheet(it, await createImageBitmap(f)); } catch (e) { toast('Dieses Bild kann ich nicht öffnen'); } });
+  return h('label', { class: 'pill wide' }, icon('camera'), it.photo ? 'Neues Foto' : 'Eigenes Foto', inp);
+}
+async function syncPhotos() {      // Fotos liegen einzeln im Repo und werden nur geladen, wenn sich die Prüfsumme ändert
+  const items = ((appdata && appdata.gear) || {}).items || [], busy = new Set([].concat(...gearOpen().map(x => x.changes)).filter(c => c.type === 'photo').map(c => c.item)); let dirty = false;
+  for (const it of items) {
+    if (busy.has(it.id)) continue;
+    if (!it.photo) { if (gearPhotos[it.id]) { delete gearPhotos[it.id]; dirty = true; } continue; }
+    if (gearPhotos[it.id] && gearPhotos[it.id].h === it.photo) continue;
+    try { gearPhotos[it.id] = { h: it.photo, data: (await getJson('data/gear_photos/' + it.id + '.json')).data }; dirty = true; } catch (e) { /* beim nächsten Abgleich wieder */ }
+  }
+  if (dirty) { store.set(LS.gphoto, gearPhotos); if (view === 'exercises' && document.getElementById('sheet').hidden) render(); }
+}
+/* Freistellen auf dem Gerät: vom Rand aus wird alles entfernt, was dem Hintergrund ähnelt; das größte Stück bleibt stehen.
+   Beim Rad verschwinden auch eingeschlossene Flächen (Rahmendreieck, zwischen den Speichen). */
+function cutout(bmp, o) {
+  const s = Math.min(1, 720 / Math.max(bmp.width, bmp.height)), W = Math.max(1, Math.round(bmp.width * s)), H = Math.max(1, Math.round(bmp.height * s)), c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d', { willReadFrequently: true }); if (o.flip) { g.translate(W, 0); g.scale(-1, 1); } g.drawImage(bmp, 0, 0, W, H); g.setTransform(1, 0, 0, 1, 0, 0);
+  let x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1;
+  if (o.cut) {
+    const im = g.getImageData(0, 0, W, H), a = im.data, n = W * H, bg = new Uint8Array(n), st = new Int32Array(n), far = 14 + o.tol * 11, near = 5 + o.tol * 1.6;
+    const rim = []; for (let x = 0; x < W; x += 3) rim.push(x, (H - 1) * W + x); for (let y = 0; y < H; y += 3) rim.push(y * W, y * W + W - 1);
+    const med = [0, 1, 2].map(k => { const v = rim.map(i => a[i * 4 + k]).sort((p, q) => p - q); return v[v.length >> 1]; });
+    const dm = (i) => Math.hypot(a[i * 4] - med[0], a[i * 4 + 1] - med[1], a[i * 4 + 2] - med[2]), dn = (i, j) => Math.hypot(a[i * 4] - a[j * 4], a[i * 4 + 1] - a[j * 4 + 1], a[i * 4 + 2] - a[j * 4 + 2]);
+    let top = 0; const grow = (lim) => { while (top) { const i = st[--top], x = i % W; for (const j of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < n && !bg[j] && dm(j) < lim && dn(i, j) < near * 2) { bg[j] = 1; st[top++] = j; } } };
+    rim.forEach(i => { if (!bg[i] && dm(i) < far * 1.5) { bg[i] = 1; st[top++] = i; } }); grow(far);
+    if (o.holes) for (let i = 0; i < n; i++) if (!bg[i] && dm(i) < far * 0.6) { bg[i] = 1; st[top++] = i; grow(far * 0.6); }
+    const lab = new Int32Array(n); let best = 0, bestN = 0, id = 0;
+    for (let i = 0; i < n; i++) if (!bg[i] && !lab[i]) { id++; let cnt = 0; lab[i] = id; st[top++] = i; while (top) { const k = st[--top], x = k % W; cnt++; for (const j of [x ? k - 1 : -1, x < W - 1 ? k + 1 : -1, k - W, k + W]) if (j >= 0 && j < n && !bg[j] && !lab[j]) { lab[j] = id; st[top++] = j; } } if (cnt > bestN) { bestN = cnt; best = id; } }
+    if (bestN < n * 0.01) return null;
+    x0 = W; y0 = H; x1 = 0; y1 = 0; const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && lab[y * W + x] === best ? 1 : 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = on(x, y); if (k) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      a[(y * W + x) * 4 + 3] = k ? Math.round(255 * Math.min(1, (on(x - 1, y) + on(x + 1, y) + on(x, y - 1) + on(x, y + 1) + 1) / 5)) : 0; }      // Kante einen Pixel weich
+    g.putImageData(im, 0, 0);
+  }
+  const out = document.createElement('canvas'); out.width = 488; out.height = 304; const q = out.getContext('2d'), w = x1 - x0 + 1, hh = y1 - y0 + 1, pad = o.cut ? 8 : 0, z = (o.cut ? Math.min : Math.max)((488 - 2 * pad) / w, (304 - 2 * pad) / hh);
+  q.imageSmoothingQuality = 'high'; if (!o.cut) { q.beginPath(); q.roundRect(0, 0, 488, 304, 40); q.clip(); } q.drawImage(c, x0, y0, w, hh, (488 - w * z) / 2, o.cut ? 304 - pad - hh * z : (304 - hh * z) / 2, w * z, hh * z);
+  return out;
+}
+function photoSheet(it, bmp) {
+  const d = { cut: true, tol: 4, flip: false, holes: it.kind === 'bike' }, box = h('div', {});
+  const draw = () => { const out = cutout(bmp, d); if (out) out.className = 'photoprev';
+    box.replaceChildren(h('div', {}, h('div', { class: 'ghero' }, out || h('p', { class: 'muted' }, 'Nichts übrig. Stärke verringern.')),
+      h('div', { class: 'seg mto' }, [[true, 'Freigestellt'], [false, 'Ganzes Bild']].map(([v, l]) => h('button', { class: 'segb' + (d.cut === v ? ' on' : ''), 'aria-pressed': d.cut === v ? 'true' : 'false', onclick: () => { d.cut = v; draw(); } }, l))),
+      d.cut ? stepper('sliders', 'Hintergrund entfernen', String(d.tol), () => { d.tol = Math.max(1, d.tol - 1); draw(); }, () => { d.tol = Math.min(12, d.tol + 1); draw(); }, (v) => { if (v) d.tol = Math.max(1, Math.min(12, Math.round(v))); draw(); }) : null,
+      h('button', { class: 'pill wide', onclick: () => { d.flip = !d.flip; draw(); } }, icon('swap'), 'Spiegeln'),
+      h('button', { class: 'primary', disabled: !out, onclick: () => { let data = out.toDataURL('image/webp', 0.86); if (!/^data:image\/webp/.test(data)) data = out.toDataURL('image/png'); if (data.length > 390000) { toast('Bild zu groß'); return; }
+        gearPhotos[it.id] = { h: null, data }; store.set(LS.gphoto, gearPhotos); sendGear([{ type: 'photo', item: it.id, data }]); closeSheet(); render(); flash('check', 'Foto gespeichert'); } }, icon('check'), 'Übernehmen'),
+      h('p', { class: 'small muted center' }, 'Am besten von der Seite, vor hellem, leerem Hintergrund.'))); };
+  draw(); sheet(it.name, box);
+}
 function partSheet(id, pid) {      // Wartung eintragen: Tag, vor oder nach der Fahrt, was gemacht wurde
   const get = () => { const st = gearStats(), x = st.items.find(q => q.it.id === id); return { x, q: x.parts.find(r => r.pt.id === pid) }; };
-  const d = { date: today(), after: null }, box = h('div', {});
+  const d = { date: today(), after: null, more: false }, box = h('div', {});
   const draw = () => { const { x, q } = get(), pt = q.pt, ride = x.use.some(u => u.d === d.date), after = ride && d.after !== false;
     const inp = h('input', { type: 'date', max: today(), value: d.date, 'aria-label': 'Datum' }); inp.addEventListener('change', () => { if (inp.value && inp.value <= today()) { d.date = inp.value; d.after = null; } draw(); });
-    const service = (act, label) => { sendGear([{ type: 'service', item: id, part: partLog(pt), act, date: d.date, after_ride: after }]); closeSheet(); render(); flash('check', label); };
+    const service = (act, label) => { sendGear([{ type: 'service', item: id, part: pt.id, act, date: d.date, after_ride: after }]); closeSheet(); render(); flash('check', label); };
     const every = (n, act) => { const c = { type: 'every', item: id, part: pid, every_km: Math.max(50, Math.min(50000, n)) }; if (act) c.act = act; sendGear([c]); draw(); };
     const steps = (label, km, act) => stepper('repeat', label, String(km), () => every(km - 50, act), () => every(km + 50, act), (v) => { if (v) every(Math.round(v), act); else draw(); });
     box.replaceChildren(h('div', {}, h('div', { class: 'fact soft' }, icon('info'), h('span', {}, pt.hint)),
       h('div', { class: 'seg mto' }, [[today(), 'Heute'], [addDays(today(), -1), 'Gestern']].map(([v, l]) => h('button', { class: 'segb' + (d.date === v ? ' on' : ''), 'aria-pressed': d.date === v ? 'true' : 'false', onclick: () => { d.date = v; d.after = null; draw(); } }, l))), inp,
       ride ? h('div', { class: 'seg mto' }, [[true, 'nach der Fahrt'], [false, 'vor der Fahrt']].map(([v, l]) => h('button', { class: 'segb' + (after === v ? ' on' : ''), 'aria-pressed': after === v ? 'true' : 'false', onclick: () => { d.after = v; draw(); } }, l))) : null,
-      h('div', { class: pt.every_by ? 'waxacts' : '' }, pt.acts.map(([a, l, ic], i) => h('button', { class: 'primary' + (i && !pt.every_by ? ' quiet' : ''), onclick: () => service(a, l) }, icon(ic || (i ? 'refresh' : 'check')), l))),
-      pt.every_by ? pt.acts.map(([a, l]) => steps('Nach ' + l + ' (km)', everyOf(pt, a), a)) : steps('Intervall in km', pt.every_km),
+      pt.cycle && q.last ? h('div', { class: 'kicker sep' }, q.due ? 'Jetzt dran: ' + actName(pt, q.next) : 'Was hast du gemacht?') : null,
+      h('div', { class: pt.cycle ? 'waxacts' : '' }, pt.acts.map(([a, l, ic], i) => h('button', { class: 'primary' + ((pt.cycle ? q.last && q.next !== a : i) ? ' quiet' : ''), onclick: () => service(a, l) }, icon(ic || (i ? 'refresh' : 'check')), l))),
+      !d.more ? h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => { d.more = true; draw(); } }, 'Intervall ändern')) : pt.cycle ? [steps('Flüssigwachs alle (km)', pt.every_by.drip, 'drip'), steps('Heißwachs nach (km)', pt.every_by.hot, 'hot')] : steps('Intervall in km', pt.every_km),
       q.log.length ? [h('div', { class: 'kicker sep' }, 'Bisher'), h('div', { class: 'plist' }, q.log.slice(0, 6).map(e => h('div', { class: 'prow' }, h('span', { class: 'grow' }, actName(pt, e[3])), h('span', { class: 'small muted' }, shortDate(e[0]) + e[0].slice(2, 4)),
-        iconBtn('trash', 'Eintrag löschen', (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); toast('Nochmal tippen zum Löschen'); return; } sendGear([{ type: 'unservice', item: id, part: partLog(pt), act: e[3], date: e[0] }]); draw(); }, 'bare sm'))))] : null)); };
+        iconBtn('trash', 'Eintrag löschen', (ev) => { const b = ev.currentTarget; if (!b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); toast('Nochmal tippen zum Löschen'); return; } sendGear([{ type: 'unservice', item: id, part: pt.id, act: e[3], date: e[0] }]); draw(); }, 'bare sm'))))] : null)); };
   draw(); sheet(get().q.pt.name, box);
 }
 
