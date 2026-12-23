@@ -936,3 +936,54 @@ body[data-view="year"] { padding-bottom: env(safe-area-inset-bottom); touch-acti
 .maplbl.r0 span { font-size: 13px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: #a3acb5; }
 .maplbl.r1 span { font-size: 12px; color: #8f98a1; }
 .osmdim { filter: grayscale(1) invert(1) brightness(.72) contrast(.9); }
+
+/* Aufzeichnung: Karte, Kurve, Soll/Ist, Kilometer, Kacheln */
+.recx { margin-bottom: 14px; }
+.reccard { background: var(--card); border-radius: 26px; overflow: hidden; padding-bottom: 14px; }
+.reccard .routecard { border-radius: 26px 26px 0 0; margin: 0; }
+.reccard.big { background: none; border-radius: 0; overflow: visible; padding: 0; }
+.reccard > :not(.routecard):not(.routemap) { margin-left: 16px; margin-right: 16px; }
+.reccard.big > :not(.routecard):not(.routemap) { margin-left: 0; margin-right: 0; }
+.reccard .recseg { margin-top: 14px; margin-bottom: 10px; }
+.reccard .segb:not(.on) { background: var(--card2); }
+.routemap.big { height: min(37vh, 380px); }
+.panel > .metas:has(+ .recx) { margin: 10px 0 12px; }
+.recread { display: flex; align-items: baseline; gap: 6px; min-height: 30px; }
+.reccard > .recread:first-child { padding-top: 14px; }
+.recread strong { font-size: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.recread .u { color: var(--muted); font-size: 13px; font-weight: 600; }
+.recread .at { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.chart.reccurve { display: block; overflow: visible; touch-action: pan-y; cursor: crosshair; margin: 2px 0 6px; }
+.reccurve .elev { fill: var(--card2); }
+.reccurve .band { fill: var(--accent); opacity: .11; }
+.reccurve .lim { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 4; }
+.reccurve .lim.hard { stroke: var(--bad); opacity: .75; }
+.reccurve .rl { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.reccurve .lbl.end { paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
+.reccurve .hair { stroke: var(--muted); stroke-width: 1; }
+.reccurve .hdot { stroke: var(--text); stroke-width: 2; }
+.rc-under { background: #5aa9ff; } .rc-in { background: var(--accent); } .rc-over { background: var(--warn); } .rc-limit { background: var(--bad); }
+.rt-under { color: #5aa9ff; } .rt-in { color: var(--accent); } .rt-over { color: var(--warn); } .rt-limit { color: var(--bad); }
+.rrange .zbar { gap: 2px; background: none; margin: 6px 0 8px; } .rrange .zbar i { border-radius: 3px; min-width: 3px; }
+.rleg { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--muted); }
+.rleg b { color: var(--text); font-weight: 600; margin-left: 5px; }
+.rramp { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; margin: 6px 0 6px; } .rramp svg { flex: 1; height: 100%; }
+.recx .pcard { margin-top: 10px; }
+.recgoal .grow2 { display: flex; align-items: center; gap: 10px; min-height: 46px; }
+.recgoal .grow2 .ic { width: 20px; height: 20px; color: var(--muted); flex: none; }
+.recgoal .grow2 .ic.gs { width: 16px; height: 16px; } .recgoal .ic.gs.rt-in { color: var(--accent); } .recgoal .ic.gs.rt-over { color: var(--warn); } .recgoal .ic.gs.rt-limit { color: var(--bad); } .recgoal .ic.gs.rt-under { color: #5aa9ff; }
+.recgoal .gl { width: 74px; font-size: 13px; color: var(--muted); flex: none; }
+.recgoal .sibar { flex: 1; min-width: 0; height: auto; overflow: visible; }
+.sibar .tr { fill: var(--line); } .sibar .bd { fill: var(--accent); opacity: .38; } .sibar .mx { stroke: var(--bad); stroke-width: 2; stroke-linecap: round; }
+.sibar circle { stroke: var(--card); stroke-width: 2; } .panel .sibar circle { stroke: var(--card2); }
+.sibar text { font-size: 9.5px; fill: var(--muted); text-anchor: middle; }
+.recgoal .gv { width: 62px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; flex: none; white-space: nowrap; } .recgoal .gv i { font-style: normal; font-weight: 500; font-size: 12px; color: var(--muted); }
+.chart.recsp { margin: 10px 0 0; } .recsp .base { stroke: var(--faint); stroke-width: 1; }
+.recsp .sb { fill: var(--run); opacity: .55; } .recsp.ride .sb { fill: var(--ride); } .recsp .sb.hi { opacity: 1; }
+.recsp .lbl.v { fill: var(--text); font-size: 11px; font-weight: 600; } .recsp .lbl.hr { font-size: 9.5px; }
+.itiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; } .itiles.n1 { grid-template-columns: 1fr; }
+.itiles.n3 > :last-child { grid-column: 1 / -1; }
+.itile { background: var(--card); border-radius: var(--radius); padding: 14px 16px; text-align: left; display: flex; flex-direction: column; gap: 4px; min-width: 0; } .panel .itile { background: var(--card2); }
+.itile .ic { width: 20px; height: 20px; color: var(--muted); } .itile .ic.faint { width: 16px; height: 16px; color: var(--faint); }
+.itile .iv { font-size: 24px; font-weight: 700; letter-spacing: -.02em; margin-top: 4px; } .itile .iv i { font-style: normal; font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 5px; }
+.idrift { font-size: 13px; color: var(--muted); } .iform { justify-content: space-between; }

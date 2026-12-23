@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.28.0';
+const APP_VERSION = '0.29.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -874,7 +874,7 @@ function syncDot() {
 function hintIcon(l) { const t = (l || '').toLowerCase(); return /schulter|ellbogen|arm/.test(t) ? 'g_shoulders' : /knie|bein|wade|achilles/.test(t) ? 'g_legs' : /readiness|energie|schlaf|check-in/.test(t) ? 'gauge' : /48|last|erhol/.test(t) ? 'flame' : /supers/.test(t) ? 'swap' : /lauf|gate|spike/.test(t) ? 'run' : /zeit|dauer|pause/.test(t) ? 'clock' : /puls|hf|zone/.test(t) ? 'pulse' : 'info'; }
 function hintState(t) { return /(→|:)\s*(grün|gruen)/i.test(t) ? 'ok' : /(→|:)\s*gelb/i.test(t) ? 'warn' : /(→|:)\s*rot/i.test(t) ? 'bad' : ''; }
 function fold(ic, label, text, state, open) {
-  return h('details', { class: 'fold', open: !!open }, h('summary', {}, icon(ic), h('span', { class: 'grow' }, label), state ? h('i', { class: 'sdot ' + state }) : null, icon('down', 'chev')), typeof text === 'string' ? h('p', {}, text) : h('div', { class: 'foldb' }, text));
+  return h('details', { class: 'fold', 'data-l': label.toLowerCase(), open: !!open }, h('summary', {}, icon(ic), h('span', { class: 'grow' }, label), state ? h('i', { class: 'sdot ' + state }) : null, icon('down', 'chev')), typeof text === 'string' ? h('p', {}, text) : h('div', { class: 'foldb' }, text));
 }
 function hintsSheet(src) {
   const intro = (src.intro || '').trim(), cut = intro.search(/[.!?]\s/), head = cut > 0 ? intro.slice(0, cut + 1) : intro, rest = cut > 0 ? intro.slice(cut + 2) : '';
@@ -1919,13 +1919,14 @@ function viewDone() {
   if (!ses) return viewHome();
   const sport = ses.sport || 'strength', exs = ses.exercises || [], waiting = outbox().some(x => x.path.endsWith('/' + ses.id + '.json'));
   const edit = () => summarySheet(ses), pain = Object.keys(ses.pain || {}).filter(k => ses.pain[k] > 0);
+  const en = dayEntries(ses.date).find(x => x.id === ses.id) || {}, min = en.f && en.m != null ? en.m : ses.duration_min, km = en.f && en.k != null ? en.k : ses.distance_km;      // mit Aufzeichnung gelten deren Werte
   return h('div', { class: 'page' },
     h('div', { class: 'row spread' }, iconBtn('left', 'Zurück', () => { clearTimeout(editTimer); flush(); show(doneBack, 'done:' + ses.id); }, 'bare'), waiting ? chip('cloud', 'wartet', 'warnc') : null, iconBtn('note', 'Angaben korrigieren', edit, 'bare')),
     h('div', { class: 'pvcard done', 'data-vt': 'done:' + ses.id }, h('div', { class: 'row' }, h('span', { class: 'badge-ic ok' }, icon('check')), h('div', { class: 'grow' }, h('div', { class: 'kicker' }, weekday(ses.date) + ' ' + shortDate(ses.date) + (ses.edited_at ? ' · korrigiert' : '')), titleKids(ses.title, 'exname', 'h1'))),
-    h('div', { class: 'metas' }, chip('clock', ses.duration_min != null ? Math.round(ses.duration_min) + '′' : '–', '', edit), ses.distance_km ? chip(SPORT[sport][0], deNum(ses.distance_km) + ' km', '', edit) : null, chip('bolt', ses.srpe != null ? deNum(ses.srpe) : '–', '', edit),
+    h('div', { class: 'metas' }, chip('clock', min != null ? Math.round(min) + '′' : '–', '', edit), km ? chip(SPORT[sport][0], deNum(km) + ' km', '', edit) : null, chip('bolt', ses.srpe != null ? deNum(ses.srpe) : '–', '', edit),
       (() => { const it = gearById(gearOfSes(ses)); return it ? h('button', { class: 'meta gchipart', 'aria-label': 'Ausrüstung: ' + it.name, onclick: edit }, gearArt(it, 'xs'), it.name) : sport === 'run' && gearItems('run').length && !ses.gear ? chip('shoe', 'Schuh?', 'warnc', edit) : null; })(),
       pain.map(k => chip('pulse', compLabel(k) + ' ' + ses.pain[k], 'warnc', edit)))),
-    (() => { const en = dayEntries(ses.date).find(x => x.id === ses.id); return en && en.tr ? routeCard(en, ses.date) : null; })(),
+    en.tr ? recBlock(en, ses.date, false, true, (doc) => { if (Object.keys(doc.goal || {}).some(k => k !== 'hard')) document.querySelectorAll('#app .fold[data-l="soll/ist"]').forEach(f => f.remove()); }) : null,       // die Grafik ersetzt den Textabsatz
     ((ses.app && ses.app.highlights) || []).length ? h('div', { class: 'hls' }, ses.app.highlights.map(t => h('div', { class: 'hl' }, h('span', { class: 'hl-ic' }, icon('star')), h('div', { class: 'grow hl-t' }, t)))) : null,
     ses.note ? h('p', { class: 'muted' }, ses.note) : null,
     exs.map(e => h('div', { class: 'pcard' },
@@ -3220,6 +3221,7 @@ function sportSessions(sport) {    // Messwerte je Einheit aus dem Repo (cockpit
   else if (sport === 'ride' && en.rides) en.rides.forEach(r => out.push({ d: r[0], km: r[1], min: r[2], hr: r[3] || null, w: r[4] || null }));
   const have = new Set(out.map(x => x.d));
   for (const d of allDates()) if (!have.has(d)) dayEntries(d).forEach(x => { if (x.s === sport && (x.m || x.k)) out.push({ d, km: x.k != null ? x.k : null, min: x.m != null ? x.m : null, hr: null }); });
+  if (sport === 'run') out.forEach(x => { const e = dayEntries(x.d).find(y => y.s === 'run' && y.fo); if (e) x.fo = 3600 / e.fo; });
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
 function progSport() {
@@ -3229,11 +3231,11 @@ function progSport() {
   const wk = [], lab = [];
   for (let i = 11; i >= 0; i--) { const from = addDays(mon, -7 * i), to = addDays(from, 6); wk.push(ses.filter(x => x.d >= from && x.d <= to).reduce((a, x) => a + (run ? (x.km || 0) : (x.min || 0) / 60), 0)); lab.push('KW ' + isoWeek(from)); }
   const wfmt = (v) => deNum(Math.round(v * 10) / 10) + (run ? ' km' : ' h'), avg4 = wk.slice(-5, -1).reduce((a, b) => a + b, 0) / 4;
-  const metrics = run ? [['pace', 'Pace'], ['hr', 'Puls'], ['km', 'Distanz']] : [['w', 'Leistung'], ['hr', 'Puls'], ['min', 'Dauer']];
+  const metrics = run ? [['pace', 'Pace'], ['hr', 'Puls'], ['fo', 'Form'], ['km', 'Distanz']] : [['w', 'Leistung'], ['hr', 'Puls'], ['min', 'Dauer']];
   const m = metrics.some(x => x[0] === spMetric) ? spMetric : metrics[0][0];
   const val = (x) => m === 'pace' ? (x.km >= 1 && x.min ? x.km / x.min * 60 : null) : x[m];
-  const fmt = (v) => m === 'pace' ? paceText2(60 / v) : m === 'km' ? deNum(Math.round(v * 10) / 10) : String(Math.round(v));
-  const unit = { pace: 'min/km', hr: 'bpm', km: 'km', w: 'W', min: 'min' }[m];
+  const fmt = (v) => m === 'pace' || m === 'fo' ? paceText2(60 / v) : m === 'km' ? deNum(Math.round(v * 10) / 10) : String(Math.round(v));
+  const unit = { pace: 'min/km', fo: 'min/km bei Puls 138', hr: 'bpm', km: 'km', w: 'W', min: 'min' }[m];
   const pts = ses.filter(x => val(x) != null && val(x) > 0).slice(-30).map(x => ({ d: x.d, v: val(x), x }));
   const picked = spPick ? pts.find(p => p.d === spPick) : null;
   const long = ses.filter(x => x.km).reduce((a, x) => !a || x.km > a.km ? x : a, null), longT = ses.filter(x => x.min).reduce((a, x) => !a || x.min > a.min ? x : a, null);
@@ -3248,7 +3250,8 @@ function progSport() {
     h('div', { class: 'kicker sep' }, (run ? 'Kilometer' : 'Stunden') + ' je Woche'), barChart(wk, lab, wfmt),
     h('div', { class: 'kicker sep' }, 'Je Einheit'),
     h('div', { class: 'seg' }, metrics.map(([k, l]) => h('button', { class: 'segb' + (m === k ? ' on' : ''), 'aria-pressed': m === k ? 'true' : 'false', onclick: () => { spMetric = k; spPick = null; render(); } }, l))),
-    pts.length > 1 ? lineChart(pts, spPick, (p) => { spPick = spPick === p.d ? null : p.d; render(); }, fmt, unit) : h('p', { class: 'muted small' }, 'Noch zu wenig Daten.'),
+    pts.length > 1 ? lineChart(pts, spPick, (p) => { spPick = spPick === p.d ? null : p.d; render(); }, fmt, unit, m === 'fo' ? pts.map(p => formMean(pts, p.d, 42)) : null) : h('p', { class: 'muted small' }, 'Noch zu wenig Daten.'),
+    m === 'fo' && !picked ? h('p', { class: 'muted small center' }, 'Pace bei Puls 138 · Linie: Schnitt über 6 Wochen') : null,
     picked ? h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(picked.d) + ' ' + shortDate(picked.d) + picked.d.slice(2, 4)), chip('chart', fmt(picked.v) + ' ' + unit)),
       h('div', { class: 'metas' }, picked.x.km ? chip('route', deNum(picked.x.km) + ' km') : null, picked.x.min ? chip('clock', Math.round(picked.x.min) + '′') : null, run && picked.x.km >= 1 && picked.x.min ? chip('gauge', paceText2(picked.x.min / picked.x.km) + ' /km') : null, picked.x.hr ? chip('heart', String(picked.x.hr)) : null, picked.x.w ? chip('bolt', picked.x.w + ' W') : null)) : null,
     h('div', { class: 'kicker sep' }, 'Bestwerte'),
@@ -3281,14 +3284,16 @@ function routeLine(tl, sport, cls) {      // kleine Routenlinie aus [x, y, x, y,
   let d = ''; for (let i = 0; i + 1 < tl.length; i += 2) d += (i ? 'L' : 'M') + tl[i] + ' ' + tl[i + 1];
   return svg('svg', { viewBox: '-8 -8 116 116', class: 'rline ' + (SPORT[sport] ? sport : 'other') + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, svg('path', { d }));
 }
-async function loadTrack(id) {     // Spur aus dem Daten-Repo; die letzten 80 bleiben am Gerät
+const TRACK_SCHEMA = 'chad.track/2';
+async function loadTrack(id) {     // Aufzeichnung aus dem Daten-Repo; die letzten 40 bleiben am Gerät
   const c = store.get(LS.tracks, {});
-  if (c[id]) return decodeLine(c[id].l);
-  const t = await getJson('data/tracks/' + id + '.json');
-  c[id] = { l: t.line, at: Date.now() };
-  const keys = Object.keys(c).sort((a, b) => c[a].at - c[b].at); while (keys.length > 80) delete c[keys.shift()];
+  for (const k of Object.keys(c)) if (!c[k].doc || c[k].doc.schema !== TRACK_SCHEMA) delete c[k];       // Fassung früherer App-Versionen
+  if (c[id]) return c[id].doc;
+  const doc = await getJson('data/tracks/' + id + '.json');
+  c[id] = { doc, at: Date.now() };
+  const keys = Object.keys(c).sort((a, b) => c[a].at - c[b].at); while (keys.length > 40) delete c[keys.shift()];
   try { localStorage.setItem(LS.tracks, JSON.stringify(c)); } catch (e) { /* Speicher voll: dann ohne Merken */ }
-  return decodeLine(t.line);
+  return doc;
 }
 function loadLeaflet() {
   if (!leafletReady) leafletReady = new Promise((ok, fail) => {
@@ -3369,11 +3374,11 @@ function mapLabels(L, map, places) {      // wenige Ortsnamen: nach Rang und Zoo
   };
   map.on('moveend', draw); draw();
 }
-async function mountRoute(box, x, sport, big) {
+async function mountRoute(box, m, sport, big, onMap) {      // m: Modell der Aufzeichnung; onMap bekommt { color(Stücke), mark(Punkt, Farbe) }
   routeMaps = routeMaps.filter(m => m.getContainer().isConnected || (m.remove(), false));
-  let L, pts, idx;
-  try { [L, pts, idx] = await Promise.all([loadLeaflet(), loadTrack(x.tr), mapIndex()]); }
-  catch (e) { box.classList.add('off'); if (big) toast(e instanceof TypeError ? 'Kein Netz' : 'Route nicht gefunden'); return; }
+  const pts = m.pts; let L, idx;
+  try { [L, idx] = await Promise.all([loadLeaflet(), mapIndex()]); }
+  catch (e) { box.classList.add('off'); if (big) toast('Karte nicht geladen: kein Netz'); return; }
   if (!box.isConnected || pts.length < 2) return;
   const b = idx && idx.bbox, own = !!b && pts.every(p => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]);
   const css = getComputedStyle(document.documentElement), col = (css.getPropertyValue(sport === 'run' ? '--run' : sport === 'ride' ? '--ride' : '--accent') || '#19e0a3').trim();
@@ -3384,21 +3389,189 @@ async function mountRoute(box, x, sport, big) {
   if (own) { ownTiles(L, idx).addTo(map); mapPlaces(idx).then(pl => { if (pl && box.isConnected) mapLabels(L, map, pl); }); }
   else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'osmdim', attribution: OSM_CREDIT }).addTo(map);
   L.polyline(pts, { color: '#06080a', weight: big ? 8 : 7, opacity: 0.55, interactive: false }).addTo(map);
-  const line = L.polyline(pts, { color: col, weight: big ? 4 : 3.5, interactive: false }).addTo(map), pad = big ? [30, 30] : [24, 24];
-  L.circleMarker(pts[pts.length - 1], { radius: 5, color: col, weight: 2.5, fillColor: MAP_STYLE.land, fillOpacity: 1, interactive: false }).addTo(map);
-  L.circleMarker(pts[0], { radius: 5, color: MAP_STYLE.land, weight: 2, fillColor: col, fillOpacity: 1, interactive: false }).addTo(map);
+  const line = L.polyline(pts, { color: col, weight: big ? 4 : 3.5, interactive: false }).addTo(map), pad = big ? [30, 30] : [24, 24], tint = L.layerGroup().addTo(map);
+  L.circleMarker(pts[pts.length - 1], { radius: 5, color: '#f4f5f6', weight: 2.5, fillColor: MAP_STYLE.land, fillOpacity: 1, interactive: false }).addTo(map);
+  L.circleMarker(pts[0], { radius: 5, color: MAP_STYLE.land, weight: 2, fillColor: '#f4f5f6', fillOpacity: 1, interactive: false }).addTo(map);
+  let pin = null;
+  if (onMap) onMap({
+    color(parts) { tint.clearLayers(); line.setStyle({ opacity: 0 }); parts.forEach(q => L.polyline(q.p, { color: q.c, weight: big ? 4.5 : 4, interactive: false }).addTo(tint)); },
+    mark(pt, c) { if (!pt) { if (pin) { pin.remove(); pin = null; } return; } if (!pin) pin = L.circleMarker(pt, { radius: 7, color: '#f4f5f6', weight: 2.5, fillOpacity: 1, interactive: false }).addTo(map); pin.setLatLng(pt).setStyle({ fillColor: c }); },
+  });
   map.fitBounds(line.getBounds(), { padding: pad, animate: false });
   routeMaps.push(map);
   setTimeout(() => { if (box.isConnected) { map.invalidateSize(false); map.fitBounds(line.getBounds(), { padding: pad, animate: false }); } }, 450);     // das Blatt fährt erst herein
 }
-function routeBox(x, sport, big) { const box = h('div', { class: 'routemap' + (big ? ' big' : '') }, routeLine(x.tl, sport, 'ph')); mountRoute(box, x, sport, big); return box; }
-function routeCard(x, iso) {       // in der Einheit: Karte zum Ansehen, Tipp öffnet sie groß und beweglich
-  return h('div', { class: 'routecard' }, routeBox(x, x.s, false), h('button', { class: 'rhit', 'aria-label': 'Route groß ansehen', onclick: () => routeSheet(x, iso) }, h('span', { class: 'rexp' }, icon('expand'))));
-}
-function routeSheet(x, iso) {
+function routeBox(x, sport, big, m, onMap) { const box = h('div', { class: 'routemap' + (big ? ' big' : '') }, routeLine(x.tl, sport, 'ph')); setTimeout(() => mountRoute(box, m, sport, big, onMap), 0); return box; }
+function routeSheet(x, iso) {      // große Karte mit Kurve; ohne Einheit aus der App (x.id) steht hier auch die ganze Auswertung
   const sp = SPORT[x.s] ? x.s : 'other';
-  sheet(x.t || SPORT[sp][1], h('div', { class: 'metas' }, chip('calendar', weekday(iso) + ' ' + shortDate(iso)), x.k != null ? chip('route', deNum(x.k) + ' km') : null, x.m != null ? chip('clock', durText(x.m)) : null,
-    sp === 'run' && x.k >= 1 && x.m ? chip('gauge', paceText2(x.m / x.k) + ' /km') : sp === 'ride' && x.k && x.m ? chip('gauge', deNum(Math.round(x.k / x.m * 600) / 10) + ' km/h') : null), routeBox(x, sp, true));
+  sheet(x.t || SPORT[sp][1], h('div', { class: 'metas' }, chip('calendar', weekday(iso) + ' ' + shortDate(iso)), x.k != null ? chip('route', deNum(x.k) + ' km') : null, x.m != null ? chip('clock', durText(x.m)) : null), recBlock(x, iso, true, !x.id));
+}
+// ---------- Aufzeichnung: Karte, Kurve, Soll/Ist, Kilometer (data/tracks/<tr>.json) ----------
+/* Alle Zahlen (Minuten je Bereich, Splits, Drift, Form) rechnet scripts/build_tracks.py im Daten-Repo aus den Samples der
+   Uhr; hier werden sie nur gezeichnet. Eine Wahl (Puls, Pace, Kadenz bzw. Leistung) färbt Karte und Kurve zugleich.
+   Farben: unter dem Ziel blau, im Ziel grün, darüber gelb, über der Grenze rot; ohne Ziel die drei Zonen. Größen ohne
+   Ziel (Pace, Tempo) laufen in Helligkeitsstufen der Sportfarbe: dunkel = langsam, hell = schnell. */
+const REC_C = { under: '#5aa9ff', in: '#19e0a3', over: '#ffb648', limit: '#ff6b6b' };
+const REC_RAMP = { run: ['#7d4517', '#a85e22', '#d47a33', '#ff9d4d', '#ffbf8a', '#ffe0c6'], ride: ['#1f4e80', '#2f72b5', '#4a96e6', '#7bbaff', '#abd3ff', '#dcecff'] };
+const recPick = {};                  // zuletzt gewählte Größe je Sportart
+function decodeSeries(s) { const a = decodeInts(s || ''); for (let i = 1; i < a.length; i++) a[i] += a[i - 1]; return a; }
+function recPace(v) { return paceText2(1000 / v / 60); }      // m/s → min/km
+function recTime(s) { return s <= 0 ? '–' : s < 60 ? Math.round(s) + '″' : durText(s / 60); }
+function recModel(doc) {
+  const s = doc.s || {}, m = { doc, ax: s.ax, step: s.st, n: s.n, v: {}, pts: doc.line ? decodeLine(doc.line) : null, d: doc.d ? decodeSeries(doc.d) : null };
+  for (const k of ['hr', 'v', 'w', 'cad', 'alt']) if (s[k]) m.v[k] = decodeSeries(s[k]).map(x => k === 'v' ? x / 1000 : k === 'alt' ? x / 10 : x);
+  m.total = m.ax === 'm' && doc.km ? doc.km * 1000 : m.n * m.step;
+  const g = doc.goal || {}, run = doc.sport === 'run';
+  m.keys = [m.v.hr ? 'hr' : null, !run && m.v.w ? 'w' : null, m.v.v ? 'v' : null, run && m.v.cad ? 'cad' : null].filter(Boolean);
+  const rg = (k) => { const a = m.v[k].slice().sort((x, y) => x - y), q = (f) => a[Math.min(a.length - 1, Math.round(f * (a.length - 1)))]; return [q(0.04), q(0.96)]; };
+  const zones = (k, z) => ({ cls: (x) => x <= z[0] ? 'in' : x <= z[1] ? 'over' : 'limit', legend: [['in', 'Z1 bis ' + z[0]], ['over', 'Z2 bis ' + z[1]], ['limit', 'Z3']], secs: k === 'w' ? doc.rngw : doc.rng && doc.rng.s, marks: [z[0], z[1]] });
+  m.scale = (k) => {
+    if (k === 'hr' && g.hr && doc.rng && doc.rng.by === 'goal') {
+      const [lo, hi, mx] = g.hr;
+      return { cls: (x) => lo && x < lo ? 'under' : x <= hi ? 'in' : x <= mx ? 'over' : 'limit', band: [lo, hi], marks: [mx], secs: doc.rng.s,
+        legend: [['under', 'unter ' + lo], ['in', lo ? lo + '–' + hi : 'bis ' + hi], ['over', 'bis ' + mx], ['limit', 'über ' + mx]] };
+    }
+    if (k === 'hr' && doc.zn && doc.zn.hr) return zones('hr', doc.zn.hr);
+    if (k === 'w' && doc.zn && doc.zn.w) return Object.assign(zones('w', doc.zn.w), g.w ? { band: [g.w[0], g.w[1]] } : {});
+    if (k === 'cad' && g.cad) return { cls: (x) => x < g.cad[0] ? 'under' : 'in', band: g.cad, legend: [['under', 'unter ' + g.cad[0]], ['in', 'ab ' + g.cad[0]]] };
+    const [a, b] = rg(k), ramp = REC_RAMP[run ? 'run' : 'ride'];
+    return { ramp, range: [a, b], color: (x) => ramp[Math.max(0, Math.min(ramp.length - 1, Math.floor((x - a) / ((b - a) || 1) * ramp.length)))] };
+  };
+  m.colorOf = (k) => { const sc = m.scale(k); return sc.color || ((x) => REC_C[sc.cls(Math.round(x))]); };
+  return m;
+}
+const REC_M = { hr: ['Puls', 'heart', 'bpm', (x) => String(Math.round(x))], w: ['Leistung', 'bolt', 'W', (x) => String(Math.round(x))], cad: ['Kadenz', 'repeat', '/min', (x) => String(Math.round(x))], v: ['Pace', 'gauge', '/km', recPace] };
+function recMeta(k, sport) { return k === 'v' && sport !== 'run' ? ['Tempo', 'gauge', 'km/h', (x) => deNum(Math.round(x * 36) / 10)] : REC_M[k]; }
+function recSegments(m, k) {        // Route in gleichfarbige Stücke teilen, genau an den Stützstellen der Kurve
+  const col = m.colorOf(k), val = m.v[k], out = []; let cur = null;
+  const at = (x) => col(val[Math.max(0, Math.min(m.n - 1, Math.floor(x / m.step)))]);
+  const add = (c, a, b) => { if (cur && cur.c === c) cur.p.push(b); else { cur = { c, p: [a, b] }; out.push(cur); } };
+  for (let i = 0; i + 1 < m.pts.length; i++) {
+    const a = m.pts[i], b = m.pts[i + 1], da = m.d[i], db = m.d[i + 1];
+    if (db - da < 1) { add(at(da), a, b); continue; }
+    let x = da, p = a;
+    while (x < db) { const nx = Math.min(db, (Math.floor(x / m.step + 1e-6) + 1) * m.step), f = (nx - da) / (db - da), q = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]; add(at((x + nx) / 2), p, q); x = nx; p = q; }
+  }
+  return out;
+}
+function recPoint(m, x) {           // Punkt der Route bei Distanz x
+  let lo = 0, hi = m.d.length - 1; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (m.d[mid] <= x) lo = mid; else hi = mid; }
+  const a = m.pts[lo], b = m.pts[hi], f = m.d[hi] > m.d[lo] ? Math.max(0, Math.min(1, (x - m.d[lo]) / (m.d[hi] - m.d[lo]))) : 0;
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+}
+function recCurve(m, k, onAt) {     // Kurve über die Strecke; Höhe als Schattenriss, Ziel als Band, Finger zieht die Marke
+  const W = 340, H = 138, L = 4, R = 4, T = 10, B = 20, val = m.v[k], sc = m.scale(k), col = m.colorOf(k), meta = recMeta(k, m.doc.sport);
+  const srt = val.slice().sort((a, b) => a - b), q = (f) => srt[Math.round(f * (srt.length - 1))];
+  let lo = q(k === 'hr' ? 0.02 : 0.03), hi = q(k === 'hr' ? 1 : 0.985);
+  if (sc.band) { lo = Math.min(lo, sc.band[0] || lo); hi = Math.max(hi, sc.band[1]); }
+  if (m.doc.rng && m.doc.rng.by === 'goal' && k === 'hr') hi = Math.max(hi, sc.marks[0]);
+  const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+  const x = (i) => L + (i + 0.5) / m.n * (W - L - R), y = (v) => T + (1 - (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo)) * (H - T - B), f1 = (n) => n.toFixed(1), el = [], top = [];      // top: Beschriftung über den Linien
+  if (m.v.alt) { const a0 = Math.min(...m.v.alt), a1 = Math.max(...m.v.alt), sp = Math.max(a1 - a0, 40), base = H - B;
+    el.push(svg('path', { class: 'elev', d: 'M' + f1(x(0)) + ' ' + base + m.v.alt.map((a, i) => 'L' + f1(x(i)) + ' ' + f1(base - 4 - (a - a0) / sp * 34)).join('') + 'L' + f1(x(m.n - 1)) + ' ' + base + 'Z' })); }
+  if (sc.band) { const y1 = y(sc.band[1]), y0 = sc.band[0] ? y(sc.band[0]) : H - B; el.push(svg('rect', { class: 'band', x: 0, width: W, y: f1(y1), height: f1(Math.max(1, y0 - y1)), rx: 3 })); }
+  (sc.marks || []).filter(v => v > lo && v < hi).forEach((v, i, a) => { el.push(svg('line', { class: 'lim' + (i === a.length - 1 && v === sc.marks[sc.marks.length - 1] ? ' hard' : ''), x1: 0, x2: W, y1: f1(y(v)), y2: f1(y(v)) })); top.push(svg('text', { class: 'lbl end', x: W - 4, y: f1(y(v) - 3) }, meta[3](v))); });
+  let run = null; const lines = [];
+  val.forEach((v, i) => { const c = col(v), p = f1(x(i)) + ',' + f1(y(v)); if (run && run.c === c) run.p.push(p); else { if (run) run.p.push(p); run = { c, p: [p] }; lines.push(run); } });
+  lines.forEach(r => el.push(svg('polyline', { class: 'rl', points: r.p.length > 1 ? r.p.join(' ') : r.p[0] + ' ' + r.p[0], stroke: r.c })));
+  const km = m.ax === 'm', tot = km ? m.total / 1000 : m.total / 60, stp = [1, 2, 5, 10, 20, 25, 50, 100].find(s => tot / s <= 8) || 200;
+  const up = m.v.alt && m.doc.st && m.doc.st.up != null ? m.doc.st.up + ' hm' : '';
+  for (let t = stp; t < tot * (up ? 0.86 : 0.96); t += stp) el.push(svg('text', { class: 'lbl mid', x: f1(L + t / tot * (W - L - R)), y: H - 5 }, String(t)));
+  el.push(svg('text', { class: 'lbl', x: 2, y: H - 5 }, km ? 'km' : 'min'), up ? svg('text', { class: 'lbl end', x: W - 2, y: H - 5 }, up) : null);
+  if (sc.ramp) { top.push(svg('text', { class: 'lbl end', x: W - 4, y: T + 2 }, meta[3](hi)), svg('text', { class: 'lbl end', x: W - 4, y: H - B - 4 }, meta[3](lo))); }
+  const hair = svg('line', { class: 'hair', y1: T - 6, y2: H - B, x1: 0, x2: 0, visibility: 'hidden' }), dot = svg('circle', { class: 'hdot', r: 4.5, visibility: 'hidden' });
+  const box = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart reccurve', role: 'img', 'aria-label': meta[0] + ' über die Strecke, ' + meta[3](q(0.5)) + ' ' + meta[2] + ' im Mittel' }, el, top, hair, dot);
+  const show = (ev) => { const r = box.getBoundingClientRect(), i = Math.max(0, Math.min(m.n - 1, Math.floor(((ev.clientX - r.left) / r.width * W - L) / (W - L - R) * m.n)));
+    for (const [e, a] of [[hair, { x1: f1(x(i)), x2: f1(x(i)) }], [dot, { cx: f1(x(i)), cy: f1(y(val[i])), fill: col(val[i]) }]]) { for (const z of Object.keys(a)) e.setAttribute(z, a[z]); e.setAttribute('visibility', 'visible'); }
+    onAt(i); };
+  const hide = () => { hair.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); onAt(null); };
+  box.addEventListener('pointerdown', (ev) => { try { box.setPointerCapture(ev.pointerId); } catch (e) { /* alte Browser */ } show(ev); });
+  box.addEventListener('pointermove', (ev) => { if (ev.pointerType === 'mouse' || ev.buttons || ev.pressure > 0) show(ev); });
+  box.addEventListener('pointerup', (ev) => { if (ev.pointerType !== 'mouse') hide(); }); box.addEventListener('pointercancel', hide); box.addEventListener('pointerleave', hide);
+  return box;
+}
+function recRange(m, k) {           // Zeit je Bereich: Balken und Legende in einem
+  const sc = m.scale(k), meta = recMeta(k, m.doc.sport);
+  if (sc.ramp) return h('div', { class: 'rrange' }, h('div', { class: 'rramp' }, sc.ramp.map(c => svg('svg', { viewBox: '0 0 10 10', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg('rect', { width: 10, height: 10, fill: c })))), h('div', { class: 'row spread small muted' }, h('span', {}, meta[3](sc.range[0])), h('span', {}, meta[3](sc.range[1]) + ' ' + meta[2])));
+  const secs = sc.secs || sc.legend.map(([c]) => m.v[k].filter(x => sc.cls(Math.round(x)) === c).length), sum = secs.reduce((a, b) => a + b, 0) || 1, timed = !!sc.secs;
+  const it = sc.legend.map(([c, l], i) => ({ c, l, s: secs[i] || 0 })).filter(x => x.s > 0);
+  return h('div', { class: 'rrange' }, h('div', { class: 'zbar' }, it.map(x => pbar('rc-' + x.c, x.s / sum * 100))),
+    h('div', { class: 'rleg' }, it.map(x => h('span', {}, h('i', { class: 'zdot rc-' + x.c }), x.l, h('b', {}, timed ? recTime(x.s) : Math.round(x.s / sum * 100) + ' %')))));
+}
+function recMain(doc, m, en, iso, big) {      // Karte, Wahl, Kurve, Zeit je Bereich
+  const sp = doc.sport, keys = m.keys; if (!keys.length) return null;
+  let k = keys.includes(recPick[sp]) ? recPick[sp] : keys[0], map = null;
+  const out = h('div', { class: 'recread' }), slot = h('div', {}), rng = h('div', {}), seg = h('div', { class: 'seg recseg' });
+  const st = doc.st || {}, avg = () => k === 'hr' ? [st.hr, st.mx ? 'max ' + st.mx : ''] : k === 'w' ? [st.w, st.np ? 'NP ' + st.np : ''] : k === 'cad' ? [st.cad, ''] : [null, ''];
+  const read = (i) => {
+    const meta = recMeta(k, sp), v = i == null ? null : m.v[k][i], mean = k === 'v' ? (doc.sp && doc.sp.length ? doc.sp.reduce((a, x) => a + x[0], 0) / doc.sp.reduce((a, x) => a + x[1], 0) : null) : avg()[0];
+    out.replaceChildren(h('strong', {}, i == null ? (mean == null ? '–' : 'Ø ' + meta[3](mean)) : meta[3](v)), h('span', { class: 'u' }, meta[2]),
+      h('span', { class: 'at' }, i == null ? avg()[1] : m.ax === 'm' ? 'km ' + deNum(Math.round((i + 0.5) * m.step / 100) / 10) : Math.round((i + 0.5) * m.step / 60) + ' min'));
+    if (map && m.pts) map.mark(i == null ? null : recPoint(m, (i + 0.5) * m.step), v == null ? null : m.colorOf(k)(v));
+  };
+  const draw = () => {
+    seg.replaceChildren(...keys.map(x => h('button', { class: 'segb' + (x === k ? ' on' : ''), 'aria-pressed': x === k ? 'true' : 'false', onclick: () => { if (x === k) return; k = recPick[sp] = x; draw(); } }, recMeta(x, sp)[0])));
+    slot.replaceChildren(recCurve(m, k, read)); rng.replaceChildren(recRange(m, k)); if (map) map.color(recSegments(m, k)); read(null);
+  };
+  const mapEl = m.pts ? routeBox(en, sp, big, m, (hnd) => { map = hnd; map.color(recSegments(m, k)); }) : null;
+  draw();
+  return h('div', { class: 'reccard' + (big ? ' big' : '') }, mapEl ? (big ? mapEl : h('div', { class: 'routecard' }, mapEl, h('button', { class: 'rhit', 'aria-label': 'Route groß ansehen', onclick: () => routeSheet(en, iso) }, h('span', { class: 'rexp' }, icon('expand'))))) : null,
+    keys.length > 1 ? seg : null, out, slot, rng);
+}
+function recGoals(doc) {            // Soll/Ist: Zielband, Grenze und Marke je Größe
+  const g = doc.goal || {}, st = doc.st || {}, rows = [], paceS = (s) => paceText2(s / 60);
+  if (g.km && doc.km) rows.push(['route', 'Distanz', doc.km, g.km[0], g.km[1], g.km[2], (x) => deNum(x), 'km']);
+  if (g.min && st.s) rows.push(['clock', 'Dauer', st.s / 60, g.min[0], g.min[1], g.min[2], (x) => Math.floor(x / 60) + ':' + String(Math.round(x % 60)).padStart(2, '0'), 'h']);
+  if (g.hr && st.hr) rows.push(['heart', 'Puls Ø', st.hr, g.hr[0], g.hr[1], g.hr[2], (x) => String(Math.round(x)), '']);
+  if (g.w && st.np) rows.push(['bolt', 'Leistung NP', st.np, g.w[0], g.w[1], g.w[2], (x) => String(Math.round(x)), 'W']);
+  if (g.km1 && st.km1) rows.push(['timer', 'Erster km', -st.km1, g.km1[1] ? -g.km1[1] : null, -g.km1[0], null, (x) => paceS(-x), '']);
+  if (g.cad && st.cad) rows.push(['repeat', 'Kadenz', st.cad, g.cad[0], g.cad[1], null, (x) => String(Math.round(x)), '', true]);
+  if (!rows.length) return null;
+  const row = ([ic, l, v, lo, hi, mx, fmt, unit, upOk]) => {
+    const tol = Math.abs(hi) * 0.003, c = lo != null && v < lo - tol ? 'under' : v <= hi + tol || upOk ? 'in' : mx != null && v <= mx + tol ? 'over' : mx != null ? 'limit' : 'over';
+    const span = lo != null ? hi - lo : Math.abs(hi) * 0.06, a = Math.min(lo != null ? lo : hi - span, v) - span * 0.7, b = Math.max(hi, mx || hi, v) + span * 0.7, W = 150, px = (z) => (z - a) / (b - a) * W;
+    return h('div', { class: 'grow2', role: 'img', 'aria-label': l + ' ' + fmt(v) + ' ' + unit + ', Ziel ' + (lo != null ? fmt(lo) + ' bis ' : 'bis ') + fmt(hi) }, icon(ic), h('span', { class: 'gl' }, l),
+      svg('svg', { viewBox: '0 0 ' + W + ' 26', class: 'sibar', 'aria-hidden': 'true' }, svg('rect', { class: 'tr', x: 0, y: 7, width: W, height: 6, rx: 3 }), svg('rect', { class: 'bd', x: px(lo != null ? lo : a).toFixed(1), y: 7, width: Math.max(3, px(hi) - px(lo != null ? lo : a)).toFixed(1), height: 6, rx: 3 }),
+        mx != null && mx > hi + tol ? svg('line', { class: 'mx', x1: px(mx).toFixed(1), x2: px(mx).toFixed(1), y1: 4, y2: 16 }) : null,
+        lo != null ? svg('text', { x: px(lo).toFixed(1), y: 24 }, fmt(lo)) : null, svg('text', { x: px(hi).toFixed(1), y: 24, class: 'e' }, fmt(hi)),
+        svg('circle', { cx: px(v).toFixed(1), cy: 10, r: 5.5, fill: REC_C[c] })),
+      h('span', { class: 'gv' }, fmt(v), unit ? h('i', {}, ' ' + unit) : null), icon(c === 'in' ? 'check' : c === 'under' ? 'dn' : 'up', 'gs rt-' + c));
+  };
+  return h('div', { class: 'pcard recgoal' }, h('div', { class: 'kicker' }, 'Soll und Ist'), rows.map(row));
+}
+function recSplits(doc) {           // je Kilometer bzw. Viertel: Abstand zum Schnitt als Balken nach oben (schneller, stärker) oder unten
+  const sp = (doc.sp || []).filter(x => x[0] > 0), run = doc.sport === 'run'; if (sp.length < 2) return null;
+  const byW = !run && sp.every(x => x[3] != null), val = sp.map(x => byW ? x[3] : x[0] / x[1]), fmt = byW ? (x) => Math.round(x) + ' W' : run ? recPace : (x) => deNum(Math.round(x * 36) / 10);
+  const tw = sp.reduce((a, x) => a + (byW ? x[1] : x[1]), 0), mean = sp.reduce((a, x, i) => a + val[i] * x[1], 0) / tw, full = sp.map(x => x[0] >= 500 || !run);
+  const dev = val.map(x => x - mean), mxd = Math.max(...dev.map(Math.abs), mean * 0.03), W = 340, n = sp.length, cw = W / n, mid = 50, amp = 24, every = n > 24 ? 4 : n > 14 ? 3 : n > 9 ? 2 : 1, best = val.reduce((b, x, i) => full[i] && (b < 0 || x > val[b]) ? i : b, -1);
+  return h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('div', { class: 'kicker' }, run ? 'Kilometer' : 'Viertel'), h('span', { class: 'small muted' }, 'Ø ' + fmt(mean) + (run ? ' /km' : byW ? ' in Fahrt' : ' km/h'))),
+    svg('svg', { viewBox: '0 0 ' + W + ' 112', class: 'chart recsp ' + doc.sport, role: 'img', 'aria-label': sp.map((x, i) => (i + 1) + ': ' + fmt(val[i]) + (x[2] ? ', Puls ' + x[2] : '')).join('; ') },
+      svg('line', { class: 'base', x1: 0, x2: W, y1: mid, y2: mid }),
+      sp.map((x, i) => { const hgt = Math.max(1.5, Math.abs(dev[i]) / mxd * amp), up = dev[i] >= 0, bw = Math.min(26, cw - 4) * (run && x[0] < 950 ? Math.max(0.35, x[0] / 1000) : 1), cx = (i + 0.5) * cw, lab = i % every === 0 || i === best;
+        return [svg('rect', { class: 'sb' + (i === best ? ' hi' : ''), x: (cx - bw / 2).toFixed(1), y: (up ? mid - hgt : mid).toFixed(1), width: bw.toFixed(1), height: hgt.toFixed(1), rx: 3 }),
+          lab ? svg('text', { class: 'lbl mid v', x: cx.toFixed(1), y: 12 }, fmt(val[i])) : null, lab ? svg('text', { class: 'lbl mid', x: cx.toFixed(1), y: 92 }, run && i === n - 1 && x[0] < 950 ? deNum(Math.round(x[0] / 100) / 10) : String(i + 1) + (run ? '' : '.')) : null,
+          lab && x[2] ? svg('text', { class: 'lbl mid hr', x: cx.toFixed(1), y: 107 }, '♥ ' + x[2]) : null]; })));
+}
+function formPoints() { const out = []; for (const d of allDates()) dayEntries(d).forEach(x => { if (x.s === 'run' && x.fo) out.push({ d, v: 3600 / x.fo, x }); }); return out; }
+function formMean(pts, d, days) { const a = pts.filter(p => p.d <= d && p.d > addDays(d, -days)); return a.length >= 3 ? a.reduce((s, p) => s + p.v, 0) / a.length : null; }
+function recTiles(doc) {            // was über Soll/Ist hinausgeht; nur, wenn die Einheit es hergibt
+  const st = doc.st || {}, run = doc.sport === 'run', out = [];
+  const tile = (ic, v, u, l, viz, info) => h('button', { class: 'itile', 'aria-label': l + ': ' + v + ' ' + u + ', Erklärung', onclick: () => sheet(l, info.map(t => h('p', {}, t))) }, h('div', { class: 'row spread' }, icon(ic), icon('info', 'faint')), h('div', { class: 'iv' }, v, h('i', {}, u)), h('div', { class: 'small muted' }, l), viz);
+  if (st.drift) { const [p, a, ha, b, hb] = st.drift, f = (x) => run ? paceText2(x / 60) : x + ' W', ok = p < 5;
+    out.push(tile('pulse', (p > 0 ? '+' : p < 0 ? '−' : '') + deNum(Math.abs(p)), '%', 'Drift', h('div', { class: 'idrift' }, h('i', { class: 'zdot rc-' + (ok ? 'in' : 'over') }), ok ? 'stabil' : 'Puls steigt'),
+      ['Erste Hälfte ' + f(a) + ' bei Puls ' + ha + ', zweite Hälfte ' + f(b) + ' bei Puls ' + hb + ' (ohne die ersten 10 Minuten).', 'Der Wert sagt, wie viel ' + (run ? 'Strecke' : 'Leistung') + ' je Herzschlag in der zweiten Hälfte fehlt. Bis 5 % gilt als Faustregel: Die Grundlage trägt die Dauer. Hitze, Wind und Höhenmeter verschieben den Wert mit.'])); }
+  if (run && st.form) { const all = formPoints().filter(p => p.d <= doc.date), last = all.slice(-10), mean = formMean(all, doc.date, 42);
+    out.push(tile('chart', paceText2(st.form / 60), '/km', 'Pace bei Puls 138', last.length > 2 ? h('div', { class: 'row iform' }, spark(last.map(p => p.v)), mean ? h('span', { class: 'small muted' }, 'Ø ' + paceText2(60 / mean)) : null) : null,
+      ['So schnell warst du bei Puls 138, gerechnet aus dem gleichmäßigen Teil des Laufs.', 'Ein einzelner Lauf schwankt mit Gelände, Wetter und Müdigkeit um einige Prozent. Aussagekräftig ist die Linie über Wochen: Fortschritt → Lauf → Form.'])); }
+  if (!run && st.p20) out.push(tile('bolt', String(st.p20), 'W', 'Beste 20 min', st.p5 ? h('div', { class: 'small muted' }, 'Beste 5 min ' + st.p5 + ' W') : null, ['Höchste Durchschnittsleistung über 20 Minuten am Stück in dieser Fahrt; Pausen zählen als 0 W.', 'Nur eine Fahrt auf Anschlag über 20 Minuten sagt etwas über die FTP.']));
+  return out.length ? h('div', { class: 'itiles' + (out.length === 1 ? ' n1' : out.length === 3 ? ' n3' : '') }, out) : null;
+}
+/* Platzhalter, der sich füllt, sobald die Aufzeichnung geladen ist. full: auch Soll/Ist, Kilometer und Kacheln. */
+function recBlock(en, iso, big, full, onDoc) {
+  const box = h('div', { class: 'recx' }, en.tl ? h('div', { class: 'routecard' }, h('div', { class: 'routemap' + (big ? ' big' : '') }, routeLine(en.tl, en.s, 'ph'))) : null);
+  loadTrack(en.tr).then(doc => { if (!box.isConnected) return; const m = recModel(doc); box.replaceChildren(...[recMain(doc, m, en, iso, big), full ? recGoals(doc) : null, full ? recSplits(doc) : null, full ? recTiles(doc) : null].filter(Boolean)); if (onDoc) onDoc(doc); })
+    .catch(e => { const m = box.querySelector('.routemap'); if (m) m.classList.add('off'); if (big) toast(e instanceof TypeError ? 'Kein Netz' : 'Aufzeichnung nicht gefunden'); });
+  return box;
 }
 // ---------- Ziele: Wege mit Meilensteinen (cockpit/goals aus plans/ziele-<Jahr>.md; Haken setzt das Repo) ----------
 function goalsDoc() { const g = cockpit && cockpit.data && cockpit.data['cockpit/goals']; return g && g.paths && g.paths.length ? g : null; }
@@ -3521,15 +3694,15 @@ function pointCard(p, fmt) {
   return h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(p.d) + ' ' + shortDate(p.d) + p.d.slice(2, 4)), chip('chart', (fmt || deNum)(p.v))),
     h('div', { class: 'tokens' }, work.map(s => h('span', { class: 'tok' }, deNum(s[0]) + ' × ' + s[1], s[2] != null ? h('i', {}, rirText(s[2])) : null))));
 }
-function lineChart(points, picked, onPick, fmt, unit) {     // [{d, v, …}]; fmt und unit für andere Größen als e1RM
+function lineChart(points, picked, onPick, fmt, unit, mean) {     // [{d, v, …}]; fmt und unit für andere Größen als e1RM
   const W = 320, H = 150, L = 10, R = 10, T = 16, B = 22;
   const t = points.map(p => Date.parse(p.d)), vs = points.map(p => p.v);
-  const t0 = Math.min(...t), t1 = Math.max(...t), v0 = Math.min(...vs), v1 = Math.max(...vs), pad = Math.max((v1 - v0) * 0.15, 1);
+  const t0 = Math.min(...t), t1 = Math.max(...t), v0 = Math.min(...vs), v1 = Math.max(...vs), pad = Math.max((v1 - v0) * 0.15, /^min\/km/.test(unit || '') ? 0.05 : 1);
   const x = (ms) => L + (t1 === t0 ? 0.5 : (ms - t0) / (t1 - t0)) * (W - L - R), y = (v) => T + (1 - (v - (v0 - pad)) / ((v1 + pad) - (v0 - pad))) * (H - T - B);
   fmt = fmt || deNum;
   const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart', role: 'img', 'aria-label': 'Verlauf von ' + fmt(vs[0]) + ' auf ' + fmt(vs[vs.length - 1]) + ' ' + (unit || 'kg') },
     svg('line', { x1: L, x2: W - R, y1: y(v1), y2: y(v1), class: 'grid' }), svg('text', { x: W - R, y: y(v1) - 4, class: 'lbl end' }, fmt(v1)),
-    svg('polyline', { points: points.map((p, i) => x(t[i]).toFixed(1) + ',' + y(p.v).toFixed(1)).join(' '), class: 'line' }),
+    svg('polyline', { points: points.map((p, i) => mean && mean[i] == null ? '' : x(t[i]).toFixed(1) + ',' + y(mean ? mean[i] : p.v).toFixed(1)).filter(Boolean).join(' '), class: 'line' }),      // mit mean: Linie = Schnitt, Punkte = Einzelwerte
     points.map((p, i) => svg('circle', { cx: x(t[i]).toFixed(1), cy: y(p.v).toFixed(1), r: (picked === p.d || i === points.length - 1) ? 4.5 : 2.5, class: 'pt' + (i === points.length - 1 ? ' last' : '') + (picked === p.d ? ' sel' : '') + (p.v === v1 ? ' best' : '') })),
     svg('text', { x: L, y: H - 4, class: 'lbl' }, shortDate(points[0].d)), svg('text', { x: W - R, y: H - 4, class: 'lbl end' }, shortDate(points[points.length - 1].d)));
   if (onPick) el.addEventListener('click', (ev) => {       // nächstgelegenen Punkt wählen

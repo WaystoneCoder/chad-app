@@ -6,8 +6,10 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.28.0 (Phase 6, Stufe 1):
+Version 0.29.0 (Phase 6, Stufe 1):
 
+- Auswertung von Lauf und Rad aus der Aufzeichnung der Uhr: Eine Wahl (Puls, Pace, Kadenz; Rad: Puls, Leistung, Tempo) färbt Karte und Kurve zugleich; mit dem Finger über die Kurve wandert die Marke auf der Karte mit. Farben nach der Vorgabe des Tages (unter dem Ziel blau, im Ziel grün, darüber gelb, über der Grenze rot), ohne Vorgabe nach Zonen. Dazu die Zeit je Bereich, Soll und Ist als Zielbänder, Kilometer bzw. Viertel gegen den Schnitt, Drift (nur bei langen, gleichmäßigen Einheiten) und die Pace bei Puls 138. Der Textabsatz „Soll/Ist“ im Feedback entfällt dann. Kopfzeile: Mit Aufzeichnung gelten deren Dauer und Distanz
+- Laufform: Fortschritt → Lauf → „Form“ zeigt die Pace bei Puls 138 je Lauf und den Schnitt über sechs Wochen
 - Route von Lauf und Rad: In der erledigten Einheit steht die Strecke auf einer eigenen, schlichten Karte (dunkel, nur Wasser, Grün, Straßen, Wege und wenige Ortsnamen); ein Tipp öffnet sie groß zum Verschieben und Zoomen. Auf Kacheln und Zeilen (Startseite, Kalender, Fortschritt → Letzte Einheiten) steht die Route als kleine Linie. Die Spur kommt aus der FIT-Datei (Daten-Repo, `data/tracks/`). Die Karte für Hamburg und Umgebung liegt in diesem Repo (`map/`) und bleibt nach dem ersten Laden am Gerät; nur für Strecken außerhalb der Region holt die App Kacheln von OpenStreetMap, abgedunkelt
 - Jahresrückblick: acht Seiten zum Tippen oder Wischen (jeder Tag als Punkt, bewegte Last, stärker geworden, Rad, Lauf, Regelmäßigkeit, Wochentag und häufigste Übungen, Ziele fürs nächste Jahr). Auf der Startseite vom 15. Dezember bis Ende Januar, bis er einmal offen war, danach unter Fortschritt; ab dem 1. Januar einmal in der fertigen Fassung. Die Zahlen rechnet das Repo (`scripts/year_review.py`, `year` in `data/app.json`)
 - Neues Rep-Ziel: Weicht der Wiederholungsbereich vom letzten Mal ab (erster Arbeitssatz außerhalb oder anderer Bereich im letzten Plan), steht er in der Pause und vor dem ersten Arbeitssatz groß da, daneben „zuletzt 10“. Eine alte Zahl außerhalb des Ziels steht nicht mehr am Wiederholungsfeld
