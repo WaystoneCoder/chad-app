@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.35.0';
+const APP_VERSION = '0.36.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -2952,22 +2952,61 @@ function recapSheet(wk, r) {
     volumeCard(wk.w.id));
 }
 
-/* Körperkarte: Sätze der Woche je Muskel gegen den Zielbereich, vorn und hinten. */
-function bodyCard(doc, targets) {
-  const vol = doc.vol || {}, tg = (k) => targets.find(t => t.k === k) || {}, v = (...ks) => ks.reduce((a, k) => a + (vol[k] || 0), 0);
-  const lvl = (val, lo) => { const ref = lo || 8; return val <= 0 ? 0 : val >= ref ? 3 : val >= ref / 2 ? 2 : 1; };
-  const R = { shoulders: [v('side_delts'), tg('side_delts').lo, 'Side Delts'], chest: [v('chest'), tg('chest').lo, 'Brust'], biceps: [v('biceps'), tg('biceps').lo, 'Bizeps'], forearms: [v('forearms'), 0, 'Unterarme'], core: [v('core'), tg('core').lo, 'Core'], quads: [v('quads'), tg('quads').lo, 'Quads'],
-    calves: [v('calves'), tg('calves').lo, 'Waden'], rear: [v('rear_delts'), tg('rear_delts').lo, 'Rear Delts'], back: [v('back', 'upper_back'), tg('back').lo, 'Rücken'], triceps: [v('triceps'), tg('triceps').lo, 'Trizeps'], glutes: [v('glutes'), tg('glutes').lo, 'Glutes'], hams: [v('hamstrings'), tg('hamstrings').lo, 'Hamstrings'] };
-  const info = h('div', { class: 'bm-info small muted' }, 'Muskel antippen');
-  const PARTS = [{ delt: 'shoulders', chest: 'chest', biceps: 'biceps', fore: 'forearms', abs: 'core', obl: 'core', quads: 'quads', calf: 'calves' }, { delt: 'rear', trap: 'back', lats: 'back', tri: 'triceps', fore: 'forearms', glutes: 'glutes', hams: 'hams', calf: 'calves' }];
-  const fig = (vi) => { const c = bodyCanvas(vi), put = (pick) => c.tint.replaceChildren(...Object.entries(PARTS[vi]).flatMap(([n, k]) => { const l = lvl(R[k][0], R[k][1]); return (l || k === pick) ? c.shape(n, -1, 'l' + l + (k === pick ? ' pick' : '')) : []; }));
-    c.el.append(svg('g', {}, Object.entries(PARTS[vi]).flatMap(([n, k]) => BSHAPE[c.view][n].map(d => svg('path', { d, class: 'bhit', 'data-m': k, role: 'button', 'aria-label': R[k][2] + ' ' + deNum(R[k][0]) + ' Sätze' })))));
-    c.el.addEventListener('click', (ev) => { const k = ev.target.dataset && ev.target.dataset.m; if (!k) return; const [val, lo, label] = R[k]; figs.forEach(f => f.put(k)); info.replaceChildren(h('strong', {}, label), ' ' + deNum(val) + ' Sätze' + (lo ? ' · Ziel ab ' + lo : '')); });
+/* Körperkarte mit zwei Ansichten: Sätze der Woche je Muskel gegen den Zielbereich, oder geschätzte Erholung
+   (scripts/recovery.py im Repo, appdata.rec). Die Erholung ist nur Anzeige (John 23.12.), die Planung nutzt sie nicht.
+   Das Repo nennt das Ende je Muskel; wie lange es noch dauert, rechnet die App aus der Uhrzeit, auch ohne Netz.
+   Kräftig heißt: noch mehr als ein Tag. */
+let bodyMode = 'vol';
+const BPARTS = [{ delt: 'shoulders', chest: 'chest', biceps: 'biceps', fore: 'forearms', abs: 'core', obl: 'core', quads: 'quads', calf: 'calves' }, { delt: 'rear', trap: 'back', lats: 'back', tri: 'triceps', fore: 'forearms', glutes: 'glutes', hams: 'hams', calf: 'calves' }];
+const BMUS = { shoulders: [['side_delts', 'front_delts'], 'Schulter'], chest: [['chest'], 'Brust'], biceps: [['biceps'], 'Bizeps'], forearms: [['forearms'], 'Unterarme'], core: [['core'], 'Core'], quads: [['quads'], 'Quads'], calves: [['calves'], 'Waden'],
+  rear: [['rear_delts'], 'Hintere Schulter'], back: [['back', 'upper_back', 'lower_back'], 'Rücken'], triceps: [['triceps'], 'Trizeps'], glutes: [['glutes'], 'Glutes'], hams: [['hamstrings'], 'Hamstrings'] };
+/* Vorn und hinten nebeneinander: cls(Fläche) nennt die Farbklasse, say(Fläche) die Zeile darunter. */
+function bodyFigs(cls, say, aria) {
+  const info = h('div', { class: 'bm-info small muted', 'aria-live': 'polite' }, 'Muskel antippen');
+  const fig = (vi) => { const c = bodyCanvas(vi), put = (pick) => c.tint.replaceChildren(...Object.entries(BPARTS[vi]).flatMap(([n, k]) => { const l = cls(k); return (l || k === pick) ? c.shape(n, -1, (l || 'l0') + (k === pick ? ' pick' : '')) : []; }));
+    c.el.append(svg('g', {}, Object.entries(BPARTS[vi]).flatMap(([n, k]) => BSHAPE[c.view][n].map(d => svg('path', { d, class: 'bhit', 'data-m': k, role: 'button', 'aria-label': aria(k) })))));
+    c.el.addEventListener('click', (ev) => { const k = ev.target.dataset && ev.target.dataset.m; if (!k) return; figs.forEach(f => f.put(k)); info.replaceChildren(...say(k)); });
     put(''); return { put, el: h('div', { class: 'bm-fig' }, c.el, h('div', { class: 'small muted center' }, vi ? 'hinten' : 'vorn')) }; };
   const figs = [fig(0), fig(1)];
-  return h('div', { class: 'bodycard' }, h('div', { class: 'kicker' }, 'Körperkarte · ' + (doc.id || '').replace(/^\d{4}-KW/, 'KW ')),
-    h('div', { class: 'bm-row' }, figs.map(f => f.el)),
-    h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'bmk l1' }), 'wenig'), h('span', {}, h('i', { class: 'bmk l2' }), 'halb'), h('span', {}, h('i', { class: 'bmk l3' }), 'im Ziel')), info);
+  return { row: h('div', { class: 'bm-row' }, figs.map(f => f.el)), info };
+}
+function bodyVol(doc, targets) {
+  const vol = doc.vol || {}, tg = (k) => targets.find(t => t.k === k) || {}, v = (...ks) => ks.reduce((a, k) => a + (vol[k] || 0), 0);
+  const lvl = (val, lo) => { const ref = lo || 8; return val <= 0 ? '' : val >= ref ? 'l3' : val >= ref / 2 ? 'l2' : 'l1'; };
+  const R = {}; for (const [k, [ks, label]] of Object.entries(BMUS)) R[k] = [k === 'shoulders' ? v('side_delts') : k === 'back' ? v('back', 'upper_back') : v(ks[0]), tg(ks[0]).lo, k === 'shoulders' ? 'Side Delts' : k === 'rear' ? 'Rear Delts' : label];
+  const f = bodyFigs(k => lvl(R[k][0], R[k][1]), k => [h('strong', {}, R[k][2]), ' ' + deNum(R[k][0]) + ' Sätze' + (R[k][1] ? ' · Ziel ab ' + R[k][1] : '')], k => R[k][2] + ' ' + deNum(R[k][0]) + ' Sätze');
+  return [f.row, h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'bmk l1' }), 'wenig'), h('span', {}, h('i', { class: 'bmk l2' }), 'halb'), h('span', {}, h('i', { class: 'bmk l3' }), 'im Ziel')), f.info];
+}
+function recOf(k, now) {            // Stand einer Fläche: die Muskelgruppe, die am längsten braucht
+  const r = (appdata && appdata.rec) || {}, ks = BMUS[k][0], best = ks.map(x => (r.m || {})[x]).filter(x => x && Date.parse(x.z) > now).sort((a, b) => Date.parse(b.z) - Date.parse(a.z))[0] || null;
+  const sk = ks.find(x => (r.short || {})[x]);
+  return { m: best, left: best ? (Date.parse(best.z) - now) / 3600000 : 0, short: sk ? r.short[sk] : null };
+}
+function freshAt(z) {               // grob, denn genauer ist die Schätzung nicht: „heute Abend“, „Mo früh“
+  const d = new Date(z), hr = d.getHours(); if (hr >= 22) { d.setDate(d.getDate() + 1); d.setHours(6); }
+  const iso = d.toLocaleDateString('sv-SE'), h2 = d.getHours(), n = dayDiff(today(), iso), part = h2 < 11 ? 'früh' : h2 < 14 ? 'Mittag' : h2 < 18 ? 'Nachmittag' : 'Abend';
+  return (n <= 0 ? 'heute' : n === 1 ? 'morgen' : weekday(iso)) + ' ' + part;
+}
+function bodyRec() {
+  const now = Date.now(), S = {}; for (const k of Object.keys(BMUS)) S[k] = recOf(k, now);
+  const cls = (k) => S[k].m ? (S[k].left > 24 ? 'r2' : 'r1') : S[k].short ? 'rs' : 'r0', any = Object.values(S).some(x => x.short);
+  const word = (k) => S[k].m ? 'erholt sich, frisch etwa ' + freshAt(S[k].m.z) : S[k].short ? 'kam zu kurz' : 'frisch';
+  const f = bodyFigs(cls, k => { const { m, short } = S[k], src = m ? m.src.map(([sp, ti, d]) => (ti || (SPORT[sp] || ['', 'Einheit'])[1]) + ' ' + weekday(d)).join(', ') : '';
+    return [h('strong', {}, BMUS[k][1]), ' ' + word(k) + (src ? ' · ' + src : ''), short ? h('div', {}, (m ? 'Kam zu kurz: ' : '') + short.map(([w, v, g]) => w.replace('KW', 'KW ') + ' ' + deNum(v) + ' von ' + deNum(g)).join(' · ') + ' Sätze') : null].filter(Boolean); }, k => BMUS[k][1] + ' ' + word(k));
+  return [f.row, h('div', { class: 'legend' }, h('span', {}, h('i', { class: 'bmk r2' }), 'über 1 Tag'), h('span', {}, h('i', { class: 'bmk r1' }), 'unter 1 Tag'), h('span', {}, h('i', { class: 'bmk r0' }), 'frisch'), any ? h('span', {}, h('i', { class: 'bmk rs' }), 'kam zu kurz') : null), f.info];
+}
+function recInfo() {
+  sheet('Erholung', h('p', {}, 'Eine grobe Schätzung aus deinen letzten Einheiten. Sie ändert nichts an deinem Plan; wie du dich fühlst, zählt mehr.'),
+    h('p', {}, 'Orange heißt: Der Muskel erholt sich noch. Kräftiges Orange dauert länger als einen Tag.'),
+    h('p', {}, 'Je mehr Sätze ein Muskel hatte und je näher sie am Limit waren, desto länger braucht er. Vier harte Sätze sind etwa 48 Stunden, mehr als drei Tage werden es nie. Nebenmuskeln zählen halb.'),
+    h('p', {}, 'Läufe und Radfahrten zählen für Waden, Oberschenkel und Gesäß mit, je nach Dauer und Puls.'),
+    h('p', {}, '„Kam zu kurz“ heißt: zwei Wochen nacheinander weniger als die Hälfte der geplanten Sätze. Wochen mit Urlaub, Krankheit oder wenig Zeit zählen nicht.'));
+}
+function bodyCard(doc, targets) {
+  return h('div', { class: 'bodycard' }, redrawable(draw => { const has = !!(appdata && appdata.rec), rec = has && bodyMode === 'rec';
+    return [h('div', { class: 'row spread bm-head' }, h('div', { class: 'kicker' }, rec ? 'Erholung · geschätzt' : 'Körperkarte · ' + (doc.id || '').replace(/^\d{4}-KW/, 'KW ')), rec ? iconBtn('info', 'Erholung: Erklärung', recInfo, 'bare sm') : null),
+      has ? h('div', { class: 'seg' }, [['vol', 'Sätze'], ['rec', 'Erholung']].map(([k, l]) => h('button', { class: 'segb' + ((rec ? 'rec' : 'vol') === k ? ' on' : ''), 'aria-pressed': (rec ? 'rec' : 'vol') === k ? 'true' : 'false', onclick: () => { bodyMode = k; draw(); } }, l))) : null,
+      rec ? bodyRec() : bodyVol(doc, targets)]; }));
 }
 
 /* Verfügbarkeit je Tag: Repo (Wochenplan, Entwurfsbuch) plus der eigene Entwurf. full · short · one · none */

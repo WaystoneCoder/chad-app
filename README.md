@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.35.0 (Phase 6, Stufe 1):
+Version 0.36.0 (Phase 6, Stufe 1):
 
+- Körperkarte mit zweiter Ansicht „Erholung“ (Fortschritt → Kraft): kräftiges Orange braucht noch über einen Tag, helles unter einem, Grün ist frisch, Blau kam zwei Wochen lang zu kurz. Ein Tipp auf den Muskel nennt, wann er etwa frisch ist und woher die Last kam; Läufe und Radfahrten zählen für die Beine mit. Eine Schätzung, nur zur Anzeige. Beginn und Ende je Muskel rechnet das Repo (`scripts/recovery.py`), den Stand die App aus der Uhrzeit, auch ohne Netz
 - Gesamt (Fortschritt, ganz oben): die letzten zwölf Monate in vier Bildern. Trainingstage als Heatmap (je heller, desto härter; ein Tipp öffnet den Tag), Kraft-Index, Laufform und Ausdauerstunden über derselben Monatsachse (ein Tipp wählt den Monat für alle drei), Arbeitssätze je Muskel und Monat gegen das Ziel, alle Strecken übereinander auf der eigenen Karte. Erklärungen stehen hinter dem Info-Knopf. Die Zahlen rechnet das Repo (`scripts/overall.py`, `all` in `data/app.json`), die Strecken kommen erst beim Öffnen aus `data/routes.json` und bleiben am Gerät
 - Rückkehr nach einer Kraftpause ab 8 Tagen: Am Tag der ersten Krafteinheit steht oben „Wiedereinstieg“ (Antippen zeigt, wo die erste Einheit nach früheren Pausen lag). Hat Chad die Einheit nicht schon als Wiedereinstieg geplant, ist der letzte Satz je Übung optional. Der Abschluss sagt „Wieder da!“ und zeigt den Rückweg je Übung: e1RM gegen den Stand vor der Pause. Auf der Startseite bleibt „Rückweg“ stehen, bis alle Übungen bei 97 % sind, höchstens 28 Tage. Schwellen und Bänder rechnet das Repo (`scripts/comeback.py`)
 - Trainingswochen statt „Tage in Folge“: Die Flamme oben rechts zählt Wochen mit mindestens drei Krafteinheiten. Urlaub und Krankheit pausieren die Serie, ein Joker je Quartal überbrückt eine schwache Woche. Reißt sie, steht dort „x/y Wochen“ statt einer Null. Antippen zeigt die letzten zwölf Wochen; Regel und Joker rechnet das Repo (`scripts/build_goals.py`)

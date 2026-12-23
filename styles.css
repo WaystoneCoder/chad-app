@@ -490,6 +490,8 @@ button.dayrow { cursor: pointer; }
 .bm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 4px; }
 .bm-fig svg { display: block; width: 100%; max-height: 330px; cursor: pointer; }
 .bmk { width: 12px; height: 12px; border-radius: 4px; background: var(--card2); }
+.bmk.r0 { background: rgba(25, 224, 163, 0.45); } .bmk.r1 { background: rgba(255, 182, 72, 0.5); } .bmk.r2 { background: var(--warn); } .bmk.rs { background: var(--ride); }
+.bodycard .legend { flex-wrap: wrap; gap: 6px 16px; } .bodycard .legend span { white-space: nowrap; } .bodycard .seg { margin: 8px 0 10px; } .bodycard .segb:not(.on) { background: var(--card2); } .bm-head { min-height: 28px; } .bm-head .ib.bare.sm { margin: -8px -10px -8px 0; color: var(--faint); }
 .bmk.l1 { background: rgba(25, 224, 163, 0.28); } .bmk.l2 { background: rgba(25, 224, 163, 0.58); } .bmk.l3 { background: var(--accent); }
 .bm-info { min-height: 20px; margin-top: 8px; } .bm-info strong { color: var(--text); }
 .wday { position: relative; }
@@ -894,6 +896,8 @@ body[data-view="year"] { padding-bottom: env(safe-area-inset-bottom); touch-acti
 .bt.sel, .bo.sel, .bt.active, .bo.active { fill: var(--warn); } .bt.watch, .bo.watch, .bt.l1, .bo.l1, .bt.l2, .bo.l2, .bt.l3, .bo.l3 { fill: var(--accent); }
 .bt.watch { opacity: .6; } .bo.watch { opacity: .3; }
 .bt.l1 { opacity: .38; } .bo.l1 { opacity: .08; } .bt.l2 { opacity: .68; } .bo.l2 { opacity: .28; } .bt.l3 { opacity: .95; } .bo.l3 { opacity: .62; }
+.bt.r1, .bo.r1, .bt.r2, .bo.r2 { fill: var(--warn); } .bt.rs, .bo.rs { fill: var(--ride); } .bt.r0, .bo.r0 { fill: var(--accent); }
+.bt.r0 { opacity: .5; } .bo.r0 { opacity: .14; } .bt.r1 { opacity: .62; } .bo.r1 { opacity: .22; } .bt.r2 { opacity: 1; } .bo.r2 { opacity: .7; } .bt.rs { opacity: .9; } .bo.rs { opacity: .45; }
 .bt.l0 { opacity: 0; } .bo.pick { fill: #fff; opacity: .6; }
 .bhit { fill: transparent; cursor: pointer; }
 .bspot { fill: var(--text); stroke: rgba(8, 9, 10, .85); pointer-events: none; } .bspot.on { fill: var(--warn); }
