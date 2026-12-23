@@ -1,8 +1,8 @@
 # Bauauftrag: Android-Hülle für Chad Training
 
-Für Claude Code auf dem PC. Startsatz im Ordner `chad-app`:
+Für Claude Code auf dem PC, in einem eigenen Ordner `chad-app` (Klon dieses Repos). Startsatz in einem neuen, leeren Ordner:
 
-> Lies `android/BAUAUFTRAG.md` und setz ihn um. Beginne mit Etappe 1.
+> Klone https://github.com/WaystoneCoder/chad-app direkt in diesen Ordner. Lies dann `android/BAUAUFTRAG.md` und setz ihn um. Beginne mit Etappe 0.
 
 Stand: 23.12.2026, geschrieben gegen App-Version 0.36.0. Quellen stehen in Abschnitt 11. Was dort nicht belegt ist, ist eine Setzung oder eine Annahme und als solche gekennzeichnet.
 
@@ -16,7 +16,8 @@ Aussehen, Bedienung und Updates bleiben Sache der Web-App. Die Hülle soll sich 
 
 ## 2. Grenzen
 
-- **Nur in `android/` arbeiten**, dazu Einträge in `.gitignore`. `app.js`, `sw.js`, `styles.css`, `index.html` und die Daten der Web-App nicht ändern: Daran arbeiten andere Chats parallel.
+- **Nur in diesem Ordner arbeiten.** Ein Nachbarordner `Chad` auf dem PC ist ein Archiv: dort nichts lesen und nichts schreiben.
+- **Im Repo nur `android/` ändern**, dazu Einträge in `.gitignore`. `app.js`, `sw.js`, `styles.css`, `index.html` und die Daten der Web-App nicht ändern: Daran arbeiten andere Chats parallel.
 - **Eigener Zweig** `android-huelle`. Vor dem Start `git pull --rebase`. Vor dem ersten Push fragen. Nicht nach `main` mergen.
 - **Das Repo ist öffentlich.** Nie einchecken: Signaturschlüssel, Kennwörter, `local.properties`, Zugriffstokens, APK-Dateien, Bildschirmfotos oder Logs mit Trainingsdaten.
 - **Den GitHub-Token nie anfassen.** Der Nutzer tippt ihn selbst in die App. Nicht auslesen, nicht loggen, nicht per ADB eingeben.
@@ -37,7 +38,7 @@ Aussehen, Bedienung und Updates bleiben Sache der Web-App. Die Hülle soll sich 
 
 ## 4. Was an Android 17 heikel ist
 
-Diese drei Punkte entscheiden, ob das Vorhaben klappt. Sie kommen deshalb in Etappe 1.
+Diese drei Punkte entscheiden, ob das Vorhaben klappt. Sie kommen deshalb in Etappe 1, gleich nach dem Einrichten der Werkzeuge.
 
 1. **Ton aus dem Hintergrund.** Ohne sichtbare Activity spielt Android 17 nur Ton ab, wenn ein Vordergrunddienst läuft (nicht vom Typ `shortService`). Ab `targetSdk 37` muss dieser Dienst außerdem gestartet worden sein, während die App sichtbar war oder der Nutzer etwas angetippt hat. Sonst bleibt der Ton **ohne Fehlermeldung** stumm. Folge: Den Dienst beim **Beginn** der Pause starten, nicht erst am Ende.
 2. **Takt der Wecker im Doze.** `setExactAndAllowWhileIdle()` löst im Doze höchstens einmal in neun Minuten je App aus. Pausen dauern zwei bis drei Minuten. Folge: `setAlarmClock()` verwenden, das davon ausgenommen ist.
