@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.26.0';
+const APP_VERSION = '0.27.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
 const SPORT = { strength: ['dumbbell', 'Kraft'], run: ['run', 'Lauf'], ride: ['bike', 'Rad'], other: ['pulse', 'Aktivität'] };
 const GROUPS = { chest: 'Brust', back: 'Rücken', shoulders: 'Schultern', arms: 'Arme', legs: 'Beine', calves: 'Waden', core: 'Core', other: 'Sonstiges' };
@@ -30,6 +30,7 @@ const ICONS = {
   right: ['M9 5l7 7-7 7'],
   down: ['M5 9l7 7 7-7'],
   x: ['M6 6l12 12M18 6L6 18'],
+  thermo: ['M14 14.5V5a2 2 0 0 0-4 0v9.5a4 4 0 1 0 4 0z', 'M12 10v7.5'],
   undo: ['M9 7L4 12l5 5', 'M4 12h10a5 5 0 0 1 0 10h-2'],
   swap: ['M4 8h14l-3-3', 'M20 16H6l3 3'],
   note: ['M4 20h4L19 9l-4-4L4 16z', 'M13 7l4 4'],
@@ -578,6 +579,7 @@ function weekData(off) {            // off = 0 aktuelle Woche, -1 vorige, 1 näc
     if (other) { other.day = fi; other.altDay = null; other.missed = false; other.moved = true; }
     it.day = ti; it.altDay = null; it.missed = false; it.moved = true;
   }
+  fitItems(items, w);
   for (let i = 0; i < 7; i++) (((appdata && appdata.days) || {})[addDays(w.from, i)] || []).forEach(x => { if (x.id) known.add(x.id); });
   for (const ses of localSessions()) {
     if (ses.date < w.from || ses.date > w.to || known.has(ses.id)) continue;
@@ -602,6 +604,7 @@ function weekData(off) {            // off = 0 aktuelle Woche, -1 vorige, 1 näc
 function weekItems() { const d = weekData(0); return d.planned ? d : null; }
 function planDate(plan) {          // der Tag, an dem die Einheit laut Wochenplan liegt (auch nach dem Verschieben); sonst das Datum aus dem Plan
   if (!plan) return null;
+  if (plan.date && fitGone(plan.title, plan.date)) return '';          // wegen Krankheit oder voller Woche abgesagt
   const home = plan.date ? mondayOf(plan.date) : null;       // gleiche Namen in zwei Wochen: die Woche des Plandatums zählt
   for (const off of [0, 1]) { const wk = weekData(off); if (!wk.planned || (home && wk.w.from !== home)) continue;
     const it = wk.items.find(x => x.sport === 'strength' && !x.done && labelMatch(plan.title, x.label));
@@ -721,9 +724,9 @@ function nextUp(withToday) {       // was als Nächstes ansteht: erst der Wochen
     if (open.length) { const d = Math.min(...open.map(x => placeDay(x, wk.today))); return { date: addDays(wk.w.from, d), items: open.filter(x => placeDay(x, wk.today) === d) }; }
   }
   const st = planStrength(), ca = planCardio();
-  if (ca && ca.title && ca.date && ca.date > td) return { date: ca.date, items: [{ sport: ca.sport || 'other', label: cardioLabel(ca), text: ca.text }] };
+  if (ca && ca.title && ca.date && ca.date > td && !fitOff(ca.sport || 'other', ca.date)) return { date: ca.date, items: [{ sport: ca.sport || 'other', label: cardioLabel(ca), text: ca.text }] };
   if (st && st.upcoming && st.upcoming.date > td) return { date: st.upcoming.date, items: [{ sport: 'strength', label: st.upcoming.title }] };
-  if (st && st.date && st.date > td) return { date: st.date, items: [{ sport: 'strength', label: st.title }] };
+  if (st && st.date && st.date > td && !fitGone(st.title, st.date)) return { date: st.date, items: [{ sport: 'strength', label: st.title }] };
   const seg = meta && meta.block && (meta.block.segments || []).find(x => x.from > td);
   if (seg) return { date: seg.from, items: [{ sport: 'other', info: true, label: seg.deload ? 'Deload-Woche' : meta.block.name + ' · ' + seg.label }] };
   if (meta && meta.block && meta.block.next && meta.block.next.date > td) return { date: meta.block.next.date, items: [{ sport: 'other', info: true, label: meta.block.next.label }] };
@@ -762,7 +765,9 @@ function startSession(plan) {
     warmup: ((plan && plan.warmup) || []).map(t => ({ t, on: false })), cooldown: (plan && plan.cooldown) || [],
     exercises: ((plan && plan.ex) || []).map(exerciseFromPlan),
   };
-  timeInit(plan); saveActive(); view = 'session'; vt(render, null); keepAwake(); armAlerts();
+  timeInit(plan);
+  if (plan && fitTired()) { active.fit = 'tired'; applyCut(4); } else if (fitFirstBack(plan)) { active.fit = 'back'; applyCut(3); }
+  saveActive(); view = 'session'; vt(render, null); keepAwake(); armAlerts();
   if (active.plannedMin) setTimeout(() => { if (active && view === 'session' && !anySetDone()) timeSheet(true); }, 450);     // passt die geplante Zeit heute?
 }
 function saveActive() { store.set(LS.active, active); }
@@ -788,6 +793,7 @@ function exportSession(extra) {
         : { set_type: 'work', weight_kg: s.weight_kg || 0, reps: s.reps, rir_min: s.rir_min, rir_max: s.rir_max, note: holdNote(e, s) || s.note || '', target_reps: s.goal == null ? null : s.goal, adjusted: s.adj || 0, done_at: s.done_at || null, done: true }),
     })),
     time: active.budget || active.cut ? { plan_min: active.plannedMin || null, budget_min: budgetMin(), cut: active.cut || 0, cut_label: CUTS[active.cut || 0] } : undefined,
+    fit: active.fit === 'tired' && active.cut === 4 ? 'tired' : active.fit === 'back' && active.cut === 3 ? 'back' : undefined,
     app: { version: APP_VERSION },
   };
 }
@@ -883,6 +889,7 @@ function openEntry(x, iso) { if (x && x.id) openDone(x.id); else showDay(iso); }
 let wkSlide = '';
 function weekNav(d) { const n = Math.max(-26, Math.min(1, homeOff + d)); if (n === homeOff) return; wkSlide = d > 0 ? 'l' : 'r'; homeOff = n; homeDay = null; render(); }
 function weekStrip(wk, sel) {
+  const sick = fitDays();
   const box = h('div', { class: 'wkbox' },
     h('div', { class: 'whead' }, iconBtn('left', 'Vorige Woche', () => weekNav(-1), 'bare sm', { disabled: homeOff <= -26 }),
       h('button', { class: 'wtitle', 'aria-label': homeOff < 0 ? 'Zur aktuellen Woche' : 'Einheiten der Woche einstellen', onclick: () => { if (homeOff < 0) { homeOff = 0; homeDay = null; render(); } else weekSheet(wk); } }, 'KW ' + isoWeek(wk.w.from) + ' · ' + (wk.w.from.slice(5, 7) === wk.w.to.slice(5, 7) ? shortDate(wk.w.from).slice(0, 3) : shortDate(wk.w.from)) + '–' + shortDate(wk.w.to),
@@ -892,7 +899,7 @@ function weekStrip(wk, sel) {
       const av = availMap(wk.w)[i], iso = addDays(wk.w.from, i), its = wk.items.filter(x => placeDay(x, wk.today) === i);
       return h('button', { class: 'wday' + (i === wk.today ? ' today' : '') + (iso === sel ? ' sel' : '') + (just('day:' + iso) ? ' pulse' : ''), 'aria-pressed': iso === sel ? 'true' : 'false', 'aria-label': weekday(iso) + ' ' + shortDate(iso) + ': ' + (its.map(x => x.label + (x.done ? ' erledigt' : '')).join(', ') || 'nichts geplant') + (av !== 'full' ? ', ' + AVAIL[av][1] : ''), onclick: () => { if (homeDay === iso || (!homeDay && iso === sel)) return; homeDay = iso; vt(render, null); } },
         iso === sel ? h('i', { class: 'selring' }) : null,
-        av !== 'full' && iso >= today() ? icon(AVAIL[av][0], 'wav ' + av) : null,
+        sick.includes(iso) ? icon('thermo', 'wav none') : av !== 'full' && iso >= today() ? icon(AVAIL[av][0], 'wav ' + av) : null,
         h('span', { class: 'wl' }, 'MDMDFSS'[i]), h('span', { class: 'wn' }, String(+iso.slice(8, 10))),
         h('span', { class: 'wmarks' }, its.length ? its.slice(0, 3).map(x => h('i', { class: 'wm ' + (SPORT[x.sport] ? x.sport : 'other') + (x.done ? ' done' : i < wk.today ? ' missed' : '') + (x.opt && !x.done ? ' opt' : '') }, x.done ? icon('check') : null)) : h('i', { class: 'wm none' })));
     })));
@@ -982,6 +989,7 @@ function viewHome() {
         : h('button', { class: 'link back hsub', 'aria-label': 'Zurück zu heute', onclick: () => { const d = homeSel(), back = d && d > today() ? 'r' : 'l'; homeOff = 0; homeDay = null; daySlide = d ? back : ''; vt(render, null); } }, icon('undo'), 'Heute')), syncDot()),
     weekStrip(wk, sel)];
   const top = kids.splice(0);
+  if (onToday) kids.push(fitCard());
   if (homeOff < 0 && !homeDay) kids.push(recapCard(wk));
   if (sel) kids.push(dayBlocks(sel, wk, false));
   else {                           // andere Woche ohne gewählten Tag: alle Tage untereinander
@@ -1033,6 +1041,7 @@ function cardioSheet(ci, wk) {
     h('div', { class: 'row csh' }, h('span', { class: 'badge-ic ' + sp }, icon(typeIcon(ci.label, ci.sport))),
       h('div', { class: 'grow' }, h('div', { class: 'kicker' }, weekday(ci.iso) + ' ' + shortDate(ci.iso) + (ci.iso === today() ? ' · heute' : '')), h('div', { class: 'metas tight' }, ci.key ? chip('star', 'Schlüssel') : null, ci.opt ? chip(null, 'optional') : null))),
     cards.length ? h('div', { class: 'tcards n' + Math.min(cards.length, 3) }, cards) : null,
+    ci.iso === today() && ci.x && ci.x.kind === 'hard' && fitTired() ? h('div', { class: 'fact' }, icon('moon'), h('span', {}, 'Müde gemeldet: heute locker statt hart, höchstens so lang wie geplant.')) : null,
     facts.length ? h('div', { class: 'facts' }, facts.map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))) : null,
     ci.sport === 'run' && ci.iso >= today() ? (() => { const it = gearNext(gearStats()); return it ? h('div', { class: 'fact' }, gearArt(it, 'xs'), h('span', {}, 'Dran: ' + it.name)) : null; })() : null,
     ci.tags.length ? h('div', { class: 'ctags' }, ci.tags.map(t => h('span', { class: 'tag' }, t))) : null,
@@ -1185,7 +1194,7 @@ function replan(e) {              // offene Arbeitssätze neu vorbelegen; von Ha
    bleiben sichtbar und machbar, zählen aber nicht mehr mit. Reihenfolge nach den Regeln: Add-on zuerst
    (strength.md), dann der letzte Arbeitssatz der Nebenübungen, zuletzt zwei Sätze je Übung. */
 const SET_S = 40, WARMSET_S = 30, CHANGE_S = 60;
-const CUTS = ['Wie geplant', 'Ohne Add-on', 'Nebenübungen: letzter Satz optional', 'Zwei Sätze je Übung'];
+const CUTS = ['Wie geplant', 'Ohne Add-on', 'Nebenübungen: letzter Satz optional', 'Zwei Sätze je Übung', 'Müde: letzter Satz je Übung optional'];
 function timeInit(plan) {
   const tl = (plan && plan.timeline) || [], w0 = tl.length && /warm/i.test(tl[0].label || '') ? (tl[0].to - (tl[0].from || 0)) : (active.warmup.length ? 5 : 0);
   active.warmMin = w0; active.cut = 0; active.budget = null;
@@ -1206,7 +1215,8 @@ function cutSet(level) {          // welche offenen Arbeitssätze die Stufe frei
   const out = new Set(), must = active.exercises.filter(e => !e.opt), main = must[0];
   if (level >= 1) for (const e of active.exercises) if (e.opt && !e.sets.some(x => x.set_type === 'work' && x.done)) e.sets.forEach(x => { if (x.set_type === 'work' && !x.done) out.add(x); });
   for (const e of must) { const work = e.sets.filter(x => x.set_type === 'work');
-    if (level >= 3) work.slice(2).forEach(x => { if (!x.done) out.add(x); });
+    if (level === 4) { const l = work[work.length - 1]; if (work.length >= 3 && !l.done) out.add(l); }
+    else if (level >= 3) work.slice(2).forEach(x => { if (!x.done) out.add(x); });
     else if (level >= 2 && e !== main && work.length >= 3) { const l = work[work.length - 1]; if (!l.done) out.add(l); } }
   return out;
 }
@@ -1229,9 +1239,10 @@ function timeSheet(atStart) {
   const box = h('div', {}), plan = active.plannedMin;
   const draw = () => {
     const b = budgetMin() || Math.round(forecastMin() / 5) * 5, cur = active.cut || 0, el = Math.floor((Date.now() - active.startedMs) / 60000);
-    const lv = [0, 1, 2, 3].map(l => ({ l, n: cutSet(l).size, f: forecastMin(l) })).filter((x, i, a) => x.l === 0 || x.l === cur || x.n > a[i - 1].n);
+    const lv = (cur === 4 ? [0, 1, 2, 4, 3] : [0, 1, 2, 3]).map(l => ({ l, n: cutSet(l).size, f: forecastMin(l) })).filter((x, i, a) => x.l === 0 || x.l === cur || x.n > a[i - 1].n);
     const fit = lv.find(x => x.f <= b + 2), setB = (v) => { active.budget = Math.max(15, Math.min(240, v)); active.nudged = null; saveActive(); draw(); };
     box.replaceChildren(h('div', {},
+      active.fit === 'back' && cur === 3 ? h('div', { class: 'fact' }, icon('thermo'), h('span', {}, 'Erste Einheit nach der Krankheit: zwei Sätze je Übung reichen.')) : active.fit === 'tired' && cur === 4 ? h('div', { class: 'fact' }, icon('moon'), h('span', {}, 'Müde gemeldet: Lasten bleiben, der letzte Satz ist optional.')) : null,
       stepper('clock', 'Zeit heute', b + '′', () => setB(b - 5), () => setB(b + 5), (v) => { if (v != null && v >= 15) setB(Math.round(v)); }, plan ? 'Plan ' + plan + '′' + (el >= 1 ? ' · bisher ' + el + '′' : '') : (el >= 1 ? 'bisher ' + el + '′' : '')),
       stepper('flag', 'Fertig bis', clockAt(b), () => setB(b - 5), () => setB(b + 5), (v, raw) => { const m = /^(\d{1,2})[:.,h ]?(\d{2})?$/.exec(String(raw == null ? '' : raw).trim()); if (!m) { draw(); return; } const d = new Date(); d.setHours(+m[1], +(m[2] || 0), 0, 0); let min = Math.round((d.getTime() - active.startedMs) / 60000); if (min < 0) min += 1440; if (min >= 15 && min <= 240) setB(min); else draw(); }, 'Start ' + clockAt(0)),
       h('div', { class: 'lvls' }, lv.map(x => h('button', { class: 'lvl' + (x.l === cur ? ' on' : '') + (x.f > b + 2 ? ' late' : ''), 'aria-pressed': x.l === cur ? 'true' : 'false', 'aria-label': CUTS[x.l] + ', etwa ' + Math.round(x.f) + ' Minuten', onclick: () => { applyCut(x.l); draw(); } },
@@ -2177,9 +2188,152 @@ function complaintList() {
 }
 function complaintHome() {            // Startseite: aktive Beschwerden, sonst nur der Weg zum Melden
   const on = compItems().filter(c => c.st === 'active');
-  return h('div', { class: 'chome' }, on.map(c => h('button', { class: 'meta warnc', onclick: () => compSheet(c.id) }, icon('pulse'), compLabel(c.id) + ' · ' + ((c.h[c.h.length - 1] || [])[1] != null ? c.h[c.h.length - 1][1] + '/10' : 'aktiv'))),
-    h('button', { class: 'link', onclick: () => complaintWizard({}) }, icon('plus'), 'Beschwerde melden'));
+  return h('div', { class: 'chome' }, fitChips(), on.map(c => h('button', { class: 'meta warnc', onclick: () => compSheet(c.id) }, icon('pulse'), compLabel(c.id) + ' · ' + ((c.h[c.h.length - 1] || [])[1] != null ? c.h[c.h.length - 1][1] + '/10' : 'aktiv'))),
+    h('div', { class: 'row chlinks' }, h('button', { class: 'link', onclick: fitSheet }, icon('thermo'), 'Nicht fit?'), h('button', { class: 'link', onclick: () => complaintWizard({}) }, icon('plus'), 'Beschwerde melden')));
 }
+
+// ---------- Nicht fit ----------
+/* Müde, krank oder volle Woche melden (rules/integration.md 8, strength.md VI.4). Fieber sagt sofort ab, alles andere erst
+   nach Bestätigung (John 23.12.). Eine Meldung ist eine Datei, die bei jeder Änderung ganz neu geschrieben wird;
+   scripts/apply_fit.py übernimmt sie in Wochenplan und Verfügbarkeit und legt Einheiten auch wieder zurück. */
+const FIT_SYM = { light: ['Schnupfen, Halskratzen', 'Nur oberhalb des Halses, kein Fieber', 1, 'Schnupfen'], body: ['Husten, Gliederschmerzen, sehr schlapp', 'Kein Training', 3, 'Husten, Glieder'], fever: ['Fieber', 'Sagt sofort alles ab', 4, 'Fieber'] };
+const FIT_HARD = ['hard', 'run_long', 'ride_long', 'legs', 'upper'];
+function fitAll() {               // eigener Stand und Repo, je Meldung gilt der jüngere
+  const by = new Map(((appdata && appdata.fit) || []).map(m => [m.id, m]));
+  store.get(LS.fit, []).forEach(m => { const r = by.get(m.id); if (!r || (r.at || '') <= (m.at || '')) by.set(m.id, m); });
+  return [...by.values()].filter(m => !m.undone).sort((a, b) => a.id.localeCompare(b.id));
+}
+function fitSick() { return fitAll().filter(m => m.kind === 'sick' && !m.ended && m.from <= today() && addDays(m.until, 14) >= today()).pop() || null; }
+function fitTired() { return fitAll().filter(m => m.kind === 'tired' && m.from === today()).pop() || null; }
+function fitBusy() { return fitAll().filter(m => m.kind === 'busy' && m.from <= today() && m.until >= today()).pop() || null; }
+function fitComeback() { const m = fitAll().filter(x => x.kind === 'sick' && x.ended && x.ended <= today() && addDays(x.ended, 10) > today()).pop(); return m && !dayRange(m.ended, today()).some(d => dayEntries(d).some(e => e.s === 'strength')) ? m : null; }
+function dayRange(a, b) { const out = []; for (let d = a; d <= b; d = addDays(d, 1)) out.push(d); return out; }
+function saveFit(m) {
+  m.at = isoLocal(new Date()) + '.' + rand4();
+  store.set(LS.fit, store.get(LS.fit, []).filter(x => x.id !== m.id).concat([m]).slice(-20));
+  queue('inbox/app/fit/' + m.id + '.json', { schema: 'chad.fit/1', id: m.id, kind: m.kind, sym: m.sym, from: m.from, until: m.until, ended: m.ended || null, undone: !!m.undone, drop: (m.drop || []).map(d => ({ date: d.date, label: d.label, sport: d.sport })), at: m.at, app: { version: APP_VERSION } });
+  flush();
+}
+function fitGone(label, date) {   // entfällt diese Einheit in der Woche dieses Tages?
+  return fitAll().some(m => (m.drop || []).some(d => d.sport === 'strength' && labelMatch(label, d.label) && mondayOf(d.date) === mondayOf(date)));
+}
+function fitItems(items, w) {     // abgesagte Einheiten aus der Woche nehmen, zurückgeholte zeigen, bis das Repo nachgezogen hat
+  for (const m of fitAll()) (m.drop || []).forEach(d => { if (d.date < w.from || d.date > w.to) return; const i = items.findIndex(x => !x.done && x.label === d.label && (addDays(w.from, x.day) === d.date || (x.altDay != null && addDays(w.from, x.altDay) === d.date))); if (i >= 0) items.splice(i, 1); });
+  for (const m of store.get(LS.fit, [])) (m.back || []).forEach(b => { if (b.date < w.from || b.date > w.to || items.some(x => x.label === b.label)) return; const r = ((appdata && appdata.fit) || []).find(x => x.id === m.id); if (r && r.at === m.at) return; items.push(Object.assign({}, b.it, { day: dayDiff(w.from, b.date), missed: false })); });
+}
+function fitOpen(from, until) {   // offene Einheiten im Zeitraum, aus dieser und der nächsten Woche
+  const out = [];
+  for (const off of [0, 1]) { const wk = weekData(off); if (!wk.planned) continue; wk.items.forEach(x => { if (x.done || x.info || x.extra) return; const date = addDays(wk.w.from, placeDay(x, wk.today)); if (date >= from && date <= until) out.push({ date, label: x.label, sport: x.sport, it: x, wk }); }); }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+function fitLine(d) { return weekday(d.date) + ' ' + shortDate(d.date) + ' · ' + d.label; }
+function fitWord(n) { return n === 1 ? '1 Einheit' : n + ' Einheiten'; }
+function fitId(kind) { return today() + '-' + { sick: 'krank', busy: 'volle-woche', tired: 'muede' }[kind] + '-' + rand4(); }
+function fitDoc() { return h('div', { class: 'fact soft' }, icon('info'), h('span', {}, 'Atemnot, Brustschmerz oder Fieber über drei Tage: bitte ärztlich abklären lassen.')); }
+
+function fitSheet() {
+  const t = fitTired(), b = fitBusy(), s = fitSick();
+  const row = (ic, label, sub, fn) => h('button', { class: 'checkrow fitrow', 'aria-label': label, onclick: fn }, h('span', { class: 'badge-ic sm' }, icon(ic)), h('span', { class: 'grow' }, h('strong', {}, label), h('div', { class: 'small muted' }, sub)), icon('right', 'faint'));
+  sheet('Nicht fit?', h('div', { class: 'checks' },
+    row('moon', 'Müde', t ? 'Für heute gemeldet' : 'Heute leichter, Lasten bleiben', () => t ? tiredSheet(t) : tiredStart()),
+    row('thermo', 'Krank', s ? 'Gemeldet bis ' + shortDate(s.until) : 'Einheiten absagen, bis du wieder fit bist', () => s ? sickSheet(s) : sickPick()),
+    row('calendar', 'Volle Woche', b ? 'Plan B bis Sonntag' : 'Rest der Woche auf das Minimum', () => b ? busySheet2(b) : busyStart())));
+}
+/* Müde: gilt nur heute, wirkt auch ohne Netz. */
+function tiredStart() {
+  const m = { id: fitId('tired'), kind: 'tired', from: today(), until: today(), drop: [] };
+  saveFit(m); if (active && active.date === today() && !active.free) { active.fit = 'tired'; applyCut(4); }
+  render(); tiredSheet(m);
+}
+function tiredSheet(m) {
+  const its = fitOpen(today(), today()), str = its.find(x => x.sport === 'strength'), hard = its.find(x => x.it.kind === 'hard'), p = str ? planFor(str.it, str.date) : null;
+  const all = p ? p.ex.filter(e => !e.opt).reduce((a, e) => a + (e.nsets || 0), 0) : 0, less = p ? p.ex.filter(e => !e.opt && (e.nsets || 0) >= 3).length : 0, first = str || hard || its[0];
+  sheet('Heute leichter', str ? h('div', { class: 'fact' }, icon('dumbbell'), h('span', {}, str.label + ': ' + (all ? (all - less) + ' statt ' + all + ' Sätze' : 'letzter Satz je Übung optional') + ', keine Add-ons. Die Gewichte bleiben.')) : null,
+    hard ? h('div', { class: 'fact' }, icon('heart'), h('span', {}, hard.label + ': locker statt hart, höchstens so lang wie geplant.')) : null,
+    !its.length ? h('div', { class: 'fact soft' }, icon('check'), h('span', {}, 'Heute ist nichts mehr geplant.')) : !str && !hard ? h('div', { class: 'fact' }, icon('check'), h('span', {}, first.label + ' ist schon locker. Bleib am unteren Rand.')) : null,
+    first ? h('button', { class: 'pill wide move', onclick: () => moveSheet(first.it, first.wk) }, icon('move'), 'Lieber verschieben') : null,
+    h('div', { class: 'cfoot' }, h('button', { class: 'pill', onclick: () => { m.undone = true; saveFit(m); if (active && active.fit === 'tired') { delete active.fit; applyCut(0); } closeSheet(); render(); toast('Zurückgenommen'); } }, icon('undo'), 'Rückgängig'), h('button', { class: 'primary', 'aria-label': 'Fertig', onclick: () => { closeSheet(); render(); } }, icon('check'))));
+}
+/* Auswahl, was entfällt oder zurückkommt: jede Zeile lässt sich an- und abwählen. */
+function fitList(list, on, note) {
+  return h('div', { class: 'checks fitlist' }, list.map(d => { const b = h('button', { class: 'checkrow flag', onclick: () => { d.on = !d.on; draw(); on(); } }), draw = () => { b.className = 'checkrow flag' + (d.on ? ' on' : ''); b.setAttribute('aria-pressed', d.on ? 'true' : 'false'); b.replaceChildren(h('span', { class: 'tick' }, d.on ? icon('check') : null), h('span', { class: 'grow' }, fitLine(d), h('div', { class: 'small muted' }, note(d)))); }; draw(); return b; }));
+}
+function sickPick() {
+  sheet('Was trifft zu?', h('div', { class: 'checks' }, ['light', 'body', 'fever'].map(k => h('button', { class: 'checkrow fitrow' + (k === 'fever' ? ' hot' : ''), 'aria-label': FIT_SYM[k][0], onclick: () => { if (k === 'fever') sickFever(null, addDays(today(), FIT_SYM.fever[2])); else sickConfirm(k, null); } },
+    h('span', { class: 'badge-ic sm' }, icon(k === 'fever' ? 'thermo' : k === 'body' ? 'pulse' : 'moon')), h('span', { class: 'grow' }, h('strong', {}, FIT_SYM[k][0]), h('div', { class: 'small muted' }, FIT_SYM[k][1])), icon('right', 'faint')))));
+}
+function untilStepper(get, set, from) { const go = (d) => { const n = addDays(get(), d); if (n >= from && n <= addDays(today(), 21)) set(n); }; return h('div', { class: 'fitform' }, stepper('calendar', 'Voraussichtlich bis', weekday(get()) + ' ' + shortDate(get()), () => go(-1), () => go(1))); }
+/* Fieber: alles im Zeitraum entfällt sofort, ohne Rückfrage. Danach lässt sich das Ende ändern oder alles zurücknehmen. */
+function sickFever(m, until) {
+  const td = today(); m = m || { id: fitId('sick'), kind: 'sick', from: td, drop: [] };
+  m.sym = 'fever'; m.until = until; const free = m.drop.filter(d => d.date > until && d.it); m.drop = m.drop.filter(d => d.date <= until);
+  const more = fitOpen(td, until).filter(x => !m.drop.some(d => d.date === x.date && d.label === x.label)); m.drop = m.drop.concat(more.map(x => ({ date: x.date, label: x.label, sport: x.sport, it: x.it }))); fitBack(m, free); saveFit(m); render(); sickSheet(m);
+}
+function fitBack(m, more) { m.back = (m.back || []).concat(more || []).filter((d, i, a) => !m.drop.some(x => x.date === d.date && x.label === d.label) && a.findIndex(x => x.date === d.date && x.label === d.label) === i); }
+/* Alles andere: erst zeigen, was entfällt, dann bestätigen. Bei leichten Symptomen bleiben lockere Einheiten vorgewählt stehen. */
+function sickConfirm(sym, m) {
+  const td = today(), from = m ? m.from : td, box = h('div', {}), st = { until: addDays(td, FIT_SYM[sym][2]), list: [] };
+  if (m && m.until > st.until) st.until = m.until;
+  const fill = () => { const old = st.list; st.list = fitOpen(td, st.until).map(x => Object.assign(x, { on: (old.find(o => o.date === x.date && o.label === x.label) || { on: sym !== 'light' || FIT_HARD.includes(x.it.kind) }).on })); };
+  const draw = () => {
+    const n = st.list.filter(x => x.on).length, go = h('button', { class: 'primary', onclick: () => {
+      const d = m || { id: fitId('sick'), kind: 'sick', from, drop: [] }; d.sym = sym; d.until = st.until; d.drop = (d.drop || []).concat(st.list.filter(x => x.on).map(x => ({ date: x.date, label: x.label, sport: x.sport, it: x.it })));
+      fitBack(d); saveFit(d); render(); sickSheet(d); } });
+    const label = () => { const k = st.list.filter(x => x.on).length; go.setAttribute('aria-label', 'Bestätigen'); go.replaceChildren(icon('check'), k ? fitWord(k) + ' absagen' : m ? 'Weiter krank' : 'Krank melden'); }; label();
+    box.replaceChildren(...[untilStepper(() => st.until, (v) => { st.until = v; fill(); draw(); }, td), st.list.length ? h('div', { class: 'slabel clab' }, 'Das entfällt') : h('div', { class: 'fact soft' }, icon('check'), h('span', {}, 'In der Zeit ist nichts geplant.')),
+      st.list.length ? fitList(st.list, label, x => FIT_HARD.includes(x.it.kind) ? (x.it.key ? 'Schlüsseleinheit' : '') : sym === 'light' ? 'Kurz und locker geht, wenn es sich gut anfühlt' : '') : null, sym === 'body' ? fitDoc() : null, go].filter(Boolean));
+    return n; };
+  fill(); draw(); sheet(m ? 'Noch krank' : 'Krank melden', box);
+}
+function sickSheet(m) {
+  const over = m.until < today(), n = m.drop.length, fever = m.sym === 'fever';
+  sheet(over ? 'Wieder fit?' : 'Krank gemeldet', h('div', { class: 'metas' }, chip('thermo', FIT_SYM[m.sym][3], 'warnc'), chip('calendar', (over ? 'bis ' : 'voraussichtlich bis ') + weekday(m.until) + ' ' + shortDate(m.until))),
+    n ? h('div', { class: 'plist' }, m.drop.map(d => h('div', { class: 'recline' }, h('span', { class: 'grow' }, fitLine(d)), h('span', { class: 'small muted' }, 'abgesagt')))) : h('p', { class: 'muted' }, 'Es ist nichts abgesagt.'),
+    fever ? h('div', { class: 'fact soft' }, icon('info'), h('span', {}, 'Kein Training, auch nichts Lockeres. Wieder anfangen frühestens nach 24 Stunden ohne Fieber und ohne Medikamente.')) : null, m.sym !== 'light' ? fitDoc() : null,
+    fever && !over ? untilStepper(() => m.until, (v) => sickFever(m, v), today()) : null,
+    fever && !over ? null : h('div', { class: 'row q1row' }, h('button', { class: 'pill', onclick: () => { if (fever) sickFever(m, addDays(today(), 1)); else sickConfirm(m.sym, m); } }, icon('clock'), over ? 'Noch krank' : 'Länger krank'),
+      fever ? null : h('button', { class: 'pill', onclick: () => { const u = addDays(today(), FIT_SYM.fever[2]); sickFever(m, u > m.until ? u : m.until); } }, icon('thermo'), 'Jetzt Fieber')),
+    h('button', { class: 'primary', onclick: () => fitEnd(m) }, icon('check'), 'Wieder fit'),
+    h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => { m.back = m.drop.filter(d => d.it); m.drop = []; m.undone = true; saveFit(m); closeSheet(); render(); toast('Zurückgenommen'); } }, icon('undo'), 'Meldung zurücknehmen')));
+}
+function fitEnd(m, asked) {       // nach Fieber erst die 24-Stunden-Frage; dann bestätigen, was zurückkommt
+  if (m.sym === 'fever' && !asked) {
+    sheet('Seit 24 Stunden fieberfrei?', h('p', { class: 'muted' }, 'Ohne fiebersenkende Medikamente. Vorher lohnt sich kein Training.'), h('button', { class: 'primary', onclick: () => fitEnd(m, true) }, icon('check'), 'Ja'),
+      h('button', { class: 'pill wide move', onclick: () => sickFever(m, m.until > today() ? m.until : addDays(today(), 1)) }, icon('clock'), 'Noch nicht')); return; }
+  const td = today(), list = m.drop.filter(d => d.date >= td).map(d => Object.assign({}, d, { on: !(d.it && ['hard', 'run_long', 'ride_long'].includes(d.it.kind)) })), go = h('button', { class: 'primary', onclick: () => {
+    const back = list.filter(x => x.on); m.ended = td; m.drop = m.drop.filter(d => !back.some(x => x.date === d.date && x.label === d.label)); fitBack(m, back.filter(d => d.it)); saveFit(m); closeSheet(); render(); toast('Schön, dass du wieder da bist'); } });
+  const label = () => { const k = list.filter(x => x.on).length; go.replaceChildren(icon('check'), k ? 'Fit, ' + fitWord(k) + ' zurück' : 'Wieder fit'); }; label();
+  sheet('Wieder fit', list.length ? h('div', { class: 'slabel clab' }, 'Das kommt zurück') : null, list.length ? fitList(list, label, x => x.it && ['hard', 'run_long', 'ride_long'].includes(x.it.kind) ? 'Hart oder lang: besser noch warten' : '') : null,
+    h('div', { class: 'fact soft' }, icon('info'), h('span', {}, 'Die ersten ein bis zwei Einheiten mit 50 bis 70 %. Kommen Symptome zurück, hör auf. Chad passt den Plan am Abend an.')), go);
+}
+/* Volle Woche: vorgewählt entfällt, was über die Minimalwoche hinausgeht, zuerst nach „Wenn es eng wird“. */
+function busyStart() {
+  const wk = weekData(0), td = today(), sun = wk.w.to, open = fitOpen(td, sun).filter(x => x.wk.w.from === wk.w.from), str = wk.items.filter(x => x.sport === 'strength' && !x.opt && !x.extra), need = ((wk.w.goals || {}).strength || {}).b; let ks = str.length, kc = wk.items.filter(x => x.sport !== 'strength' && !x.opt && !x.extra).length;
+  const rank = (x) => { const i = (wk.w.drop || []).indexOf(x.it.id); return i >= 0 ? i : x.it.key ? 99 : 50; };
+  open.slice().sort((a, b) => rank(a) - rank(b)).forEach(x => { if (x.it.opt) { x.on = true; return; } if (x.sport === 'strength') { x.on = ks > (need == null ? 3 : need); if (x.on) ks--; } else { x.on = kc > 2 && !x.it.key; if (x.on) kc--; } });
+  const go = h('button', { class: 'primary', onclick: () => { const m = { id: fitId('busy'), kind: 'busy', from: td, until: sun, drop: open.filter(x => x.on).map(x => ({ date: x.date, label: x.label, sport: x.sport, it: x.it })) }; saveFit(m); render(); busySheet2(m); } });
+  const label = () => { const k = open.filter(x => x.on).length; go.replaceChildren(icon('check'), k ? fitWord(k) + ' absagen' : 'Als volle Woche melden'); }; label();
+  sheet('Volle Woche', open.length ? h('div', { class: 'slabel clab' }, 'Das entfällt') : h('div', { class: 'fact soft' }, icon('check'), h('span', {}, 'Bis Sonntag ist nichts mehr geplant.')), open.length ? fitList(open, label, x => x.it.key ? 'Schlüsseleinheit' : x.it.opt ? 'optional' : '') : null,
+    (wk.w.planB || []).length ? h('div', { class: 'fact soft' }, icon('info'), h('span', {}, 'Die Minimalwoche zählt als voll erfüllt: ' + wk.w.planB.join(' · '))) : null, go);
+}
+function busySheet2(m) {
+  sheet('Volle Woche', h('div', { class: 'metas' }, chip('calendar', 'Plan B bis ' + weekday(m.until) + ' ' + shortDate(m.until))), m.drop.length ? h('div', { class: 'plist' }, m.drop.map(d => h('div', { class: 'recline' }, h('span', { class: 'grow' }, fitLine(d)), h('span', { class: 'small muted' }, 'abgesagt')))) : h('p', { class: 'muted' }, 'Es ist nichts abgesagt.'),
+    h('div', { class: 'cfoot' }, h('button', { class: 'pill', onclick: () => { m.back = m.drop.filter(d => d.it); m.drop = []; m.undone = true; saveFit(m); closeSheet(); render(); toast('Zurückgenommen'); } }, icon('undo'), 'Rückgängig'), h('button', { class: 'primary', 'aria-label': 'Fertig', onclick: closeSheet }, icon('check'))));
+}
+function fitCard() {              // Startseite: steht oben, solange eine Krankmeldung läuft
+  const m = fitSick(); if (!m) return null; const over = m.until < today(), n = m.drop.length;
+  return h('button', { class: 'recap fitcard', 'aria-label': over ? 'Wieder fit?' : 'Krankmeldung ansehen', onclick: () => sickSheet(m) }, h('span', { class: 'badge-ic sm' }, icon('thermo')),
+    h('div', { class: 'grow' }, h('strong', {}, over ? 'Wieder fit?' : 'Gute Besserung'), h('div', { class: 'small muted' }, over ? 'Krank gemeldet bis ' + weekday(m.until) + ' ' + shortDate(m.until) : 'Krank bis ' + weekday(m.until) + ' ' + shortDate(m.until) + (n ? ' · ' + fitWord(n) + ' abgesagt' : ''))), icon('right', 'faint'));
+}
+/* Erste Krafteinheit nach einer Krankheit: zwei Sätze je Übung, wenn Chad den Plan seitdem noch nicht angepasst hat. */
+function fitFirstBack(plan) {
+  const m = fitComeback(); if (!m || !plan) return false;
+  const s = /(\d{2})\.(\d{2})\./.exec(standOf(plan) || ''); if (!s || /^Vorplan/.test(standOf(plan))) return true;
+  return ![+m.ended.slice(0, 4), +m.ended.slice(0, 4) + 1].some(y => { const d = y + '-' + s[2] + '-' + s[1]; return d >= m.ended && d <= addDays(m.ended, 15); });
+}
+function fitDays() { return fitAll().filter(m => m.kind === 'sick').flatMap(m => dayRange(m.from, m.ended ? addDays(m.ended, -1) : m.until)); }
+function fitOff(sport, date) { return fitAll().some(m => (m.drop || []).some(d => d.date === date && d.sport === sport)); }
+function fitChips() { const t = fitTired(), b = fitBusy(); return [t ? h('button', { class: 'meta', onclick: () => tiredSheet(t) }, icon('moon'), 'Heute leichter') : null, b ? h('button', { class: 'meta', onclick: () => busySheet2(b) }, icon('calendar'), 'Volle Woche') : null].filter(Boolean); }
 
 let ci = null;
 function viewCheckin() {
