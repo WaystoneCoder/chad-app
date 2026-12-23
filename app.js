@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.30.0';
+const APP_VERSION = '0.31.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -469,8 +469,9 @@ function exHistory(name) {
   const repo = (appdata && appdata.exercises && appdata.exercises[name] && appdata.exercises[name].s) || [];
   const by = new Map(repo.map(s => [s.d, s]));
   for (const ses of localSessions()) for (const e of (ses.exercises || [])) if (e.exercise === name && (!by.has(ses.date) || ses.edited_at)) {   // am Gerät geändert: gilt, bis das Repo nachgezogen hat
-    const sets = localSets(e), x = { d: ses.date, sets, local: !by.has(ses.date) }, v = e1rmOfSets(sets);
+    const sets = localSets(e), x = { d: ses.date, sets, local: !by.has(ses.date) }, v = e1rmOfSets(sets), old = by.get(ses.date), pr = !e.swapped_from && !HOLD_RE.test((e.planned || {}).sets || '') ? parseReps((e.planned || {}).sets) : null;
     if (v != null) x.e = v;
+    if (pr) x.pr = [pr.lo, pr.hi]; else if (old && old.pr) x.pr = old.pr;
     by.set(ses.date, x);
   }
   return [...by.values()].sort((a, b) => a.d < b.d ? -1 : 1);
@@ -498,6 +499,55 @@ function dayEntries(date) {         // Einheiten eines Tages: Repo, ergänzt um 
 }
 function allDates() { const set = new Set(Object.keys((appdata && appdata.days) || {})); localSessions().forEach(s => set.add(s.date)); return [...set].sort(); }
 function lastSession(name) { const hst = exHistory(name); return hst.length ? hst[hst.length - 1] : null; }
+/* Schwer und leicht auseinanderhalten (John 22.12.; dieselbe Regel wie scripts/rep_range.py im Repo): Endet der geplante
+   Korridor bei höchstens 8 Wdh., heißt der Bereich „schwer“, sonst „leicht“. Ohne Plan zählt der beste Satz mit der
+   höchsten Last. Verglichen wird nur innerhalb eines Bereichs und nur mit den letzten zwölf Wochen. */
+const BAND = { h: 'schwer', l: 'leicht' };
+function repRule() { return Object.assign({ heavy: 8, days: 84, light: 0.95 }, (appdata && appdata.rep) || {}); }
+function bandOf(lo, hi) { return lo == null || hi == null ? null : hi <= repRule().heavy ? 'h' : 'l'; }
+function bandOfDay(x) {            // Bereich einer Einheit aus dem Verlauf
+  if (x.pr) return bandOf(x.pr[0], x.pr[1]);
+  const w = x.sets.filter(s => s[3] === 'w'); if (!w.length) return null;
+  const top = Math.max(...w.map(s => s[0] || 0)); return Math.max(...w.filter(s => (s[0] || 0) === top).map(s => s[1] || 0)) <= repRule().heavy ? 'h' : 'l';
+}
+function bandOfEx(e) { return e.repsLo == null || timedOf(e) ? null : bandOf(e.repsLo, e.repsHi); }
+function lastInBand(name, b, before) {      // letzte Einheit im selben Bereich, die noch als Vergleich taugt
+  const to = before || addDays(today(), 1), hst = exHistory(name).filter(x => x.d < to && dayDiff(x.d, to) <= repRule().days + 1 && bandOfDay(x) === b);
+  return hst.length ? hst[hst.length - 1] : null;
+}
+function compareTo(e) { const b = bandOfEx(e); return b ? lastInBand(e.exercise, b) : lastSession(e.exercise); }
+function bandTag(name, lo, hi) {   // „schwer“ immer; „leicht“ nur, wo es Verwechslung gibt, weil dieselbe Übung auch schwer läuft
+  const b = bandOf(lo, hi); return b === 'h' || (b === 'l' && lastInBand(name, 'h')) ? BAND[b] : '';
+}
+function planReps(p) { return HOLD_RE.test(p.sets || '') ? null : parseReps(p.sets); }
+function planBand(plan) {          // Einheit: schwer, sobald eine Übung des Grundgerüsts schwer ist; leicht nur neben schweren
+  const isH = (p) => (p.ex || []).some(e => { const r = !e.opt && planReps(e); return r && bandOf(r.lo, r.hi) === 'h'; });
+  if (!plan || !(plan.ex || []).some(e => planReps(e))) return '';
+  if (isH(plan)) return BAND.h;
+  const since = addDays(today(), -14); return planList().some(isH) || exNames().some(n => exHistory(n).some(x => x.d >= since && bandOfDay(x) === 'h')) ? BAND.l : '';
+}
+/* Startlast in einem neuen Bereich (Repo: loads.Steps.start): aus dem letzten e1RM für die Mitte des Korridors, abgerundet
+   auf ein vorhandenes Gewicht; wären damit zu viele Wdh. möglich, die Stufe darüber, sofern sie für die untere Grenze reicht. */
+function e1Base(name, b) {
+  const x = exHistory(name).filter(s => s.e != null).pop(); if (!x) return null;
+  return x.e * (b === 'l' && bandOfDay(x) === 'h' ? repRule().light : 1);
+}
+function canReps(e1, w, rir) { return Math.floor(30 * (e1 / w - 1) - rir + 1e-6); }
+function startLoad(name, lo, hi, rir) {
+  const b = bandOf(lo, hi), ref = b ? lastInBand(name, b) : lastSession(name), w0 = ref ? ref.sets.filter(x => x[3] === 'w') : [];
+  if (w0.length || !b) return w0.length ? (w0.find(x => b && x[1] >= lo) || w0[0])[0] : null;      // die Last, mit der die untere Grenze zu schaffen war
+  const e1 = e1Base(name, b); if (!e1) return null;
+  const r = rir == null ? 2 : rir, w = nextWeight(name, e1 / (1 + (Math.ceil((lo + hi) / 2) + r) / 30) + 0.02, -1), up = w > 0 ? nextWeight(name, w, 1) : 0;
+  return !(w > 0) ? null : canReps(e1, w, r) > hi && canReps(e1, up, r) >= lo ? up : w;
+}
+function firstReps(e, w) {         // Vorgabe für den ersten Arbeitssatz
+  const lo = e.repsLo, hi = e.repsHi, b = bandOfEx(e); if (!b || lo === hi || !(w > 0)) return hi;
+  const ref = lastInBand(e.exercise, b), lw = ref ? ref.sets.filter(x => x[3] === 'w') : [], clamp = (r) => Math.max(lo, Math.min(hi, r));
+  if (lw.length && hi - lo <= 4) return hi;            // enger Korridor: Ziel ist wie bisher die obere Grenze
+  const t = parseRir(e.planned.rir);
+  if (lw.length && lw[0][0] === w) return clamp(lw[0][1] + (lw[0][2] == null || !t || lw[0][2] >= t.lo ? 1 : 0));      // gleiche Last: eine Wdh. mehr, wenn die Reserve gestimmt hat
+  const e1 = e1Base(e.exercise, b); return e1 ? clamp(canReps(e1, w, t ? (t.lo + t.hi) / 2 : 2)) : hi;
+}
 function resolveName(raw) {      // Ausweichübung aus dem Plan ("Iso-Lat Shoulder Press 30 kg/Seite") auf den Namen im Katalog zurückführen
   const known = [...new Set(exNames().concat(((appdata && appdata.catalog) || []).map(c => c.n)))];
   if (known.includes(raw)) return { name: raw, load: null, known: true };
@@ -515,8 +565,8 @@ function alternativesFor(e) {
   const meta = exMeta(e.exercise), zone = zoneOf(e.exercise), since = new Date(Date.now() - 150 * 864e5).toLocaleDateString('sv-SE');
   const taken = new Set(active.exercises.map(x => x.exercise)), off = new Set(((appdata && appdata.catalog) || []).filter(c => c.off).map(c => c.n));
   const out = [], seen = new Set();
-  const push = (name, load, plan) => { if (!name || seen.has(name) || taken.has(name) || off.has(name)) return; seen.add(name); const l = lastSession(name), w = l ? l.sets.filter(x => x[3] === 'w') : [];
-    out.push({ name, plan, load: load != null ? load : (w.length ? w[0][0] : null), last: l ? l.d : '', same: zone != null && zoneOf(name) === zone }); };
+  const push = (name, load, plan) => { if (!name || seen.has(name) || taken.has(name) || off.has(name)) return; seen.add(name); const l = lastSession(name);
+    out.push({ name, plan, load: load != null ? load : timedOf(e) || timedName(name, '') ? startLoad(name) : startLoad(name, e.repsLo, e.repsHi, targetRir(e)), last: l ? l.d : '', same: zone != null && zoneOf(name) === zone }); };
   (e.alt || []).forEach(a => { const r = resolveName(a && a.n); if (r.known) push(r.name, r.load, a.src === 'plan'); });
   if (meta.m) for (const n of exNames()) { const m = exMeta(n), l = lastSession(n); if (m.m === meta.m && (!m.ty || !meta.ty || m.ty === meta.ty) && l && l.d >= since) push(n, null, false); }
   const move = (n) => (String(n).toLowerCase().match(/pulldown|pull-up|row|press|curl|raise|fly|crossover|extension|push ?down|squat|thrust|lunge|deadlift|crunch|plank/) || [''])[0], mine = move(e.exercise);
@@ -1061,12 +1111,12 @@ function viewPreview() {
   if (!plan) return viewHome();
   const min = planMinutes(plan), nSets = (plan.ex || []).filter(e => !e.opt).reduce((a, e) => a + (e.nsets || 0), 0);
   const row = (e) => h('button', { class: 'prow' + (e.opt ? ' opt' : ''), 'data-vt': 'ex:' + resolveName(e.n).name, onclick: () => { exName = resolveName(e.n).name; backTo = 'preview'; show('exercise', 'ex:' + exName); } },
-    gIcon(groupOf(e.n), 'xs c-' + groupOf(e.n)), h('span', { class: 'grow' }, e.n), e.g ? h('span', { class: 'tag' }, e.g) : null, h('span', { class: 'small muted nowrap' }, (e.sets || '').replace(/\s/g, '')));
+    gIcon(groupOf(e.n), 'xs c-' + groupOf(e.n)), h('span', { class: 'grow' }, e.n), (() => { const r = planReps(e), b = r && bandTag(resolveName(e.n).name, r.lo, r.hi); return b ? h('span', { class: 'tag' }, b) : null; })(), e.g ? h('span', { class: 'tag' }, e.g) : null, h('span', { class: 'small muted nowrap' }, (e.sets || '').replace(/\s/g, '')));
   return h('div', { class: 'page' },
     h('div', { class: 'row spread' }, iconBtn('left', 'Zurück', () => show('home', planKey(plan)), 'bare'),
       h('div', { class: 'row' }, (() => { const pi = !planDone(plan) && !active ? planItem(plan) : null; return pi ? iconBtn('move', plan.title + ' verschieben', () => moveSheet(pi.it, pi.wk), 'bare') : null; })(), (plan.intro || (plan.hints || []).length) ? iconBtn('info', 'Hinweise', () => hintsSheet(plan), 'bare') : null)),
     h('div', { class: 'pvcard', 'data-vt': planKey(plan) }, h('div', { class: 'row' }, h('span', { class: 'badge-ic' }, icon(typeIcon(plan.title))), h('div', { class: 'grow' }, titleKids(plan.title, 'exname', 'h1'))),
-    h('div', { class: 'metas' }, chip('calendar', (() => { const pd2 = planDate(plan); return pd2 ? dayWord(pd2) : planDay(plan); })()), min ? chip('clock', min + '′') : null, chip('dumbbell', String((plan.ex || []).filter(e => !e.opt).length)), chip('layers', String(nSets)), planDone(plan) ? chip('check', '', 'ok') : null, (() => { const st = standOf(plan); return st && !planDone(plan) ? chip(/^Vorplan/.test(st) ? 'note' : 'undo', st.replace(/^aktualisiert/, 'neu')) : null; })())),
+    h('div', { class: 'metas' }, chip('calendar', (() => { const pd2 = planDate(plan); return pd2 ? dayWord(pd2) : planDay(plan); })()), min ? chip('clock', min + '′') : null, chip('dumbbell', String((plan.ex || []).filter(e => !e.opt).length)), chip('layers', String(nSets)), (() => { const b = /schwer|leicht|heavy|volume/i.test(plan.title) ? '' : planBand(plan); return b ? chip('weight', b) : null; })(), planDone(plan) ? chip('check', '', 'ok') : null, (() => { const st = standOf(plan); return st && !planDone(plan) ? chip(/^Vorplan/.test(st) ? 'note' : 'undo', st.replace(/^aktualisiert/, 'neu')) : null; })())),
     h('div', { class: 'plist' + (fresh('pv') ? ' rv-y' : '') }, (plan.ex || []).filter(e => !e.opt).map(row)),
     (plan.ex || []).some(e => e.opt) ? [h('div', { class: 'kicker sep' }, 'Add-ons'), h('div', { class: 'plist' }, plan.ex.filter(e => e.opt).map(row))] : null);
 }
@@ -1159,15 +1209,15 @@ function carryPill(e) {            // Hinweis am ersten Arbeitssatz; Tipp stellt
   return h('button', { class: 'pill wide carry', 'aria-label': e.carryUp ? 'Planlast wiederherstellen' : 'Eine Stufe mehr nehmen', onclick: flip('carryUp') }, icon('info'),
     h('span', { class: 'grow' }, e.carryUp ? '+' + deNum(Math.round((c.w - c.planW) * 100) / 100) + ' kg wegen ' + nm + ' (' + c.why + ')' : nm + ' lief leicht (' + c.why + '): eine Stufe mehr?'), icon(e.carryUp ? 'undo' : 'plus'));
 }
-/* Neues Rep-Ziel: Lag der erste Arbeitssatz beim letzten Mal außerhalb des heutigen Bereichs oder hatte der letzte Plan
-   einen anderen Bereich (app.json „pl“), steht das Ziel vor dem ersten Arbeitssatz groß da. John hatte es zweimal überlesen. */
+/* Neues Rep-Ziel: Weicht der Korridor vom letzten Mal im selben Bereich ab, steht er vor dem ersten Arbeitssatz groß da
+   (John hatte es zweimal überlesen). Der Wechsel zwischen schwer und leicht ist kein neues Ziel, solange beide Bereiche
+   laufen; gab es den Bereich in den letzten zwölf Wochen nicht, schon. Ohne Plan zählt der erste Arbeitssatz. */
 function goalNews(e) {
-  if (e.swapped_from || e.repsLo == null || e.repsHi == null || timedOf(e) || e.sets.some(x => x.set_type === 'work' && x.done)) return null;
-  const lo = e.repsLo, hi = e.repsHi, last = lastSession(e.exercise), w = last ? last.sets.filter(x => x[3] === 'w') : [], r = w.length ? w[0][1] : null, p = exMeta(e.exercise).pl;
-  const span = (a, b) => a === b ? String(a) : a + '–' + b;
-  if (r != null && (r > hi || r < lo)) return { now: span(lo, hi), was: String(r), dir: r > hi ? -1 : 1 };
-  if (p && (p[1] !== lo || p[2] !== hi)) return { now: span(lo, hi), was: span(p[1], p[2]), dir: Math.sign(lo + hi - p[1] - p[2]) };
-  return null;
+  const b = e.swapped_from || e.sets.some(x => x.set_type === 'work' && x.done) ? null : bandOfEx(e); if (!b) return null;
+  const lo = e.repsLo, hi = e.repsHi, ref = lastInBand(e.exercise, b) || lastSession(e.exercise), w = ref ? ref.sets.filter(x => x[3] === 'w') : [], r = w.length ? w[0][1] : null, p = ref && ref.pr;
+  const span = (a, z) => a === z ? String(a) : a + '–' + z;
+  if (p) return p[0] === lo && p[1] === hi ? null : { now: span(lo, hi), was: span(p[0], p[1]), dir: Math.sign(lo + hi - p[0] - p[1]) };
+  return r != null && (r > hi || r < lo) ? { now: span(lo, hi), was: String(r), dir: r > hi ? -1 : 1 } : null;
 }
 function goalCard(e) {
   const g = goalNews(e); if (!g) return null;
@@ -1178,8 +1228,8 @@ function replan(e) {              // offene Arbeitssätze neu vorbelegen; von Ha
   const iLast = e.sets.map(x => x.set_type === 'work' && x.done).lastIndexOf(true);
   let base;
   if (iLast >= 0) base = suggest(e, e.sets[iLast]);
-  else { const last = lastSession(e.exercise), lw = last ? last.sets.filter(x => x[3] === 'w') : [];
-    base = { w: e.planW != null ? e.planW : (lw.length ? lw[0][0] : 0), reps: e.repsHi != null ? e.repsHi : (lw.length ? lw[0][1] : 10), adj: 0 };
+  else { const last = compareTo(e), lw = last ? last.sets.filter(x => x[3] === 'w') : [], w0 = e.planW != null ? e.planW : (lw.length ? lw[0][0] : startLoad(e.exercise, e.repsLo, e.repsHi, targetRir(e)) || 0);
+    base = { w: w0, reps: e.repsHi != null ? firstReps(e, w0) : (lw.length ? lw[0][1] : 10), adj: 0 };
     const c = carryFor(e); e.carry = c;          // vorige Übung derselben Muskelgruppe lief deutlich neben dem Ziel
     if (c && base.w > 0) {
       if (c.dir < 0 && !e.carryOff) { const nw = Math.round(nearWeight(e.exercise, base.w, base.w * 0.95) * 100) / 100; if (nw < base.w) { c.planW = base.w; c.w = nw; base.w = nw; base.adj = -1; } }
@@ -1553,7 +1603,7 @@ function setEditor(e, i) {
   const upd = (fn) => () => { touch(); fn(); saveActive(); render(); };
   const mid = s.rir_min == null ? null : (s.rir_min + s.rir_max) / 2;
   const setRir = (v) => { if (v == null) { s.rir_min = s.rir_max = null; } else { v = Math.max(0, Math.min(6, v)); s.rir_min = Math.floor(v); s.rir_max = Math.ceil(v); } };
-  const last = lastSession(e.exercise), lw = last ? last.sets.filter(x => x[3] === 'w') : [], k = e.sets.slice(0, i).filter(x => x.set_type === 'work').length, ref = !warm && lw.length ? lw[Math.min(k, lw.length - 1)] : null;
+  const last = compareTo(e), lw = last ? last.sets.filter(x => x[3] === 'w') : [], k = e.sets.slice(0, i).filter(x => x.set_type === 'work').length, ref = !warm && lw.length ? lw[Math.min(k, lw.length - 1)] : null;
   const kgHint = (!warm && !s.done && s.adj && e.planW != null) ? [icon(s.adj < 0 ? 'dn' : 'up', 'tr ' + (s.adj < 0 ? 'dn' : 'up')), deNum(e.planW)] : (ref ? '↺ ' + deNum(ref[0]) : '');
   const old = ref && (e.repsHi == null || e.repsLo == null || (ref[1] >= e.repsLo && ref[1] <= e.repsHi)) ? '↺ ' + ref[1] : '';      // außerhalb des Ziels wäre die alte Zahl eine falsche Fährte
   const repsHint = showRange ? old : [hasRange || (!warm && e.repsLo != null && e.repsLo !== e.repsHi) ? e.repsLo + '–' + e.repsHi : '', old].filter(Boolean).join(' · ');
@@ -1582,7 +1632,7 @@ function exerciseStep(e) {
   if (active.rest && restLeft() <= 0) stopRest(true);
   const hc = holdCtx(), holding = !!hc && hc.e === e;
   const cur = holding ? hc.i : curSet(e), own = restOwn(e), resting = !holding && !!active.rest && e.sel == null && own;
-  const kick = [e.opt ? 'Add-on' : '', e.group ? 'Superset ' + e.group : '', e.swapped_from ? '⇄' : ''].filter(Boolean).join(' · ');
+  const kick = [bandOfEx(e) ? bandTag(e.exercise, e.repsLo, e.repsHi) : '', e.opt ? 'Add-on' : '', e.group ? 'Superset ' + e.group : '', e.swapped_from ? '⇄' : ''].filter(Boolean).join(' · ');
   return h('div', {}, hc && !holding ? holdPill(hc) : active.rest && !own && restLeft() > 0 && restStep() != null ? peekPill() : null,
     h('div', { class: 'row top' }, gIcon(groupOf(e.exercise), 'c-' + groupOf(e.exercise)), h('div', { class: 'grow' }, kick ? h('div', { class: 'kicker' }, kick) : null, h('h1', { class: 'exname' }, e.exercise))),
     setCircles(e, resting ? -1 : cur),
@@ -1590,7 +1640,7 @@ function exerciseStep(e) {
     holding ? holdRing(hc) : resting ? restRing(e) : cur >= 0 ? setEditor(e, cur) : h('div', { class: 'alldone' }, icon('check')),
     h('div', { class: 'tools' },
       e.cue ? iconBtn('info', 'Hinweise', () => sheet('Hinweise', e.cue.split(' · ').map(c => h('p', {}, c))), 'bare') : null,
-      iconBtn('chart', 'Verlauf', () => chartSheet(e.exercise), 'bare'),
+      iconBtn('chart', 'Verlauf', () => chartSheet(e.exercise, bandOfEx(e)), 'bare'),
       iconBtn('note', 'Notiz', () => editNote(e), 'bare' + (e.note ? ' has' : '')),
       !equipOf(e.exercise) || PLATED.includes(equipOf(e.exercise)) ? iconBtn('disc', 'Scheiben und Aufwärmsätze', () => plateSheet(e), 'bare' + (equipOf(e.exercise) ? '' : ' dim')) : null,
       ownExercise(e) ? h('button', { class: 'pill restset', 'aria-label': 'Pause einstellen, jetzt ' + (e.restSec ? fmt(e.restSec) : 'aus'), onclick: () => restSheet(e) }, icon('clock'), e.restSec ? fmt(e.restSec) : 'aus') : null,
@@ -1609,10 +1659,10 @@ function restSheet(e) {
   };
   sheet('Pause', h('div', { class: 'chips restchips' }, REST_CHOICES.concat([0]).map(sec => h('button', { class: 'chip' + ((e.restSec || 0) === sec ? ' on' : ''), 'aria-pressed': (e.restSec || 0) === sec ? 'true' : 'false', 'aria-label': sec ? 'Pause ' + fmt(sec) : 'Ohne Pause', onclick: () => pick(sec) }, sec ? fmt(sec) : 'aus'))));
 }
-function chartSheet(name) {
-  const pts = exHistory(name).filter(s => s.e != null).slice(-12).map(s => ({ d: s.d, v: s.e, sets: s.sets }));
-  const box = h('div', {});
-  sheet(name, pts.length > 1 ? [lineChart(pts, null, (p) => box.replaceChildren(pointCard(p))), box] : h('p', { class: 'muted' }, 'Noch zu wenig Daten.'));
+function chartSheet(name, b) {      // in der Einheit steht der Vergleich im selben Bereich gleich da
+  const hst = exHistory(name), pts = hst.filter(s => s.e != null).slice(-12).map(s => ({ d: s.d, v: s.e, sets: s.sets })), box = h('div', {}), last = b && lastInBand(name, b);
+  if (last) box.replaceChildren(h('div', { class: 'kicker sep' }, 'Zuletzt ' + BAND[b]), pointCard({ d: last.d, v: last.e, sets: last.sets }));
+  sheet(name, pts.length > 1 ? lineChart(pts, null, (p) => box.replaceChildren(pointCard(p))) : h('p', { class: 'muted' }, 'Noch zu wenig Daten.'), box);
 }
 function editNote(e) {
   const ta = h('textarea', { 'aria-label': 'Notiz zur Übung', placeholder: 'Notiz' }); ta.value = e.note || '';
@@ -1642,7 +1692,8 @@ function addExercise(name) {
 }
 function doSwap(e, picked, load) {
   const res = resolveName(picked), name = res.name, fresh = exerciseFromHistory(name), done = e.sets.filter(s => s.done), wasTimed = timedOf(e);
-  const w = load != null ? load : res.load != null ? res.load : (fresh.sets[0] ? fresh.sets[0].weight_kg : null);
+  const own = wasTimed || timedName(name, '') ? null : startLoad(name, e.repsLo, e.repsHi, targetRir(e));       // Last aus demselben Bereich, sonst aus dem e1RM
+  const w = load != null ? load : res.load != null ? res.load : own != null ? own : (fresh.sets[0] ? fresh.sets[0].weight_kg : null);
   const n = Math.max(1, e.sets.filter(s => s.set_type === 'work' && !s.done).length);
   e.swapped_from = e.swapped_from || e.exercise; e.swap_reason = 'besetzt'; e.exercise = name; e.cue = ''; e.alt = []; e.sel = null; e.planW = w;
   e.sets = done.concat(Array.from({ length: n }, () => workSet(w, e.planned.rir ? parseRir(e.planned.rir) : null)));
@@ -3118,7 +3169,9 @@ function showDay(iso) {
 }
 
 // ---------- Verlauf ----------
-function trendOf(hst) { const p = hst.filter(s => s.e != null).slice(-6); if (p.length < 2) return null; const d = p[p.length - 1].e - p[0].e; return { pts: p.map(s => s.e), dir: d > 0.5 ? 'up' : d < -0.5 ? 'dn' : 'flat' }; }
+function trendOf(hst) {            // laufen beide Bereiche nebeneinander, zählt nur der letzte: schwere Sätze ergeben ein anderes e1RM als leichte
+  let a = hst.filter(s => s.e != null).slice(-6); const b = a.length ? bandOfDay(a[a.length - 1]) : null, own = a.filter(s => bandOfDay(s) === b); if (own.length >= 3) a = own;
+  const p = a; if (p.length < 2) return null; const d = p[p.length - 1].e - p[0].e; return { pts: p.map(s => s.e), dir: d > 0.5 ? 'up' : d < -0.5 ? 'dn' : 'flat' }; }
 function spark(vals) {
   const W = 56, H = 22, lo = Math.min(...vals), hi = Math.max(...vals), sp = hi - lo || 1;
   return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'spark', 'aria-hidden': 'true' }, svg('polyline', { points: vals.map((v, i) => (2 + i * (W - 4) / (vals.length - 1)).toFixed(1) + ',' + (H - 3 - (v - lo) / sp * (H - 6)).toFixed(1)).join(' ') }));
@@ -3595,7 +3648,7 @@ function strRings(ses) {
 }
 function strInfo() {
   sheet('So liest du die Grafik', h('div', { class: 'facts' }, [['repeat', 'Jeder Punkt ist ein Satz, die Zahl sind die Wiederholungen. Das grüne Band ist der geplante Bereich.'], ['gauge', 'Die Farbe zeigt die Anstrengung nach RIR gegen das Ziel: blau leichter, grün im Ziel, gelb härter, rot am Limit.'],
-    ['undo', 'Der kleine graue Punkt links ist derselbe Satz vom letzten Mal, wenn die Last gleich war.'], ['chart', 'Oben rechts: e1RM gegen das letzte Mal; der Stern steht für einen neuen Bestwert.'], ['timer', 'Die Pause ist geschätzt: Zeit zwischen zwei Haken minus 3,5 Sekunden je Wiederholung.'], ['note', 'Tipp auf einen Satz ändert ihn; die Zeile darunter klappt Aufwärmsätze und Notiz auf.']].map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))));
+    ['undo', 'Der kleine graue Punkt links ist derselbe Satz vom letzten Mal im selben Bereich (schwer oder leicht), wenn die Last gleich war.'], ['chart', 'Oben rechts: e1RM gegen das letzte Mal im selben Bereich; der Stern steht für einen neuen Bestwert.'], ['timer', 'Die Pause ist geschätzt: Zeit zwischen zwei Haken minus 3,5 Sekunden je Wiederholung.'], ['note', 'Tipp auf einen Satz ändert ihn; die Zeile darunter klappt Aufwärmsätze und Notiz auf.']].map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))));
 }
 function strChart(ses, e, last) {   // Sätze als Punkte: Höhe = Wiederholungen, Farbe = Anstrengung, darunter Last und RIR
   const p = strPlan(e), w = strWork(e), W = 340, H = 100, R = 13, T = R + 3, B = 53, add = 34, n = w.length, cw = Math.min(76, (W - add - 8) / Math.max(1, n)), x0 = 0, timed = doneTimed(e);
@@ -3615,9 +3668,9 @@ function strChart(ses, e, last) {   // Sätze als Punkte: Höhe = Wiederholungen
     svg('g', {}, svg('circle', { class: 'addc', cx: W - add / 2, cy: (T + B) / 2, r: 11 }), svg('path', { class: 'addp', d: 'M' + (W - add / 2 - 4.5) + ' ' + (T + B) / 2 + 'h9M' + (W - add / 2) + ' ' + ((T + B) / 2 - 4.5) + 'v9' }), svg('rect', Object.assign({ x: W - add, y: 0, width: add, height: H, rx: 10 }, act('Satz ergänzen bei ' + e.exercise, () => setSheet(ses, e, null))))));
 }
 function strExercise(ses, e, times) {
-  const hst = exHistory(e.exercise), cur = hst.find(x => x.d === ses.date), before = hst.filter(x => x.d < ses.date), last = before[before.length - 1], eb = before.filter(x => x.e != null), ev = cur && cur.e, le = eb.length ? eb[eb.length - 1].e : null, best = eb.length ? Math.max(...eb.map(x => x.e)) : null;
+  const hst = exHistory(e.exercise), cur = hst.find(x => x.d === ses.date), before = hst.filter(x => x.d < ses.date), bd = cur && !doneTimed(e) ? bandOfDay(cur) : null, last = bd ? lastInBand(e.exercise, bd, ses.date) : before[before.length - 1], eb = before.filter(x => x.e != null), es = bd ? eb.filter(x => bandOfDay(x) === bd && dayDiff(x.d, ses.date) <= repRule().days) : eb, ev = cur && cur.e, le = es.length ? es[es.length - 1].e : null, best = eb.length ? Math.max(...eb.map(x => x.e)) : null;
   const diff = ev != null && le != null ? Math.round((ev - le) * 10) / 10 : null, pb = ev != null && best != null && eb.length > 2 && ev > best + 0.05, pl = e.planned || {}, t = times.get(e), warm = e.sets.map((s, i) => ({ s, i })).filter(x => x.s.set_type === 'warmup');
-  const med = (a) => { const b = a.slice().sort((x, z) => x - z), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; }, rest = t ? med(t.rest) : null, trend = eb.concat(ev != null ? [cur] : []).slice(-6).map(x => x.e);
+  const med = (a) => { const b = a.slice().sort((x, z) => x - z), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; }, rest = t ? med(t.rest) : null, trend = es.concat(ev != null ? [cur] : []).slice(-6).map(x => x.e);
   return h('div', { class: 'pcard strex' },
     h('button', { class: 'row rowmain', 'aria-label': 'Verlauf ' + e.exercise + (diff != null ? ', e1RM ' + deNum(ev) + ' kg, ' + (diff > 0 ? 'plus ' : diff < 0 ? 'minus ' : 'gleich ') + deNum(Math.abs(diff)) : ''), onclick: () => { exName = e.exercise; backTo = 'done'; exPick = null; show('exercise'); } }, gIcon(groupOf(e.exercise), 'xs c-' + groupOf(e.exercise)), h('strong', { class: 'grow' }, e.exercise),
       e.swapped_from ? h('span', { class: 'tag' }, '⇄') : null, trend.length > 2 ? spark(trend) : null, diff != null ? h('span', { class: 'sdelta ' + (diff > 0 ? 'up' : diff < 0 ? 'dn' : '') }, diff ? icon(pb ? 'star' : diff > 0 ? 'up' : 'dn') : null, diff ? deNum(Math.abs(diff)) : '=') : null),
@@ -3777,7 +3830,7 @@ function recordsSheet(name, R) {
 }
 function pointCard(p, fmt) {
   const work = p.sets.filter(s => s[3] === 'w');
-  return h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(p.d) + ' ' + shortDate(p.d) + p.d.slice(2, 4)), chip('chart', (fmt || deNum)(p.v))),
+  return h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(p.d) + ' ' + shortDate(p.d) + p.d.slice(2, 4)), p.v == null ? null : chip('chart', (fmt || deNum)(p.v))),
     h('div', { class: 'tokens' }, work.map(s => h('span', { class: 'tok' }, deNum(s[0]) + ' × ' + s[1], s[2] != null ? h('i', {}, rirText(s[2])) : null))));
 }
 function lineChart(points, picked, onPick, fmt, unit, mean) {     // [{d, v, …}]; fmt und unit für andere Größen als e1RM
@@ -3799,13 +3852,20 @@ function lineChart(points, picked, onPick, fmt, unit, mean) {     // [{d, v, …
   if (fresh('lc:' + (unit || '') + points.length + (points[0] ? points[0].d : ''))) el.classList.add('rv-x');
   return el;
 }
+let exBand = '', exBandOf = '';     // Übungsseite: Graph nur für schwere oder leichte Einheiten
+function bandSets(x) {              // „80 × 8 · 8 · 6 · 6“, bei wechselnder Last „32 × 10 · 30 × 9 · 9“
+  const out = []; let w = null;
+  for (const s of x.sets) { if (s[3] !== 'w') continue; if (s[0] === w) out.push(String(s[1])); else { w = s[0]; out.push((w ? deNum(w) + ' × ' : '') + s[1]); } }
+  return out.join(' · ');
+}
 function viewExercise() {
-  const hst = exHistory(exName), meta = exMeta(exName), g = groupOf(exName), R = exRecords(exName);
+  const hst = exHistory(exName), meta = exMeta(exName), g = groupOf(exName), R = exRecords(exName), lastOf = timedName(exName, '') ? [] : ['h', 'l'].map(b => ({ b, x: hst.filter(s => bandOfDay(s) === b).pop() })).filter(o => o.x && dayDiff(o.x.d, today()) <= 365);
+  if (lastOf.length < 2 || exBandOf !== exName) { exBand = ''; exBandOf = exName; }
   const since = exRange ? new Date(Date.now() - exRange * 864e5).toLocaleDateString('sv-SE') : '';
   const work = (x) => x.sets.filter(y => y[3] === 'w' && y[1] > 0);
   const val = { e1rm: (x) => x.e, top: (x) => Math.max(0, ...work(x).map(y => y[0] || 0)) || null, vol: (x) => work(x).reduce((a, y) => a + (y[0] || 0) * y[1], 0) || null }[exMetric] || ((x) => x.e);
   const unit = exMetric === 'vol' ? 'kg Volumen' : exMetric === 'top' ? 'kg Höchstlast' : 'kg e1RM', fmt = exMetric === 'vol' ? (v) => deNum(Math.round(v)) : deNum;
-  const pts = hst.filter(x => x.d >= since && val(x) != null).map(x => ({ d: x.d, v: val(x), sets: x.sets }));
+  const pts = hst.filter(x => x.d >= since && val(x) != null && (!exBand || bandOfDay(x) === exBand)).map(x => ({ d: x.d, v: val(x), sets: x.sets }));
   const cur = pts.length ? pts[pts.length - 1].v : null, delta = pts.length > 1 ? Math.round((cur - pts[0].v) * 10) / 10 : null;
   const picked = exPick ? pts.find(p => p.d === exPick) : null, dt = (d) => shortDate(d) + d.slice(2, 4);
   return h('div', { class: 'page' },
@@ -3821,6 +3881,9 @@ function viewExercise() {
       h('div', { class: 'seg' }, [[90, '3M'], [365, '1J'], [0, 'Alle']].map(([d, l]) => h('button', { class: 'segb' + (exRange === d ? ' on' : ''), 'aria-pressed': exRange === d ? 'true' : 'false', onclick: () => { exRange = d; exPick = null; render(); } }, l))),
       picked ? pointCard(picked, fmt) : null]
       : h('p', { class: 'muted small' }, 'Noch zu wenig Daten für einen Graphen.'),
+    lastOf.length ? h('div', { class: 'recs lastof' }, lastOf.map(({ b, x }) => { const two = lastOf.length > 1, txt = bandSets(x), on = exBand === b;
+      return h(two ? 'button' : 'div', { class: 'rec' + (on ? ' on' : ''), 'aria-label': 'Zuletzt ' + BAND[b] + ': ' + txt + (two ? on ? ', ganzen Verlauf zeigen' : ', nur ' + BAND[b] + ' im Graphen zeigen' : ''), 'aria-pressed': two ? (on ? 'true' : 'false') : null, onclick: two ? () => { exBand = on ? '' : b; exPick = null; render(); } : null },
+        h('div', { class: 'grow' }, h('div', { class: 'small muted' }, 'Zuletzt ' + BAND[b]), h('div', { class: 'rec-v' }, txt)), h('span', { class: 'small muted nowrap' }, dt(x.d)), two ? icon('chart', on ? '' : 'faint') : null); })) : null,
     R.top || R.e || R.reps ? [h('div', { class: 'kicker sep' }, 'Bestwerte'),
       h('div', { class: 'recs' },
         R.e ? h('button', { class: 'rec', 'aria-label': 'e1RM-Bestwert zeigen', onclick: () => { exMetric = 'e1rm'; exRange = 0; exPick = R.e.d; render(); window.scrollTo(0, 0); } }, h('span', { class: 'hl-ic sm' }, icon('trophy')), h('div', { class: 'grow' }, h('div', { class: 'small muted' }, 'e1RM'), h('div', { class: 'rec-v' }, deNum(R.e.v) + ' kg')), h('span', { class: 'small muted nowrap' }, dt(R.e.d))) : null,
