@@ -6,7 +6,7 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.25.0 (Phase 6, Stufe 1):
+Version 0.26.0 (Phase 6, Stufe 1):
 
 - Jahresrückblick: acht Seiten zum Tippen oder Wischen (jeder Tag als Punkt, bewegte Last, stärker geworden, Rad, Lauf, Regelmäßigkeit, Wochentag und häufigste Übungen, Ziele fürs nächste Jahr). Auf der Startseite vom 15. Dezember bis Ende Januar, bis er einmal offen war, danach unter Fortschritt; ab dem 1. Januar einmal in der fertigen Fassung. Die Zahlen rechnet das Repo (`scripts/year_review.py`, `year` in `data/app.json`)
 - Neues Rep-Ziel: Weicht der Wiederholungsbereich vom letzten Mal ab (erster Arbeitssatz außerhalb oder anderer Bereich im letzten Plan), steht er in der Pause und vor dem ersten Arbeitssatz groß da, daneben „zuletzt 10“. Eine alte Zahl außerhalb des Ziels steht nicht mehr am Wiederholungsfeld
@@ -18,6 +18,7 @@ Version 0.25.0 (Phase 6, Stufe 1):
 - Zeitblatt mit Uhrzeit: zweite Steuerung „Fertig bis“ (±5 min oder Uhrzeit eintippen, z. B. 1745), und jede Kürzungsstufe zeigt neben der Dauer die Uhrzeit, zu der sie endet
 - Zeit im Blick: Beim Start fragt die App, ob die geplante Zeit heute passt. Die Uhr oben rechts zeigt Minuten/Budget und, wenn es nicht reicht, den Überhang; ein Tipp öffnet das Zeitblatt. Dort lässt sich das Budget ändern und in Stufen kürzen (ohne Add-on · letzter Satz der Nebenübungen optional · zwei Sätze je Übung), jeweils mit der voraussichtlichen Dauer. Gekürzte Sätze sind nur „optional“: gepunktet, weiter machbar, zählen aber nicht mehr mit. Reicht die Zeit unterwegs nicht mehr, meldet die App es einmal je Stufe. Im Export steht `time` (Plan, Budget, Stufe)
 - Verschieben auf einen belegten Tag: neben „Tauschen“ gibt es „Mit verschieben“; die Einheit dort rückt einen Tag in dieselbe Richtung weiter (und was ihr im Weg steht, ebenfalls)
+- Körperzeichnung (`body/`): anatomische Figur vorn und hinten für „Beschwerde melden“ und die Körperkarte unter „Kraft“. Antippen zoomt zur Region, die genaue Stelle lässt sich dort als Punkt wählen. Zeichnung und Muskelflächen nach js-rich-body-highlighter (MIT, `body/LICENSE.txt`)
 - Beschwerden: Melden mit Körperkarte, genauer Stelle, Stärke, Art, Auslöser und Warnzeichen (Startseite, Check-in, Abschluss, Notiz einer Übung, Befinden). Gefragt wird nur nach gemeldeten Beschwerden und nur bei Anlass: nach Einheiten, die die Stelle belasten, und am Morgen danach; aktive einmal am Tag. Den Status (aktiv, beobachten, ruht) rechnet das Daten-Repo, die App legt nur eigene, noch nicht übertragene Angaben darüber
 - Check-in: Wurde heute schon einer gesendet, stehen die Werte wieder da und lassen sich ändern und neu senden; die Kachel auf der Startseite zeigt dann einen Haken
 - Die Pause läuft weiter, wenn man nach dem letzten Satz schon die nächste Übung öffnet und dort einen Satz antippt (Pausenzeit steht dann oben im Editor). Nach „Besetzt“ gilt die Sekunden-Vorgabe einer Halteübung nicht mehr für die Ersatzübung
