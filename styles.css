@@ -1108,3 +1108,5 @@ html.staged { overflow: hidden; }
 .muc.ok { fill: #14845f; } .muc.u1 { fill: #1f4e80; } .muc.u2 { fill: #3a83cc; } .muc.u3 { fill: #8cc4ff; } .muc.x { fill: none; stroke: var(--line); } .muc.on { stroke: var(--text); stroke-width: 2; }
 .routemap.heat { height: 300px; } .allcard .routecard { margin: 0 -16px -16px; border-radius: 0 0 26px 26px; } .allcard .seg { margin: 4px 0 12px; } .allcard .segb:not(.on) { background: var(--card2); }
 .heatline { fill: none; stroke-opacity: .5; mix-blend-mode: screen; } .heatline.run { stroke: var(--run); } .heatline.ride { stroke: var(--ride); }
+.formcard { display: block; width: 100%; text-align: left; } .formcard .iv { font-size: 24px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .formcard .iv i { font-style: normal; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); margin-left: 5px; }
+.formcard .delta { background: var(--card2); } .formcard .gbar { margin: 12px 0 6px; height: 7px; }

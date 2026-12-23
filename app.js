@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.34.0';
+const APP_VERSION = '0.35.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -3601,6 +3601,31 @@ function sportSessions(sport) {    // Messwerte je Einheit aus dem Repo (cockpit
   if (sport === 'run') out.forEach(x => { const e = dayEntries(x.d).find(y => y.s === 'run' && y.fo); if (e) x.fo = 3600 / e.fo; });
   return out.sort((a, b) => a.d.localeCompare(b.d));
 }
+/* Laufform und Halbmarathon (scripts/run_form.py im Repo, appdata.run): Das Urteil vergleicht die letzten sechs Wochen mit den
+   sechs davor und sagt nur dann „schneller“ oder „langsamer“, wenn der Unterschied größer ist als die Streuung der Läufe.
+   Die Halbmarathon-Spanne gibt es erst nach einem 30-min-Lauftest und nur zwölf Wochen lang (Vorschlag im Projektplan, noch nicht von John bestätigt). */
+function runDoc() { return (appdata && appdata.run) || {}; }
+function clock5(min) { return Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0'); }
+function formCard() {
+  const f = runDoc().form; if (!f) return h('p', { class: 'muted small center' }, 'Pace bei Puls 138 · Linie: Schnitt über 6 Wochen');
+  const V = { up: ['up', 'schneller', 'up'], down: ['dn', 'langsamer', 'dn'], same: ['flat', 'gleich', ''] }[f.v];
+  return h('button', { class: 'pcard formcard', 'aria-label': 'Laufform ' + paceText2(f.now / 60) + ' pro Kilometer bei Puls 138' + (V ? ', ' + V[1] : '') + ', Erklärung', onclick: () => sheet('Laufform',
+      h('p', {}, 'So schnell läufst du im Schnitt bei Puls 138, aus ' + f.n + ' lockeren Läufen der letzten sechs Wochen.'),
+      f.was ? h('p', {}, 'Die sechs Wochen davor: ' + paceText2(f.was / 60) + ' aus ' + f.m + ' Läufen. ' + (f.v === 'same' ? 'Der Unterschied ist kleiner als die normale Streuung (± ' + f.err + ' s), also noch kein Trend.' : 'Der Unterschied von ' + Math.abs(f.diff) + ' s ist größer als die normale Streuung (± ' + f.err + ' s).')) : h('p', {}, 'Für einen Vergleich fehlen noch Läufe aus den sechs Wochen davor.'),
+      h('p', {}, 'Jeder Punkt ist ein Lauf ohne die ersten zehn Minuten und ohne Pausen. Harte Läufe zählen nicht mit. Wetter, Untergrund und Müdigkeit verschieben einzelne Punkte.')) },
+    h('div', { class: 'row spread' }, h('div', {}, h('div', { class: 'iv' }, paceText2(f.now / 60), h('i', {}, '/km bei Puls 138')), h('div', { class: 'small muted' }, 'Schnitt über 6 Wochen' + (f.was ? ' · davor ' + paceText2(f.was / 60) : ''))),
+      V ? h('span', { class: 'delta ' + V[2] }, icon(V[0]), V[1]) : icon('info', 'faint')));
+}
+function hmCard(short) {            // short: auf der Zielseite steht der längste Lauf schon im Graphen
+  const r = runDoc(), m = r.hm, l = r.long; if (!m || !r.test || m.until < today()) return null;
+  const t = r.test, dt = shortDate(t.d) + t.d.slice(2, 4);
+  return [h('div', { class: 'kicker sep' }, short ? 'Prognose' : 'Halbmarathon'), h('button', { class: 'pcard formcard', 'aria-label': 'Halbmarathon etwa ' + clock5(m.lo) + ' bis ' + clock5(m.hi) + ' Stunden, Faustformel, Erklärung', onclick: () => sheet('Halbmarathon',
+      h('p', {}, 'Lauftest am ' + dt + ': ' + deNum(Math.round(t.m / 10) / 100) + ' km in ' + Math.round(t.s / 60) + ' Minuten. Daraus rechnet eine Faustformel (Riegel) die Zeit für 21,1 km hoch.'),
+      h('p', {}, 'Es ist eine Spanne, weil die Formel an Läufern mit mehr Wochenkilometern geprüft wurde. Mit wenig Umfang verliert man auf der langen Strecke meist mehr Zeit.'),
+      h('p', {}, 'Sie sagt nichts darüber, ob deine Beine die Distanz tragen. Das zeigt der längste Lauf. Nach zwölf Wochen ohne neuen Test verschwindet die Prognose.')) },
+    h('div', { class: 'row spread' }, h('div', { class: 'iv' }, clock5(m.lo) + '–' + clock5(m.hi), h('i', {}, 'h')), h('span', { class: 'tag' }, 'Faustformel')),
+    l && !short ? [h('div', { class: 'gbar' }, pbar('gbar-f run', Math.min(100, l[0] / 21.1 * 100))), h('div', { class: 'row spread small muted' }, h('span', {}, 'Längster Lauf ' + deNum(Math.round(l[0] * 10) / 10) + ' km'), h('span', {}, '21,1 km'))] : null)];
+}
 function progSport() {
   const sport = prog.sport, run = sport === 'run', ses = sportSessions(sport), mon = mondayOf(today()), en = (cockpit && cockpit.data && cockpit.data['cockpit/endurance']) || {};
   const head = h('div', { class: 'row', 'data-vt': 'prog:' + sport }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; spPick = null; nav('prog:' + sport); }, 'bare'), h('span', { class: 'badge-ic sm ' + sport }, icon(SPORT[sport][0])), h('h1', { class: 'exname grow' }, SPORT[sport][1]));
@@ -3608,7 +3633,8 @@ function progSport() {
   const wk = [], lab = [];
   for (let i = 11; i >= 0; i--) { const from = addDays(mon, -7 * i), to = addDays(from, 6); wk.push(ses.filter(x => x.d >= from && x.d <= to).reduce((a, x) => a + (run ? (x.km || 0) : (x.min || 0) / 60), 0)); lab.push('KW ' + isoWeek(from)); }
   const wfmt = (v) => deNum(Math.round(v * 10) / 10) + (run ? ' km' : ' h'), avg4 = wk.slice(-5, -1).reduce((a, b) => a + b, 0) / 4;
-  const metrics = run ? [['pace', 'Pace'], ['hr', 'Puls'], ['fo', 'Form'], ['km', 'Distanz']] : [['w', 'Leistung'], ['hr', 'Puls'], ['min', 'Dauer']];
+  const metrics = run ? [['fo', 'Form'], ['pace', 'Pace'], ['hr', 'Puls'], ['km', 'Distanz']] : [['w', 'Leistung'], ['hr', 'Puls'], ['min', 'Dauer']];
+  if (run && ses.filter(x => x.fo).length < 2) metrics.push(metrics.shift());      // noch keine Aufzeichnungen: Pace zuerst
   const m = metrics.some(x => x[0] === spMetric) ? spMetric : metrics[0][0];
   const val = (x) => m === 'pace' ? (x.km >= 1 && x.min ? x.km / x.min * 60 : null) : x[m];
   const fmt = (v) => m === 'pace' || m === 'fo' ? paceText2(60 / v) : m === 'km' ? deNum(Math.round(v * 10) / 10) : String(Math.round(v));
@@ -3628,9 +3654,10 @@ function progSport() {
     h('div', { class: 'kicker sep' }, 'Je Einheit'),
     h('div', { class: 'seg' }, metrics.map(([k, l]) => h('button', { class: 'segb' + (m === k ? ' on' : ''), 'aria-pressed': m === k ? 'true' : 'false', onclick: () => { spMetric = k; spPick = null; render(); } }, l))),
     pts.length > 1 ? lineChart(pts, spPick, (p) => { spPick = spPick === p.d ? null : p.d; render(); }, fmt, unit, m === 'fo' ? pts.map(p => formMean(pts, p.d, 42)) : null) : h('p', { class: 'muted small' }, 'Noch zu wenig Daten.'),
-    m === 'fo' && !picked ? h('p', { class: 'muted small center' }, 'Pace bei Puls 138 · Linie: Schnitt über 6 Wochen') : null,
+    m === 'fo' && !picked ? formCard() : null,
     picked ? h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(picked.d) + ' ' + shortDate(picked.d) + picked.d.slice(2, 4)), chip('chart', fmt(picked.v) + ' ' + unit)),
       h('div', { class: 'metas' }, picked.x.km ? chip('route', deNum(picked.x.km) + ' km') : null, picked.x.min ? chip('clock', Math.round(picked.x.min) + '′') : null, run && picked.x.km >= 1 && picked.x.min ? chip('gauge', paceText2(picked.x.min / picked.x.km) + ' /km') : null, picked.x.hr ? chip('heart', String(picked.x.hr)) : null, picked.x.w ? chip('bolt', picked.x.w + ' W') : null)) : null,
+    run ? hmCard() : null,
     h('div', { class: 'kicker sep' }, 'Bestwerte'),
     h('div', { class: 'recs' }, rec('route', run ? 'Längster Lauf' : 'Längste Ausfahrt', long ? deNum(long.km) + ' km' : '', long), fast ? rec('gauge', 'Schnellster Schnitt (ab 3 km)', paceText2(fast.min / fast.km) + ' /km', fast) : null,
       pow ? rec('bolt', 'Höchste Ø-Leistung (ab 30 min)', pow.w + ' W', pow) : null, rec('clock', 'Längste Dauer', longT ? durText(longT.min) : '', longT)),
@@ -4023,6 +4050,9 @@ function recTiles(doc) {            // was über Soll/Ist hinausgeht; nur, wenn 
   if (st.drift) { const [p, a, ha, b, hb] = st.drift, f = (x) => run ? paceText2(x / 60) : x + ' W', ok = p < 5;
     out.push(tile('pulse', (p > 0 ? '+' : p < 0 ? '−' : '') + deNum(Math.abs(p)), '%', 'Drift', h('div', { class: 'idrift' }, h('i', { class: 'zdot rc-' + (ok ? 'in' : 'over') }), ok ? 'stabil' : 'Puls steigt'),
       ['Erste Hälfte ' + f(a) + ' bei Puls ' + ha + ', zweite Hälfte ' + f(b) + ' bei Puls ' + hb + ' (ohne die ersten 10 Minuten).', 'Der Wert sagt, wie viel ' + (run ? 'Strecke' : 'Leistung') + ' je Herzschlag in der zweiten Hälfte fehlt. Bis 5 % gilt als Faustregel: Die Grundlage trägt die Dauer. Hitze, Wind und Höhenmeter verschieben den Wert mit.'])); }
+  const rt = runDoc().test;
+  if (run && st.t30 && st.t30[2] && ((doc.goal || {}).test || (rt && rt.d === doc.date))) out.push(tile('clock', deNum(Math.round(st.t30[0] / 10) / 100), 'km', 'Beste 30 min', h('div', { class: 'small muted' }, 'Puls ' + st.t30[2] + ' · ' + paceText2(st.t30[1] / st.t30[0] * 1000 / 60) + ' /km'),
+    ['Dein weitester 30-Minuten-Block am Stück in diesem Lauf.', 'Der Puls ist der Schnitt der letzten 20 Minuten. War der Lauf gleichmäßig hart, liegt dort ungefähr deine obere Schwelle; daraus entstehen die neuen Zonen.']));
   if (run && st.form) { const all = formPoints().filter(p => p.d <= doc.date), last = all.slice(-10), mean = formMean(all, doc.date, 42);
     out.push(tile('chart', paceText2(st.form / 60), '/km', 'Pace bei Puls 138', last.length > 2 ? h('div', { class: 'row iform' }, spark(last.map(p => p.v)), mean ? h('span', { class: 'small muted' }, 'Ø ' + paceText2(60 / mean)) : null) : null,
       ['So schnell warst du bei Puls 138, gerechnet aus dem gleichmäßigen Teil des Laufs.', 'Ein einzelner Lauf schwankt mit Gelände, Wetter und Müdigkeit um einige Prozent. Aussagekräftig ist die Linie über Wochen: Fortschritt → Lauf → Form.'])); }
@@ -4124,6 +4154,7 @@ function progGoal() {
     h('div', { class: 'stat gstat' + (p.cur && p.cur.l ? ' long' : '') }, h('span', { class: 'num' }, big), h('span', { class: 'unit' }, unit), h('span', { class: 'delta' }, icon('flag'), s.done + '/' + s.total)),
     goalChart(p),
     h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'gl-ist ' + c }), 'Ist'), h('span', {}, h('i', { class: 'gl-soll' }), 'Weg')),
+    p.id === 'hm' ? hmCard(true) : null,
     p.wk ? serieBody(serieNow(null)) : (() => { const st = goalStep(p, today()); return st && p.typ !== 'messwert' ? h('div', { class: 'glinks bare' }, linkRow(p, st, goalRest(p, st))) : null; })(),
     h('div', { class: 'gladder' }, p.ms.map(rung)));
 }
