@@ -1,0 +1,131 @@
+# Faehrt Pausen per ADB auf dem Handy und misst, ob sie puenktlich und genau einmal klingeln.
+# Beispiel: .\pausen.ps1 -Szenario gesperrt -Anzahl 10 -Sek 90
+#
+# Szenarien: offen, gesperrt, andere (andere App im Vordergrund), wischen (aus der Uebersicht),
+#            hart (Prozess beenden), doze (Doze erzwingen, Handy gilt als nicht geladen),
+#            ohnedienst (Gegenprobe: nur der Wecker, Android muss den Medienton verweigern)
+# "andere" und "wischen" brauchen ein entsperrtes Handy.
+# Absichtlich ohne Umlaute: PowerShell 5.1 liest Skripte ohne BOM nicht als UTF-8.
+param(
+    [ValidateSet('offen', 'gesperrt', 'andere', 'wischen', 'hart', 'doze', 'ohnedienst')] [string]$Szenario = 'gesperrt',
+    [int]$Anzahl = 1,
+    [int]$Sek = 90,
+    [string]$Csv = '',
+    [string]$Adb = "$HOME\Android\Sdk\platform-tools\adb.exe"
+)
+$pkg = 'io.github.waystonecoder.chad'
+
+function Invoke-Adb([string]$Befehl) { cmd /c "`"$Adb`" $Befehl 2>&1" }
+# Das Log laeuft in eine Datei mit, weil der Puffer des Handys waehrend einer Pause ueberlaeuft.
+$logDatei = [IO.Path]::GetTempFileName()
+$logLauf = Start-Process $Adb -ArgumentList 'logcat', '-v', 'time', '-T', '1', '-s', 'ChadRest:V', 'AndroidRuntime:E' -RedirectStandardOutput $logDatei -WindowStyle Hidden -PassThru
+function Get-RestLog {
+    $s = New-Object IO.FileStream($logDatei, 'Open', 'Read', 'ReadWrite')
+    $r = New-Object IO.StreamReader($s)
+    try { $r.ReadToEnd() -split "`r?`n" } finally { $r.Dispose() }
+}
+function Get-HandyZeit { [long]((Invoke-Adb 'shell date +%s%3N') -join '') }
+function Get-Wach { (((Invoke-Adb 'shell dumpsys power') -match 'mWakefulness=(\w+)') | Select-Object -First 1) -replace '.*mWakefulness=', '' }
+function Set-DisplayAus {
+    for ($n = 0; $n -lt 4; $n++) {
+        Invoke-Adb 'shell input keyevent KEYCODE_SLEEP' | Out-Null
+        Start-Sleep -Milliseconds 1500
+        if ((Get-Wach) -ne 'Awake') { return }
+    }
+}
+function Test-Gesperrt { ((Invoke-Adb 'shell dumpsys window') -match 'isKeyguardShowing=true').Count -gt 0 }
+
+$size = [regex]::Matches(((Invoke-Adb 'shell wm size') -join ' '), '(\d+)x(\d+)')
+if ($size.Count -eq 0) { 'Kein Handy gefunden.'; exit 1 }
+$w = [int]$size[$size.Count - 1].Groups[1].Value
+$h = [int]$size[$size.Count - 1].Groups[2].Value
+if ($Szenario -in 'andere', 'wischen' -and (Test-Gesperrt)) { 'Handy ist gesperrt, dieses Szenario braucht es entsperrt.'; exit 1 }
+
+$gut = 0
+for ($i = 1; $i -le $Anzahl; $i++) {
+    Invoke-Adb 'shell input keyevent KEYCODE_WAKEUP' | Out-Null
+    Invoke-Adb "shell am start -n $pkg/.TestActivity --ei sek $Sek --ez dienst $(if ($Szenario -eq 'ohnedienst') { 'false' } else { 'true' })" | Out-Null
+    Start-Sleep -Milliseconds 1200
+    $vorher = Get-HandyZeit
+    Invoke-Adb "shell input tap $([int]($w / 2)) $([int]($h * 0.4))" | Out-Null
+
+    $id = $null
+    for ($k = 0; $k -lt 10 -and -not $id; $k++) {
+        Start-Sleep -Milliseconds 300
+        foreach ($z in Get-RestLog) { if ($z -match 'START id=(\d+) soll=(\d+)' -and [long]$Matches[1] -ge $vorher) { $id = $Matches[1]; $soll = [long]$Matches[2] } }
+    }
+    if (-not $id) { "$i $Szenario NICHT GESTARTET"; continue }
+
+    $lage = ''
+    switch ($Szenario) {
+        { $_ -in 'gesperrt', 'ohnedienst' } { if ($_ -eq 'ohnedienst') { Start-Sleep -Seconds 2 }; Set-DisplayAus }
+        'andere' { Invoke-Adb 'shell am start -a android.settings.SETTINGS' | Out-Null }
+        'wischen' {
+            Invoke-Adb 'shell input keyevent KEYCODE_APP_SWITCH' | Out-Null
+            Start-Sleep -Milliseconds 1500
+            Invoke-Adb "shell input swipe $([int]($w / 2)) $([int]($h * 0.5)) $([int]($w / 2)) 100 150" | Out-Null
+            Start-Sleep -Milliseconds 1500
+            Invoke-Adb 'shell input keyevent KEYCODE_HOME' | Out-Null
+            $rest = @((Invoke-Adb 'shell dumpsys activity recents') -match "Recent #\d+:.*$pkg").Count
+            $lage += "in Uebersicht=$rest "
+        }
+        'hart' {
+            Start-Sleep -Seconds 3
+            $alt = ((Invoke-Adb "shell pidof $pkg") -join '').Trim()
+            Set-DisplayAus
+            Invoke-Adb "shell run-as $pkg kill -9 $alt" | Out-Null
+            Start-Sleep -Seconds 4
+            $lage += "pid $alt->$(((Invoke-Adb "shell pidof $pkg") -join '').Trim()) "
+        }
+        'doze' {
+            Set-DisplayAus
+            Invoke-Adb 'shell dumpsys battery unplug' | Out-Null
+            Start-Sleep -Seconds 2
+            Invoke-Adb 'shell dumpsys deviceidle force-idle' | Out-Null
+        }
+    }
+
+    # Bis kurz nach dem Ende warten; nebenbei einmal die Lage festhalten.
+    $notiert = $false
+    while ($true) {
+        $offen = $soll + 4000 - (Get-HandyZeit)
+        if ($offen -le 0) { break }
+        if (-not $notiert -and $offen -lt ($Sek * 500 + 4000)) {
+            $lage += Get-Wach
+            if (Test-Gesperrt) { $lage += ' gesperrt' }
+            if ($Szenario -eq 'doze') { $lage += " deep=$((Invoke-Adb 'shell dumpsys deviceidle get deep') -join '')" }
+            $notiert = $true
+        }
+        # Haelt den Bildschirm in der fremden App an, ohne eine Einstellung zu aendern.
+        if ($Szenario -in 'andere', 'wischen') { Invoke-Adb 'shell input keyevent KEYCODE_SHIFT_LEFT' | Out-Null }
+        Start-Sleep -Milliseconds ([math]::Min(12000, [math]::Max(200, $offen)))
+    }
+    if ($Szenario -eq 'doze') {
+        Invoke-Adb 'shell dumpsys deviceidle unforce' | Out-Null
+        Invoke-Adb 'shell dumpsys battery reset' | Out-Null
+    }
+
+    $log = Get-RestLog
+    $enden = @($log -match "ENDE id=$id ")
+    $diff = $null; $via = '-'; $ton = '-'; $stufe = 0
+    if ($enden.Count -and $enden[0] -match 'diff=(-?\d+) via=(\w+) ton=(\w+) .*stufe=(\d+)') { $diff = [int]$Matches[1]; $via = $Matches[2]; $ton = $Matches[3]; $stufe = [int]$Matches[4] }
+    if ($log -match "NEUSTART id=$id") { $lage += ' neu gestartet' }
+
+    # Zweiter Beleg aus dem Audiosystem: Der Player lief wirklich an und wurde nicht stummgeschaltet.
+    $audio = Invoke-Adb 'shell dumpsys audio'
+    $von = [DateTimeOffset]::FromUnixTimeMilliseconds($soll - 3000).LocalDateTime.ToString('MM-dd HH:mm:ss')
+    $piids = @($audio | ForEach-Object { if ($_ -match "new player piid:(\d+) .*package:$([regex]::Escape($pkg)) ") { $Matches[1] } })
+    $lief = @($audio | Where-Object { $_ -match 'player piid:(\d+) .*event:started' -and $piids -contains $Matches[1] -and $_.Trim().Substring(0, 14) -ge $von }).Count
+    $stumm = @($audio | Where-Object { $_ -match "AudioHardening.*$([regex]::Escape($pkg))" -and $_.Trim().Substring(0, 14) -ge $von }).Count
+
+    # Ausser bei 'offen' zaehlt ein Lauf nur, wenn die App beim Ton nicht sichtbar war (Stufe ueber 100).
+    $lagePasst = if ($Szenario -eq 'offen') { $stufe -eq 100 } else { $stufe -gt 100 }
+    $tonPasst = if ($Szenario -eq 'ohnedienst') { $ton -eq 'ersatzkanal' } else { $ton -eq 'medien' -and $lief -eq 1 }
+    $ok = $enden.Count -eq 1 -and [math]::Abs($diff) -le 1000 -and ($stumm -gt 0) -eq ($Szenario -eq 'ohnedienst') -and $tonPasst -and $lagePasst
+    if ($ok) { $gut++ }
+    $zeile = [pscustomobject]@{ Nr = $i; Szenario = $Szenario; Sek = $Sek; Enden = $enden.Count; DiffMs = $diff; Via = $via; Ton = $ton; Stufe = $stufe; PlayerStarts = $lief; Stumm = $stumm; Lage = $lage.Trim(); Ok = $ok }
+    "{0,2} {1} {2}s enden={3} diff={4}ms via={5} ton={6} player={7} stumm={8} stufe={9} [{10}] {11}" -f $i, $Szenario, $Sek, $enden.Count, $diff, $via, $ton, $lief, $stumm, $stufe, $lage.Trim(), $(if ($ok) { 'OK' } else { 'FEHLER' })
+    if ($Csv) { $zeile | Export-Csv -Path $Csv -Append -NoTypeInformation -Encoding UTF8 }
+}
+Stop-Process -Id $logLauf.Id -ErrorAction SilentlyContinue
+"$gut von $Anzahl bestanden ($Szenario, $Sek s)"
