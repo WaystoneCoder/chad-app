@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.31.0';
+const APP_VERSION = '0.32.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -808,7 +808,7 @@ function exerciseFromHistory(name) {
 function startSession(plan) {
   if (active) { toast('Es läuft schon eine Einheit'); return; }
   if (plan && planDone(plan)) { toast('Schon abgeschlossen'); return; }
-  const now = new Date(), title = plan ? plan.title : 'Freie Einheit';
+  const now = new Date(), title = plan ? plan.title : 'Freie Einheit', gap = backDue();
   active = {
     id: today() + '-' + slug(title) + '-' + rand4(), date: today(), title, free: !plan, plan: plan ? { title: plan.title, date: plan.date || null } : null,
     started_at: isoLocal(now), startedMs: now.getTime(), step: 0, rest: null, plannedMin: planMinutes(plan),
@@ -818,7 +818,7 @@ function startSession(plan) {
   };
   ((plan && plan.timeline) || []).forEach(x => { const n = String(x.label || '').replace(/^Add-on:\s*/i, '').replace(/\s*\([^)]*\)\s*$/, ''), e = active.exercises.find(y => y.exercise === n); if (e && x.to > x.from) e.planned.min = x.to - x.from; });      // geplante Minuten je Übung aus dem Zeitrahmen
   timeInit(plan);
-  if (plan && fitTired()) { active.fit = 'tired'; applyCut(4); } else if (fitFirstBack(plan)) { active.fit = 'back'; applyCut(3); }
+  if (plan && fitTired()) { active.fit = 'tired'; applyCut(4); } else if (fitFirstBack(plan)) { active.fit = 'back'; applyCut(3); } else if (plan && gap && !planReduced(plan)) { active.fit = 'gap'; active.gapDays = gap.days; applyCut(4); }
   saveActive(); view = 'session'; vt(render, null); keepAwake(); armAlerts();
   if (active.plannedMin) setTimeout(() => { if (active && view === 'session' && !anySetDone()) timeSheet(true); }, 450);     // passt die geplante Zeit heute?
 }
@@ -845,8 +845,8 @@ function exportSession(extra) {
         : { set_type: 'work', weight_kg: s.weight_kg || 0, reps: s.reps, rir_min: s.rir_min, rir_max: s.rir_max, note: holdNote(e, s) || s.note || '', target_reps: s.goal == null ? null : s.goal, adjusted: s.adj || 0, done_at: s.done_at || null, done: true }),
     })),
     skipped: (() => { const l = active.exercises.filter(e => !e.sets.some(s => s.done) && e.planned && e.planned.sets).map(e => ({ exercise: e.exercise, sets: e.planned.sets, opt: e.opt || undefined, cut: e.sets.some(s => s.set_type === 'work') && e.sets.every(s => s.set_type !== 'work' || s.optl) || undefined })); return l.length ? l : undefined; })(),
-    time: active.budget || active.cut ? { plan_min: active.plannedMin || null, budget_min: budgetMin(), cut: active.cut || 0, cut_label: CUTS[active.cut || 0] } : undefined,
-    fit: active.fit === 'tired' && active.cut === 4 ? 'tired' : active.fit === 'back' && active.cut === 3 ? 'back' : undefined,
+    time: active.budget || active.cut ? { plan_min: active.plannedMin || null, budget_min: budgetMin(), cut: active.cut || 0, cut_label: cutName(active.cut || 0) } : undefined,
+    fit: active.fit === 'tired' && active.cut === 4 ? 'tired' : active.fit === 'back' && active.cut === 3 ? 'back' : active.fit === 'gap' && active.cut === 4 ? 'gap' : undefined,
     app: { version: APP_VERSION },
   };
 }
@@ -1039,10 +1039,10 @@ function viewHome() {
   const kids = [h('div', { class: 'row spread' },
     h('div', {}, h('div', { class: 'kicker' }, head),
       onToday ? h('div', { class: 'hsub small muted' }, meta && meta.block ? meta.block.name + ' · ' + meta.block.week + '/' + meta.block.weeks : '')
-        : h('button', { class: 'link back hsub', 'aria-label': 'Zurück zu heute', onclick: () => { const d = homeSel(), back = d && d > today() ? 'r' : 'l'; homeOff = 0; homeDay = null; daySlide = d ? back : ''; vt(render, null); } }, icon('undo'), 'Heute')), syncDot()),
+        : h('button', { class: 'link back hsub', 'aria-label': 'Zurück zu heute', onclick: () => { const d = homeSel(), back = d && d > today() ? 'r' : 'l'; homeOff = 0; homeDay = null; daySlide = d ? back : ''; vt(render, null); } }, icon('undo'), 'Heute')), h('div', { class: 'row' }, onToday ? serieChip() : null, syncDot())),
     weekStrip(wk, sel)];
   const top = kids.splice(0);
-  if (onToday) kids.push(fitCard());
+  if (onToday) kids.push(fitCard(), backCard(wk));
   if (homeOff < 0 && !homeDay) kids.push(recapCard(wk));
   if (sel) kids.push(dayBlocks(sel, wk, false));
   else {                           // andere Woche ohne gewählten Tag: alle Tage untereinander
@@ -1053,6 +1053,7 @@ function viewHome() {
   if (onToday) {
     const nx = nextUp(false);
     if (new Date(td + 'T12:00').getDay() === 0 || (wk.planned && wk.items.some(x => !x.opt && !x.info) && wk.items.filter(x => !x.opt && !x.info && !x.extra).every(x => x.done))) kids.push(recapCard(wk));
+    kids.push(backTile());
     kids.push(gearHomeTile());
     kids.push(yearHomeTile());
     if (nx) kids.push(nextCard(nx));
@@ -1248,6 +1249,7 @@ function replan(e) {              // offene Arbeitssätze neu vorbelegen; von Ha
    (strength.md), dann der letzte Arbeitssatz der Nebenübungen, zuletzt zwei Sätze je Übung. */
 const SET_S = 40, WARMSET_S = 30, CHANGE_S = 60;
 const CUTS = ['Wie geplant', 'Ohne Add-on', 'Nebenübungen: letzter Satz optional', 'Zwei Sätze je Übung', 'Müde: letzter Satz je Übung optional'];
+function cutName(l) { return l === 4 && active && active.fit === 'gap' ? 'Nach der Pause: letzter Satz je Übung optional' : CUTS[l]; }
 function timeInit(plan) {
   const tl = (plan && plan.timeline) || [], w0 = tl.length && /warm/i.test(tl[0].label || '') ? (tl[0].to - (tl[0].from || 0)) : (active.warmup.length ? 5 : 0);
   active.warmMin = w0; active.cut = 0; active.budget = null;
@@ -1295,11 +1297,11 @@ function timeSheet(atStart) {
     const lv = (cur === 4 ? [0, 1, 2, 4, 3] : [0, 1, 2, 3]).map(l => ({ l, n: cutSet(l).size, f: forecastMin(l) })).filter((x, i, a) => x.l === 0 || x.l === cur || x.n > a[i - 1].n);
     const fit = lv.find(x => x.f <= b + 2), setB = (v) => { active.budget = Math.max(15, Math.min(240, v)); active.nudged = null; saveActive(); draw(); };
     box.replaceChildren(h('div', {},
-      active.fit === 'back' && cur === 3 ? h('div', { class: 'fact' }, icon('thermo'), h('span', {}, 'Erste Einheit nach der Krankheit: zwei Sätze je Übung reichen.')) : active.fit === 'tired' && cur === 4 ? h('div', { class: 'fact' }, icon('moon'), h('span', {}, 'Müde gemeldet: Lasten bleiben, der letzte Satz ist optional.')) : null,
+      active.fit === 'back' && cur === 3 ? h('div', { class: 'fact' }, icon('thermo'), h('span', {}, 'Erste Einheit nach der Krankheit: zwei Sätze je Übung reichen.')) : active.fit === 'tired' && cur === 4 ? h('div', { class: 'fact' }, icon('moon'), h('span', {}, 'Müde gemeldet: Lasten bleiben, der letzte Satz ist optional.')) : active.fit === 'gap' && cur === 4 ? h('div', { class: 'fact' }, icon('up'), h('span', {}, 'Erste Einheit nach ' + active.gapDays + ' Tagen Pause: letzter Satz optional, eine Wiederholung mehr in Reserve.')) : null,
       stepper('clock', 'Zeit heute', b + '′', () => setB(b - 5), () => setB(b + 5), (v) => { if (v != null && v >= 15) setB(Math.round(v)); }, plan ? 'Plan ' + plan + '′' + (el >= 1 ? ' · bisher ' + el + '′' : '') : (el >= 1 ? 'bisher ' + el + '′' : '')),
       stepper('flag', 'Fertig bis', clockAt(b), () => setB(b - 5), () => setB(b + 5), (v, raw) => { const m = /^(\d{1,2})[:.,h ]?(\d{2})?$/.exec(String(raw == null ? '' : raw).trim()); if (!m) { draw(); return; } const d = new Date(); d.setHours(+m[1], +(m[2] || 0), 0, 0); let min = Math.round((d.getTime() - active.startedMs) / 60000); if (min < 0) min += 1440; if (min >= 15 && min <= 240) setB(min); else draw(); }, 'Start ' + clockAt(0)),
-      h('div', { class: 'lvls' }, lv.map(x => h('button', { class: 'lvl' + (x.l === cur ? ' on' : '') + (x.f > b + 2 ? ' late' : ''), 'aria-pressed': x.l === cur ? 'true' : 'false', 'aria-label': CUTS[x.l] + ', etwa ' + Math.round(x.f) + ' Minuten', onclick: () => { applyCut(x.l); draw(); } },
-        h('i', { class: 'radio' }), h('span', { class: 'grow' }, CUTS[x.l], fit && fit.l === x.l && x.l !== cur ? h('span', { class: 'tag same' }, 'passt') : null), h('strong', {}, '≈ ' + Math.round(x.f) + '′', h('small', {}, clockAt(x.f)))))),
+      h('div', { class: 'lvls' }, lv.map(x => h('button', { class: 'lvl' + (x.l === cur ? ' on' : '') + (x.f > b + 2 ? ' late' : ''), 'aria-pressed': x.l === cur ? 'true' : 'false', 'aria-label': cutName(x.l) + ', etwa ' + Math.round(x.f) + ' Minuten', onclick: () => { applyCut(x.l); draw(); } },
+        h('i', { class: 'radio' }), h('span', { class: 'grow' }, cutName(x.l), fit && fit.l === x.l && x.l !== cur ? h('span', { class: 'tag same' }, 'passt') : null), h('strong', {}, '≈ ' + Math.round(x.f) + '′', h('small', {}, clockAt(x.f)))))),
       !fit ? h('div', { class: 'fact warnt' }, icon('info'), h('span', {}, 'Auch gekürzt etwa ' + Math.round(lv[lv.length - 1].f - b) + '′ drüber.')) : null,
       active.checkpoint ? h('div', { class: 'fact soft' }, icon('flag'), h('span', {}, active.checkpoint)) : null,
       h('button', { class: 'primary', 'aria-label': atStart ? 'Passt' : 'Fertig', onclick: () => { closeSheet(); render(); } }, icon('check'), atStart ? 'Passt' : 'Fertig')));
@@ -1486,7 +1488,7 @@ function viewSession() {
   const all = steps();
   if (active.step == null || active.step >= all.length) active.step = Math.max(0, all.length - 1);
   const st = all[active.step];
-  const clock = h('button', { class: 'clock small', 'aria-label': 'Zeit anpassen', onclick: () => timeSheet(false) }), tick = () => { const b = budgetMin(), f = forecastMin(), over = b && f > b + 2;
+  const clock = h('button', { class: 'clock small', 'aria-label': 'Zeit anpassen', onclick: () => timeSheet(false) }), tick = () => { if (!active) { clearInterval(clockInt); return; } const b = budgetMin(), f = forecastMin(), over = b && f > b + 2;
     clock.classList.toggle('over', !!over); clock.replaceChildren(...[Math.floor((Date.now() - active.startedMs) / 60000) + (b ? '/' + b : '') + '′', over ? h('i', {}, '+' + Math.round(f - b)) : null].filter(Boolean)); };
   clearInterval(clockInt); clockInt = setInterval(tick, 15000); tick();
   const page = h('div', { class: 'page' + (slideDir ? ' slide-' + slideDir : '') },
@@ -1874,9 +1876,10 @@ function highlightsFor(ses, complete) {
   }
   if (sport !== 'strength' && min) { const ms = same.filter(x => x.m).map(x => x.m); if (ms.length >= 5 && min > Math.max(...ms)) out.push({ ic: 'clock', t: word[1] + ' ' + word[0] + ' nach Zeit', v: Math.round(min) + '′', p: 3 }); }
   if (min && ses.srpe) { const ls = same.filter(x => x.m && x.r).map(x => x.m * x.r); if (ls.length >= 5 && min * ses.srpe > Math.max(...ls)) out.push({ ic: 'bolt', t: 'Höchste Last', v: String(Math.round(min * ses.srpe)), sub: word[0], p: 4 }); }
-  const has = new Set(prev.map(x => x.d)); has.add(ses.date);
-  let streak = 0; for (let d = ses.date; has.has(d); d = addDays(d, -1)) streak++;
-  if (streak >= 3) out.push({ ic: 'flame', t: streak + ' Tage in Folge', p: 5 });
+  const lastSame = same.map(x => x.d).filter(d => d < ses.date).sort().pop(), off = lastSame ? dayDiff(lastSame, ses.date) - 1 : 0;
+  if ((sport === 'strength' || sport === 'run') && same.length >= 3 && off >= backRule().min && !same.some(x => x.d === ses.date)) out.push({ ic: 'repeat', t: sport === 'run' ? 'Erster Lauf' : 'Wieder da', v: 'nach ' + off + ' Tagen Pause', p: sport === 'run' ? 5 : 0 });
+  if (ses.date >= mondayOf(today())) { const a = serieNow(null), b = serieNow(ses);      // diese Einheit macht die Trainingswoche voll
+    if (b && b.ok && !a.ok) out.push({ ic: 'flame', t: b.v > 1 ? b.v + ' Wochen in Folge' : 'Trainingswoche voll', sub: b.p.ms.some(m => m.v === b.v) ? 'Meilenstein' : '', p: 5 }); }
   const n = same.length + 1;
   if (n >= 25 && n % 25 === 0) out.push({ ic: 'star', t: n + '. ' + word[0], p: 5 });
   if (complete) out.push({ ic: 'check', t: 'Plan komplett', v: (ses.exercises || []).reduce((a, e) => a + e.sets.filter(x => x.set_type === 'work').length, 0) + ' Sätze', p: 7 });
@@ -1899,13 +1902,117 @@ function viewCheer() {
   if (!cheer.fired) { cheer.fired = true; setTimeout(() => confetti(cheer.hl.some(x => x.p <= 5) ? 70 : 28), 80); if (navigator.vibrate) navigator.vibrate(cheer.hl.length ? [40, 60, 40, 60, 120] : [40, 60, 80]); }
   return h('div', { class: 'page narrow cheer' },
     h('div', { class: 'bigcheck' + (cheer.hl.some(x => x.p <= 5) ? ' gold' : '') }, svg('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, svg('circle', { cx: 60, cy: 60, r: 52, class: 'bc-ring' }), svg('path', { d: 'M38 62l15 15 30-33', class: 'bc-tick' }))),
-    h('h1', { class: 'center' }, cheer.hl.some(x => x.p <= 2) ? 'Stark!' : 'Geschafft'), h('div', { class: 'center muted' }, nameOf(ses.title)[0]),
+    h('h1', { class: 'center' }, cheer.hl.some(x => x.p === 0) ? 'Wieder da!' : cheer.hl.some(x => x.p <= 2) ? 'Stark!' : 'Geschafft'), h('div', { class: 'center muted' }, nameOf(ses.title)[0]),
     h('div', { class: 'metas center' }, ses.duration_min != null ? chip('clock', Math.round(ses.duration_min) + '′') : null, nWork ? chip('layers', String(nWork)) : null, ses.distance_km ? chip(SPORT[sport][0], deNum(ses.distance_km) + ' km') : null, ses.srpe != null ? chip('bolt', deNum(ses.srpe)) : null),
     cheer.hl.length ? h('div', { class: 'hls' }, cheer.hl.map(hlCard)) : null,
+    sport === 'strength' ? backCheer(ses) : null,
     Object.keys(ses.pain || {}).filter(k => ses.pain[k] >= 3).map(k => ampelCard(k, ses.pain[k])),
     nx ? nextCard(nx) : null,
     cheer.cooldown && cheer.cooldown.length ? h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => sheet('Cooldown', cheer.cooldown.map(c => h('p', {}, c))) }, icon('info'), 'Cooldown')) : null,
     h('button', { class: 'primary', 'aria-label': 'Zur Übersicht', onclick: () => { mark('fin:' + cheer.id); cheer = null; homeOff = 0; homeDay = null; show('home', null); } }, icon('check')));
+}
+
+// ---------- Rückkehr nach einer Kraftpause ----------
+/* Pause = volle Tage ohne Krafteinheit. Schwellen und Bänder rechnet das Repo (scripts/comeback.py), die Stufen stehen in
+   rules/integration.md 8. Vergleich je Übung: bestes e1RM der letzten zwei Einheiten vor der Pause; war dort „schwer“ und jetzt
+   „leicht“ geplant, gilt derselbe Abschlag wie bei der Startlast. */
+function backRule() { return Object.assign({ min: 8, ref: 21, ok: 97, show: 28, bands: [] }, (appdata && appdata.back) || {}); }
+function backInfo() {
+  const td = today(), r = backRule(), L = allDates().filter(d => d <= td && d >= addDays(td, -150) && dayEntries(d).some(x => x.s === 'strength'));
+  if (!L.length) return null;
+  const last = L[L.length - 1], off = dayDiff(last, td) - 1;
+  if (off >= r.min) return { due: true, from: last, days: off };
+  for (let i = L.length - 1; i > 0 && dayDiff(L[i], td) <= r.show; i--) { const g = dayDiff(L[i - 1], L[i]) - 1; if (g >= r.min) return { due: false, from: L[i - 1], to: L[i], days: g }; }
+  return null;
+}
+function backDue() { const b = backInfo(); return b && b.due ? b : null; }
+function backBand(days) { return backRule().bands.find(b => days >= b[0] && days <= b[1]) || null; }
+function backRows(info, names) {
+  const r = backRule(), out = [];
+  for (const n of names || exNames()) {
+    const hst = exHistory(n).filter(x => x.e != null), pre = hst.filter(x => x.d <= info.from && dayDiff(x.d, info.from) <= r.ref).slice(-2), post = hst.filter(x => x.d >= info.to);
+    if (!pre.length || !post.length) continue;
+    const pts = post.map(x => ({ d: x.d, p: 100 * x.e / Math.max(...pre.map(y => y.e * (bandOfDay(x) === 'l' && bandOfDay(y) === 'h' ? repRule().light : 1))) }));
+    out.push({ n, pts, now: pts[pts.length - 1].p, ok: pts.some(x => x.p >= r.ok), band: backBand(dayDiff(pre[pre.length - 1].d, post[0].d) - 1), main: exMeta(n).ty === 'compound' ? 1 : 0, w: pre[pre.length - 1].e });
+  }
+  return out.sort((a, b) => b.main - a.main || b.w - a.w);
+}
+/* Hat Chad die Einheit schon als Wiedereinstieg geplant (Wort im Einleitungssatz, docs/agents.md 3.4), kürzt die App nicht noch einmal. */
+function planReduced(plan) { return /wiedereinstieg/i.test([plan.title, plan.intro].concat((plan.hints || []).map(x => x.l)).join(' ').replace(/\b(kein|keine|ohne)\s+wiedereinstieg\w*/gi, '')); }
+function backScale(band, pts, ok, label) {      // Achse 75–110 %: Band = erste Einheit nach früheren Pausen, Linie = Stand vor der Pause
+  const W = 320, H = label ? 46 : 26, y = 13, x = (p) => 6 + (Math.max(75, Math.min(110, p)) - 75) / 35 * (W - 12), n = pts.length;
+  return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'bkscale', role: 'img', 'aria-label': (n ? pts.map(a => Math.round(a.p) + ' %').join(', ') + ' vom Stand vor der Pause' : 'Übliche erste Einheit') + (band ? '; nach früheren Pausen ' + band[2] + ' bis ' + band[4] + ' %' : '') },
+    svg('line', { x1: 6, x2: W - 6, y1: y, y2: y, class: 'bk-axis' }),
+    band ? svg('rect', { x: x(band[2]).toFixed(1), y: y - 8, width: Math.max(4, x(band[4]) - x(band[2])).toFixed(1), height: 16, rx: 8, class: 'bk-band' }) : null,
+    svg('line', { x1: x(100), x2: x(100), y1: y - 11, y2: y + 11, class: 'bk-ref' }),
+    n > 1 ? svg('polyline', { points: pts.map(a => x(a.p).toFixed(1) + ',' + y).join(' '), class: 'bk-way' }) : null,
+    pts.map((a, i) => svg('circle', { cx: x(a.p).toFixed(1), cy: y, r: i === n - 1 ? 6 : 3.5, class: 'bk-dot' + (i === n - 1 ? ' last' + (ok ? ' ok' : '') : '') })),
+    label ? [band ? svg('text', { x: ((x(band[2]) + x(band[4])) / 2).toFixed(1), y: 40, class: 'lbl mid' }, band[2] + '–' + band[4] + ' %') : null, !band || x(100) - (x(band[2]) + x(band[4])) / 2 > 62 ? svg('text', { x: x(100), y: 40, class: 'lbl mid' }, 'vorher') : null] : null);
+}
+function backList(rows, open) {
+  return h('div', { class: 'bklist' }, rows.map(r => h(open ? 'button' : 'div', { class: 'bkrow', 'aria-label': open ? r.n + ' ansehen' : null, onclick: open ? () => { closeSheet(); exName = r.n; backTo = 'home'; show('exercise'); } : null },
+    h('div', { class: 'row spread' }, h('span', { class: 'bk-n' }, r.n), h('strong', { class: 'nowrap' + (r.ok ? ' okt' : '') }, Math.round(r.now) + ' %', r.ok ? icon('check') : null)), backScale(r.band, r.pts, r.ok))));
+}
+function backLegend(rows) { return h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'bk-lb' }), 'üblich nach Pausen'), h('span', {}, h('i', { class: 'bk-lr' }), 'Stand vorher')); }
+function backCard(wk) {            // Startseite, nur an dem Tag, an dem die erste Krafteinheit ansteht
+  const b = backDue(); if (!b || active || fitSick()) return null;
+  const td = today(), plan = planList().find(p => !planDone(p) && planDate(p) === td) || null;
+  if (!plan && !wk.items.some(x => x.sport === 'strength' && !x.done && placeDay(x, wk.today) === wk.today)) return null;
+  const sub = !plan ? 'weniger Sätze als sonst' : fitFirstBack(plan) ? 'zwei Sätze je Übung reichen' : planReduced(plan) ? 'Plan ist schon leichter' : 'letzter Satz optional';
+  return h('button', { class: 'recap backcard', 'aria-label': 'Erste Krafteinheit nach ' + b.days + ' Tagen Pause, mehr dazu', onclick: () => backSheet(b) }, h('span', { class: 'badge-ic sm' }, icon('repeat')),
+    h('div', { class: 'grow' }, h('strong', {}, 'Wiedereinstieg'), h('div', { class: 'small muted' }, b.days + ' Tage Pause · ' + sub)), icon('right', 'faint'));
+}
+function backTile() {              // danach: wie viele Übungen wieder auf dem Stand vor der Pause sind
+  const b = backInfo(); if (!b || b.due || active) return null;
+  const rows = backRows(b), ok = rows.filter(r => r.ok).length; if (!rows.length || ok === rows.length) return null;
+  return h('button', { class: 'recap backcard', 'aria-label': 'Rückweg: ' + ok + ' von ' + rows.length + ' Übungen wieder auf dem Stand vor der Pause', onclick: () => backSheet(b) }, miniRing(ok / rows.length, icon('up'), 'strength'),
+    h('div', { class: 'grow' }, h('strong', {}, 'Rückweg'), h('div', { class: 'small muted' }, ok + ' von ' + rows.length + ' Übungen zurück')), icon('right', 'faint'));
+}
+function backSheet(b) {
+  if (b.due) { const band = backBand(b.days);
+    sheet('Nach ' + b.days + ' Tagen Pause', h('div', { class: 'facts' },
+      h('div', { class: 'fact' }, icon('layers'), h('span', {}, b.days >= 15 ? 'Diese Woche etwa 70 % der Sätze' : 'Heute etwa 70 % der Sätze')),
+      h('div', { class: 'fact' }, icon('gauge'), h('span', {}, 'Eine Wiederholung mehr in Reserve'))),
+      band ? [h('div', { class: 'kicker sep' }, 'So kamst du bisher zurück'), backScale(band, [], false, true), h('p', { class: 'small muted' }, 'Erste Einheit nach ' + band[0] + ' bis ' + band[1] + ' Tagen Pause, gemessen am e1RM davor. Weniger ist heute kein Rückschritt.')] : null,
+      h('button', { class: 'primary', 'aria-label': 'Verstanden', onclick: closeSheet }, icon('check')));
+    return; }
+  const rows = backRows(b);
+  sheet('Rückweg', h('p', { class: 'small muted' }, 'e1RM seit der Pause (' + b.days + ' Tage) gegen den Stand davor'), backList(rows, true), backLegend());
+}
+function backCheer(ses) {          // Abschlussbild: der Rückweg der Übungen von heute
+  const b = backInfo(); if (!b || b.due || ses.date < b.to) return null;
+  const rows = backRows(b, [...new Set((ses.exercises || []).map(e => e.exercise))]).filter(r => r.pts[r.pts.length - 1].d === ses.date);
+  return rows.length ? h('div', { class: 'recap bkcheer' }, h('div', { class: 'kicker' }, 'Rückweg'), backList(rows.slice(0, 5), false), backLegend()) : null;
+}
+
+// ---------- Trainingswochen in Folge ----------
+/* Regel und Joker rechnet das Repo (scripts/build_goals.py, Weg „Kraft-Serie“); die App ergänzt nur die laufende Woche. */
+function serieDoc() { const g = goalsDoc(); return (g && g.paths.find(p => p.typ === 'kraft_serie' && p.wk && p.cur)) || null; }
+function serieNow(add) {           // add: Einheit, die noch nicht im Verlauf steht
+  const p = serieDoc(); if (!p) return null;
+  const mon = mondayOf(today()), row = p.wk.find(w => w[0] === mon), ex = !!(row && row[4]); let k = 0, r = 0;
+  for (let i = 0; i < 7; i++) { const d = addDays(mon, i), es = dayEntries(d).concat(add && add.date === d ? [{ s: add.sport || 'strength' }] : []); if (es.some(x => x.s === 'strength')) k++; r += es.filter(x => x.s === 'run').length; }
+  const was = !!row && row[1] === 'ok', ok = was || k >= 3 || (ex && r >= 2), wk = p.wk.filter(w => w[0] < mon).concat([[mon, ok ? 'ok' : 'now', k, r, ex ? 1 : 0]]);
+  return { p, wk, ok, ex, k, r, v: p.cur.v + (ok && !was ? 1 : 0) };
+}
+function serieChip() {
+  const s = serieNow(null); if (!s || !(s.v || (s.p.yr && s.p.yr[1]))) return null;
+  const t = s.v ? String(s.v) : s.p.yr[0] + '/' + s.p.yr[1];
+  return h('button', { class: 'meta serie' + (s.ok ? ' on' : ''), 'aria-label': s.v ? s.v + (s.v === 1 ? ' Trainingswoche' : ' Trainingswochen in Folge') : s.p.yr[0] + ' von ' + s.p.yr[1] + ' Trainingswochen', onclick: () => serieSheet(serieNow(null)) }, icon(s.v ? 'flame' : 'calendar'), t);
+}
+const SERIE = { ok: ['flame', 'zählt'], pause: ['moon', 'Pause'], joker: ['star', 'Joker'], miss: ['minus', 'zu wenig'] };
+function serieBody(s) {
+  const jk = s.p.jk, need = s.ex ? 2 : 3, have = s.ex ? s.r : s.k;
+  const dot = (w) => { const kw = isoWeek(w[0]); return h('div', { class: 'sw ' + w[1], role: 'img', 'aria-label': 'KW ' + kw + ': ' + (w[1] === 'now' ? 'läuft, ' + have + ' von ' + need : SERIE[w[1]][1]) },
+    w[1] === 'now' ? miniRing(have / need, h('span', { class: 'small' }, have + '/' + need), s.ex ? 'run' : 'strength') : h('span', { class: 'sw-c' }, icon(SERIE[w[1]][0])), h('span', { class: 'small muted' }, String(kw))); };
+  return h('div', {}, h('div', { class: 'swrow' }, s.wk.slice(-12).map(dot)),
+    h('div', { class: 'facts' },
+      h('div', { class: 'fact' }, icon(s.ok ? 'check' : s.ex ? 'run' : 'dumbbell'), h('span', {}, s.ok ? 'Diese Woche zählt' : s.ex ? 'Pause: Die Serie bleibt stehen, mit 2 Läufen wächst sie' : 'Ab 3 Krafteinheiten zählt die Woche')),
+      jk ? h('div', { class: 'fact' }, icon('star'), h('span', {}, jk.left > 0 ? 'Joker frei bis ' + shortDate(jk.to) + ', er überbrückt eine schwache Woche' : 'Joker genutzt, der nächste kommt am ' + shortDate(addDays(jk.to, 1)))) : null));
+}
+function serieSheet(s) {
+  sheet('Trainingswochen', h('div', { class: 'stat gstat' }, h('span', { class: 'num' }, String(s.v || s.p.yr[0])), h('span', { class: 'unit' }, s.v ? (s.v === 1 ? 'Woche' : 'Wochen in Folge') : 'von ' + s.p.yr[1] + ' Wochen')), serieBody(s),
+    h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => { closeSheet(); view = 'exercises'; openGoals(s.p.id); } }, icon('target'), 'Meilensteine')));
 }
 
 // ---------- Erledigte Einheit: ansehen und korrigieren ----------
@@ -3788,7 +3895,7 @@ function progGoal() {
   const g = goalsDoc(), p = g && g.paths.find(x => x.id === prog.goal);
   if (!p) { prog.lvl = 'goals'; return progGoals(); }
   const s = goalStat(p), c = goalCls(p), dt = (d) => shortDate(d) + d.slice(2, 4);
-  const big = p.cur ? (p.cur.l || deNum(p.cur.v)) : '–', unit = p.cur && p.cur.l ? deNum(p.cur.v) + ' ' + p.unit : p.unit;
+  const torn = p.yr && p.cur && !p.cur.v && p.yr[1], big = torn ? String(p.yr[0]) : p.cur ? (p.cur.l || deNum(p.cur.v)) : '–', unit = torn ? 'von ' + p.yr[1] + ' ' + p.unit : p.cur && p.cur.l ? deNum(p.cur.v) + ' ' + p.unit : p.unit;
   const rung = (m) => { const next = m === s.next, late = next && s.late;
     return h(m.h ? 'button' : 'div', { class: 'grung ' + c + (m.done ? ' g-done' : next ? ' g-next' : ''), 'aria-label': m.h ? m.l + ', Hinweis zeigen' : null, onclick: m.h ? () => sheet(m.l, h('p', {}, m.h)) : null },
       h('span', { class: 'gr-dot' }, m.done ? icon('check') : m.st ? icon('star') : null),
@@ -3800,6 +3907,7 @@ function progGoal() {
     h('div', { class: 'stat gstat' + (p.cur && p.cur.l ? ' long' : '') }, h('span', { class: 'num' }, big), h('span', { class: 'unit' }, unit), h('span', { class: 'delta' }, icon('flag'), s.done + '/' + s.total)),
     goalChart(p),
     h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'gl-ist ' + c }), 'Ist'), h('span', {}, h('i', { class: 'gl-soll' }), 'Weg')),
+    p.wk ? serieBody(serieNow(null)) : null,
     h('div', { class: 'gladder' }, p.ms.map(rung)));
 }
 function viewExercises() { return prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }

@@ -6,8 +6,10 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.31.0 (Phase 6, Stufe 1):
+Version 0.32.0 (Phase 6, Stufe 1):
 
+- Rückkehr nach einer Kraftpause ab 8 Tagen: Am Tag der ersten Krafteinheit steht oben „Wiedereinstieg“ (Antippen zeigt, wo die erste Einheit nach früheren Pausen lag). Hat Chad die Einheit nicht schon als Wiedereinstieg geplant, ist der letzte Satz je Übung optional. Der Abschluss sagt „Wieder da!“ und zeigt den Rückweg je Übung: e1RM gegen den Stand vor der Pause. Auf der Startseite bleibt „Rückweg“ stehen, bis alle Übungen bei 97 % sind, höchstens 28 Tage. Schwellen und Bänder rechnet das Repo (`scripts/comeback.py`)
+- Trainingswochen statt „Tage in Folge“: Die Flamme oben rechts zählt Wochen mit mindestens drei Krafteinheiten. Urlaub und Krankheit pausieren die Serie, ein Joker je Quartal überbrückt eine schwache Woche. Reißt sie, steht dort „x/y Wochen“ statt einer Null. Antippen zeigt die letzten zwölf Wochen; Regel und Joker rechnet das Repo (`scripts/build_goals.py`)
 - Schwer und leicht getrennt: Endet der geplante Korridor bei höchstens 8 Wdh., heißt die Übung „schwer“, sonst „leicht“. Vergleichswerte im Satz (↺), Verlauf, Trend und die Grafik nach der Einheit nehmen die letzte Einheit im selben Bereich (höchstens zwölf Wochen alt). Kennzeichen an Einheit und Übung; die Übungsseite zeigt „Zuletzt schwer“ und „Zuletzt leicht“, ein Tipp darauf filtert den Graphen. Ausweichübungen starten mit der Last aus demselben Bereich, sonst aus dem e1RM; bei weiten Korridoren (8–15) ist die Vorgabe im ersten Satz die letzte Leistung plus eins statt der oberen Grenze
 - Krafteinheit als Grafik: „Soll und Ist“ mit vier Ringen (Sätze, Last, Wiederholungen, RIR) und der Dauer; je Übung ein Bild der Sätze (Punkt = Satz, Zahl = Wiederholungen, grünes Band = Ziel, Farbe = Anstrengung nach RIR: blau leichter, grün im Ziel, gelb härter, rot am Limit; grauer Punkt = derselbe Satz vom letzten Mal), dazu e1RM gegen das letzte Mal mit kleinem Verlauf, Minuten und geschätzte Pause. Tipp auf einen Satz ändert ihn, die Fußzeile klappt Aufwärmsätze und Notiz auf. Darunter die harten Sätze je Muskel: Beitrag der Einheit, Rest der Woche, Wochenziel. Der Textabsatz „Soll/Ist“ im Feedback entfällt. Neu im Export: geplante Pause und Minuten je Übung, ausgelassene Übungen, bewusst gekürzte Sätze
 - Auswertung von Lauf und Rad aus der Aufzeichnung der Uhr: Eine Wahl (Puls, Pace, Kadenz; Rad: Puls, Leistung, Tempo) färbt Karte und Kurve zugleich; mit dem Finger über die Kurve wandert die Marke auf der Karte mit. Farben nach der Vorgabe des Tages (unter dem Ziel blau, im Ziel grün, darüber gelb, über der Grenze rot), ohne Vorgabe nach Zonen. Dazu die Zeit je Bereich, Soll und Ist als Zielbänder, Kilometer bzw. Viertel gegen den Schnitt, Drift (nur bei langen, gleichmäßigen Einheiten) und die Pace bei Puls 138. Der Textabsatz „Soll/Ist“ im Feedback entfällt dann. Kopfzeile: Mit Aufzeichnung gelten deren Dauer und Distanz
@@ -53,7 +55,7 @@ Version 0.31.0 (Phase 6, Stufe 1):
 - Erledigt: abgeschlossene Einheiten sind grün umrandet und abgehakt, lassen sich nicht neu starten, aber ansehen und korrigieren (Sätze, Härte, Minuten, Beschwerden, Notiz)
 - Abhaken: Ausdauer und andere Aktivitäten ohne Aufzeichnung als erledigt melden; die FIT-Datei kann später folgen
 - Abschluss in zwei Schritten (Härte, Umfang und Notiz); der Schritt „Beschwerden“ kommt nur dazu, wenn es etwas nachzufragen gibt
-- Abschlussbild mit Highlights, wenn es einen Anlass gibt: Bestwerte, längster oder schnellster Lauf, höchste Last, Tage in Folge, Plan komplett
+- Abschlussbild mit Highlights, wenn es einen Anlass gibt: Bestwerte, längster oder schnellster Lauf, höchste Last, Trainingswoche voll, Plan komplett
 - Plan und Verlauf aktualisieren sich von selbst (beim Öffnen und nach dem Hochladen)
 - Vorschau: Einheit ansehen, ohne sie zu starten
 - Einheit: ein Satz im Fokus mit Plus und Minus für kg, Wiederholungen und RIR; Supersätze im Wechsel; Zeitstempel je Satz
