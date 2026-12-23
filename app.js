@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.33.0';
+const APP_VERSION = '0.34.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
 const SPORT = { strength: ['dumbbell', 'Kraft'], run: ['run', 'Lauf'], ride: ['bike', 'Rad'], other: ['pulse', 'Aktivität'] };
 const GROUPS = { chest: 'Brust', back: 'Rücken', shoulders: 'Schultern', arms: 'Arme', legs: 'Beine', calves: 'Waden', core: 'Core', other: 'Sonstiges' };
@@ -2987,7 +2987,7 @@ function navDepth() {
   const sh = document.getElementById('sheet'), d = sh && !sh.hidden ? 1 : 0;
   if (!cfg || view === 'connect') return d;
   if (view === 'home') return d + (homeOff || (homeDay && homeDay !== today()) ? 1 : 0);
-  if (view === 'exercises') return d + 1 + ({ strength: 1, sport: 1, well: 1, group: 2, goals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
+  if (view === 'exercises') return d + 1 + ({ all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
   if (view === 'exercise') return d + 4;
   if (view === 'finish') return d + 3 + ((fin || (active && active.finish) || {}).step || 0);
   if (view === 'session' || view === 'done') return d + 2;
@@ -3520,6 +3520,7 @@ function progHub() {
     vals.some(v => v > 0) ? miniBars(vals) : null, icon('right', 'faint'));
   const bests = recentBests();
   return h('div', { class: 'page' }, h('h1', {}, 'Fortschritt'),
+    allHubTile(),
     goalsTile(),
     medalTile(),
     h('div', { class: 'kicker sep' }, 'Letzte 4 Wochen'),
@@ -4126,7 +4127,135 @@ function progGoal() {
     p.wk ? serieBody(serieNow(null)) : (() => { const st = goalStep(p, today()); return st && p.typ !== 'messwert' ? h('div', { class: 'glinks bare' }, linkRow(p, st, goalRest(p, st))) : null; })(),
     h('div', { class: 'gladder' }, p.ms.map(rung)));
 }
-function viewExercises() { return prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
+// ---------- Gesamt: die letzten zwölf Monate in vier Bildern ----------
+/* Alle Zahlen rechnet scripts/overall.py im Daten-Repo (data/app.json, „all“): Härte je Tag, Kraft-Index, Ausdauerstunden,
+   Sätze je Muskel; die Strecken liegen in data/routes.json und kommen erst beim Öffnen. Hier wird nur gezeichnet.
+   Härte: ein Grünton, dunkel = leicht, hell = hart. Muskeln: im Ziel ruhiges Grün, darunter Blau, je weiter weg, desto heller. */
+const MONS = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
+let allMon = null, allMus = null, heatSport = '';
+function allDoc() { const a = appdata && appdata.all; return a && a.lv && a.m && a.m.length ? a : null; }
+function openAll() { allMon = allMus = null; prog = { lvl: 'all', g: '', sport: prog.sport }; nav('prog:all'); }
+function allMini(a) {                 // die letzten zwölf Wochen als kleines Muster auf der Kachel
+  const mon = addDays(mondayOf(a.to), -77), kids = [];
+  for (let w = 0; w < 12; w++) for (let d = 0; d < 7; d++) { const iso = addDays(mon, w * 7 + d); if (iso <= a.to) kids.push(svg('rect', { x: w * 7, y: d * 7, width: 5.6, height: 5.6, rx: 1.6, class: 'hm l' + (a.lv[iso] || 0) })); }
+  return svg('svg', { viewBox: '0 0 84 49', class: 'hmini', 'aria-hidden': 'true' }, kids);
+}
+function allHubTile() {
+  const a = allDoc(); if (!a) return null;
+  return h('button', { class: 'ptile', 'data-vt': 'prog:all', 'aria-label': 'Gesamt: die letzten zwölf Monate ansehen', onclick: openAll }, h('span', { class: 'badge-ic' }, icon('chart')),
+    h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, 'Gesamt'), h('div', { class: 'pt-v' }, '12', h('span', { class: 'tc-u' }, 'Monate'))), allMini(a), icon('right', 'faint'));
+}
+function allCard(title, info, ...kids) {
+  return h('section', { class: 'allcard' }, h('div', { class: 'row spread' }, h('h2', {}, title), iconBtn('info', title + ': Erklärung', () => sheet(title, info.map(t => h('p', {}, t))), 'bare sm')), kids);
+}
+function heatYear(a) {                // Monat = Zeile, Tag = Spalte wie im Jahresrückblick; Farbe = Härte des Tages
+  const S = 10.6, G = 1.5, X0 = 24, Y0 = 11, kids = [], away = new Set();
+  for (const [v, b] of a.abs || []) for (let d = v; d <= b; d = addDays(d, 1)) away.add(d);
+  [1, 10, 20, 31].forEach(d => kids.push(svg('text', { x: X0 + (d - 0.5) * S - G / 2, y: 7, class: 'ax mid' }, d)));
+  a.m.forEach((ym, r) => {
+    const [y, m] = ym.split('-').map(Number), n = new Date(y, m, 0).getDate(), top = Y0 + r * S;
+    if (r && m === 1) kids.push(svg('line', { x1: 0, x2: X0 + 31 * S, y1: top - G / 2, y2: top - G / 2, class: 'hm-y' }));
+    kids.push(svg('text', { x: 0, y: top + 7.6, class: 'ax' }, MONS[m - 1]));
+    for (let d = 1; d <= n; d++) {
+      const iso = ym + '-' + String(d).padStart(2, '0'), l = a.lv[iso] || 0; if (iso > a.to) continue;
+      const w = S - G, off = !l && away.has(iso);
+      kids.push(svg('rect', { x: (X0 + (d - 1) * S + (off ? 0.5 : 0)).toFixed(2), y: (top + (off ? 0.5 : 0)).toFixed(2), width: off ? w - 1 : w, height: off ? w - 1 : w, rx: 2.4, class: off ? 'hm away' : 'hm l' + l }));
+    }
+  });
+  const W = X0 + 31 * S, H = Y0 + a.m.length * S, days = Object.keys(a.lv).length;
+  const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'hmap', role: 'img', 'aria-label': days + ' Trainingstage in zwölf Monaten, je kräftiger die Farbe, desto härter der Tag' }, kids);
+  el.addEventListener('click', (ev) => {
+    const b = el.getBoundingClientRect(), px = ((ev.clientX - b.left) / b.width * W - X0) / S - 0.5, py = ((ev.clientY - b.top) / b.height * H - Y0) / S - 0.5; let hit = null, near = 1.3;
+    for (let r = Math.max(0, Math.round(py) - 1); r <= Math.min(a.m.length - 1, Math.round(py) + 1); r++) for (let d = Math.round(px); d <= Math.round(px) + 2; d++) {      // Felder sind klein: der nächste Trainingstag zählt
+      const iso = a.m[r] + '-' + String(d).padStart(2, '0'), q = Math.hypot(d - 1 - px, r - py); if (a.lv[iso] && q < near && dayEntries(iso).length) { hit = iso; near = q; } }
+    if (hit) showDay(hit);
+  });
+  return el;
+}
+function redrawable(fn) { const box = h('div', {}), draw = () => box.replaceChildren(...fn(draw).flat(2).filter(Boolean)); draw(); return box; }      // nur das eine Bild neu zeichnen, Karte und Scrollstand bleiben
+function allLines(a, redraw) {                // drei Bilder über derselben Monatsachse; ein Tipp wählt den Monat für alle drei
+  const W = 340, L = 6, R = 6, n = a.m.length, cw = (W - L - R) / n, cx = (i) => L + (i + 0.5) * cw, lastOf = (has) => { let i = n - 1; while (i > 0 && !has(i)) i--; return i; }, pick = (has) => allMon == null ? lastOf(has) : allMon;      // ohne Wahl der jüngste Monat mit Werten
+  const at = (iso) => { const i = a.m.indexOf(iso.slice(0, 7)); return L + (i + (Number(iso.slice(8)) - 0.5) / new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0).getDate()) * cw; };
+  const first = a.str.findIndex(v => v != null), signed = (v) => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(Math.round(v)) + ' %';
+  const frame = (H, sel, cls, label, kids) => { const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'allsvg ' + cls, role: 'img', 'aria-label': label }, svg('rect', { x: L + sel * cw, y: 0, width: cw, height: H, rx: 6, class: 'selcol' }), kids);
+    el.addEventListener('click', (ev) => { const b = el.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor(((ev.clientX - b.left) / b.width * W - L) / cw))); allMon = i === allMon ? null : i; redraw(); }); return el; };
+  const head = (ic, cls, title, val, unit) => h('div', { class: 'allhead' }, h('span', { class: 'badge-ic sm ' + cls }, icon(ic)), h('span', { class: 'grow' }, title), h('strong', {}, val, unit ? h('small', {}, unit) : null));
+  // Kraft
+  const HS = 76, ks = pick(i => a.str[i] != null), sv = a.str.filter(v => v != null), s0 = Math.min(100, ...sv), s1 = Math.max(...sv), sy = (v) => 8 + (1 - (v - s0) / Math.max(1, s1 - s0)) * (HS - 16);
+  const sp = a.str.map((v, i) => v == null ? null : [cx(i), sy(v)]);
+  const str = frame(HS, ks, 'strength', 'Kraft-Index je Monat, zuletzt ' + signed((sv[sv.length - 1] || 100) - 100), [svg('line', { x1: L, x2: W - R, y1: sy(100), y2: sy(100), class: 'base' }),
+    svg('polyline', { points: sp.filter(Boolean).map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' '), class: 'ln' }), sp.map((p, i) => p ? svg('circle', { cx: p[0], cy: p[1].toFixed(1), r: i === ks ? 4.5 : 2.4, class: 'adot' + (i === ks ? ' on' : '') }) : null)]);
+  // Laufform
+  const fp = formPoints().filter(p => p.d >= a.from), HF = 76; let run = null, runVal = '–';
+  if (fp.length >= 3) {
+    const vs = fp.map(p => p.v), v0 = Math.min(...vs), v1 = Math.max(...vs), fy = (v) => 8 + (1 - (v - v0) / Math.max(0.05, v1 - v0)) * (HF - 16), rs = pick(i => fp.some(p => p.d.slice(0, 7) === a.m[i])), mm = fp.filter(p => p.d.slice(0, 7) === a.m[rs]);
+    if (mm.length) runVal = paceText2(60 / (mm.reduce((s, p) => s + p.v, 0) / mm.length));
+    run = frame(HF, rs, 'run', 'Laufform: Pace bei Puls 138 je Lauf', [fp.map(p => svg('circle', { cx: at(p.d).toFixed(1), cy: fy(p.v).toFixed(1), r: 2.2, class: 'adot dim' })),
+      svg('polyline', { points: fp.map(p => { const m = formMean(fp, p.d, 42); return m == null ? '' : at(p.d).toFixed(1) + ',' + fy(m).toFixed(1); }).filter(Boolean).join(' '), class: 'ln' }),
+      at(fp[0].d) > L + 2.5 * cw ? svg('text', { x: at(fp[0].d) - 8, y: HF / 2 + 3, class: 'ax end' }, 'seit ' + shortDate(fp[0].d)) : null]);
+  }
+  // Ausdauer
+  const HE = 84, B = 16, tot = a.end.map(e => e ? e[0] + e[1] : null), top = Math.max(3.4, ...tot.map(v => v || 0)), eh = (v) => v / top * (HE - B - 6), bw = 14, es = pick(i => tot[i] != null);
+  const end = frame(HE, es, 'end', 'Ausdauerstunden je Woche', [svg('line', { x1: L, x2: W - R, y1: HE - B - eh(3), y2: HE - B - eh(3), class: 'base' }), svg('text', { x: L, y: HE - B - eh(3) - 3, class: 'ax' }, '3 h'),
+    a.end.map((e, i) => e ? [e[1] ? svg('rect', { x: cx(i) - bw / 2, y: HE - B - eh(e[1]), width: bw, height: eh(e[1]), rx: Math.min(3, eh(e[1]) / 2), class: 'b-ride' }) : null, e[0] ? svg('rect', { x: cx(i) - bw / 2, y: HE - B - eh(e[0] + e[1]) - (e[1] ? 1.5 : 0), width: bw, height: eh(e[0]), rx: Math.min(3, eh(e[0]) / 2), class: 'b-run' }) : null] : null),
+    a.m.map((m, i) => svg('text', { x: cx(i), y: HE - 3, class: 'ax mid' + (i === es ? ' on' : '') }, MONS[Number(m.slice(5)) - 1]))]);
+  const v = a.str[ks], tv = tot[es];
+  return [head('dumbbell', '', 'Kraft', v == null ? '–' : signed(v - 100), v == null ? '' : 'seit ' + MONS[Number(a.m[first].slice(5)) - 1]), str,
+    run ? [head('run', 'run', 'Laufform', runVal, runVal === '–' ? '' : '/km'), run] : null,
+    head('pulse', 'other', 'Ausdauer', tv == null ? '–' : deNum(Math.round(tv * 10) / 10), tv == null ? '' : 'h/Woche'), end,
+    h('div', { class: 'hmleg' }, h('span', {}, h('i', { class: 'run' }), 'Lauf'), h('span', {}, h('i', { class: 'ride' }), 'Rad'))];
+}
+function allMuscles(a, redraw) {              // Muskel = Zeile, Monat = Spalte, Farbe = Sätze je Woche gegen die untere Grenze des Ziels
+  const names = new Map((((cockpit && cockpit.data && cockpit.data['cockpit/strength']) || {}).targets || []).map(t => [t.k, t.label])), order = [...names.keys()];
+  const rows = Object.keys(a.mus).sort((p, q) => order.indexOf(p) - order.indexOf(q)), n = a.m.length, X0 = 78, W = 340, cw = (W - X0) / n, S = 21, kids = [];
+  const lvl = (v) => v == null ? 'x' : v >= 100 ? 'ok' : v >= 75 ? 'u1' : v >= 50 ? 'u2' : 'u3', name = (k) => names.get(k) || k;
+  rows.forEach((k, r) => { kids.push(svg('text', { x: 0, y: r * S + 14, class: 'mrow' + (allMus && allMus[0] === k ? ' on' : '') }, name(k)));
+    a.mus[k].forEach((v, i) => kids.push(svg('rect', { x: (X0 + i * cw + 1).toFixed(1), y: r * S + 1, width: (cw - 2).toFixed(1), height: S - 2, rx: 4.5, class: 'muc ' + lvl(v) + (allMus && allMus[0] === k && allMus[1] === i ? ' on' : '') }))); });
+  a.m.forEach((m, i) => kids.push(svg('text', { x: X0 + (i + 0.5) * cw, y: rows.length * S + 12, class: 'ax mid' }, MONS[Number(m.slice(5)) - 1])));
+  const H = rows.length * S + 16, el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'musmap', role: 'img', 'aria-label': 'Sätze je Woche und Muskel, je Monat gegen das Ziel' }, kids);
+  el.addEventListener('click', (ev) => { const b = el.getBoundingClientRect(), i = Math.floor(((ev.clientX - b.left) / b.width * W - X0) / cw), r = Math.floor((ev.clientY - b.top) / b.height * H / S);
+    allMus = i < 0 || i >= n || r < 0 || r >= rows.length || (allMus && allMus[0] === rows[r] && allMus[1] === i) ? null : [rows[r], i]; redraw(); });
+  const p = allMus, v = p && a.mus[p[0]][p[1]];
+  return [el, h('div', { class: 'hmleg', 'aria-live': 'polite' }, p ? h('span', { class: 'hmpick' }, name(p[0]) + ', ' + MONS[Number(a.m[p[1]].slice(5)) - 1] + ': ', h('strong', {}, v == null ? '–' : deNum(Math.round(v * a.goal[p[0]] / 10) / 10)), ' Sätze je Woche, Ziel ab ' + a.goal[p[0]])
+    : [h('span', {}, h('i', { class: 'ok' }), 'im Ziel'), h('span', {}, 'knapp', h('i', { class: 'u1' }), h('i', { class: 'u2' }), h('i', { class: 'u3' }), 'weit darunter')])];
+}
+async function loadRoutes(a) {        // Strecken aus dem Daten-Repo; ein Stand bleibt am Gerät, neu geholt nur bei neuer Kennung
+  const c = store.get(LS.routes, null); if (c && c.rv === a.rv) return c.doc;
+  try { const doc = await getJson('data/routes.json'); try { localStorage.setItem(LS.routes, JSON.stringify({ rv: a.rv, doc })); } catch (e) { /* Speicher voll: dann ohne Merken */ } return doc; }
+  catch (e) { if (c) return c.doc; throw e; }
+}
+async function mountHeat(box, a, sport, bigMap) {      // alle Strecken übereinander: oft gefahrene Wege leuchten heller
+  routeMaps = routeMaps.filter(m => m.getContainer().isConnected || (m.remove(), false));
+  let L, idx, doc;
+  try { [L, idx, doc] = await Promise.all([loadLeaflet(), mapIndex(), loadRoutes(a)]); } catch (e) { doc = null; }
+  if (!box.isConnected) return;
+  if (!doc || !idx) { box.classList.add('off'); box.replaceChildren(h('p', { class: 'muted small' }, 'Karte nicht geladen: kein Netz')); return; }
+  const b = idx.bbox, all = doc.routes.filter(r => !sport || r.s === sport).map(r => ({ s: r.s, p: decodeLine(r.l) })), inn = all.filter(r => r.p.length > 1 && r.p.every(q => q[0] >= b[0] && q[0] <= b[2] && q[1] >= b[1] && q[1] <= b[3]));
+  box.replaceChildren(); box.classList.add('live');
+  const map = L.map(box, { zoomControl: false, attributionControl: false, zoomSnap: 0.25, minZoom: 8, maxZoom: 16, dragging: bigMap, touchZoom: bigMap, doubleClickZoom: bigMap, scrollWheelZoom: bigMap, boxZoom: false, keyboard: false, bounceAtZoomLimits: false, maxBounds: [[b[0], b[1]], [b[2], b[3]]], maxBoundsViscosity: 1 });
+  L.control.attribution({ prefix: false }).addTo(map); ownTiles(L, idx).addTo(map); mapPlaces(idx).then(pl => { if (pl && box.isConnected) mapLabels(L, map, pl); });
+  inn.forEach(r => L.polyline(r.p, { weight: bigMap ? 3 : 2.4, className: 'heatline ' + (r.s === 'run' ? 'run' : 'ride'), interactive: false }).addTo(map));
+  const fit = () => map.fitBounds(inn.length ? L.latLngBounds(inn.flatMap(r => r.p)) : [[b[0], b[1]], [b[2], b[3]]], { padding: [18, 18], animate: false });
+  fit(); routeMaps.push(map); setTimeout(() => { if (box.isConnected) { map.invalidateSize(false); fit(); } }, 450);
+}
+function heatBox(a, bigMap) { const box = h('div', { class: 'routemap' + (bigMap ? ' big' : ' heat') }); setTimeout(() => mountHeat(box, a, heatSport, bigMap), 0); return box; }
+function allRoutes(a) {
+  const seg = (redraw) => h('div', { class: 'seg' }, [['', 'Alle'], ['run', 'Lauf'], ['ride', 'Rad']].map(([k, l]) => h('button', { class: 'segb' + (heatSport === k ? ' on' : ''), 'aria-pressed': heatSport === k ? 'true' : 'false', onclick: () => { heatSport = k; redraw(); } }, l)));
+  const wrap = h('div', {}), draw = () => wrap.replaceChildren(seg(draw), h('div', { class: 'routecard' }, heatBox(a, false), h('button', { class: 'rhit', 'aria-label': 'Karte groß öffnen', onclick: () => {
+    const inner = h('div', {}), d2 = () => inner.replaceChildren(seg(d2), heatBox(a, true)); d2(); sheet('Strecken', inner); } }, h('span', { class: 'rexp' }, icon('expand')))));
+  draw(); return wrap;
+}
+function progAll() {
+  const a = allDoc(); if (!a) { prog.lvl = 'hub'; return progHub(); }
+  const head = h('div', { class: 'row', 'data-vt': 'prog:all' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; nav('prog:all'); }, 'bare'), h('span', { class: 'badge-ic sm' }, icon('chart')), h('h1', { class: 'exname grow' }, 'Gesamt'));
+  return h('div', { class: 'page' }, head,
+    allCard(Object.keys(a.lv).length + ' Trainingstage', ['Je härter der Tag, desto heller die Farbe. Gerechnet wird Härte (sRPE) mal Minuten, alle Einheiten des Tages zusammen.', a.est ? 'Die Härte ist erst ' + (a.since ? 'seit dem ' + dayMonth(a.since) + ' ' : '') + 'durchgehend erfasst. Davor ist sie aus Dauer und Zahl der Arbeitssätze geschätzt.' : '', 'Umrandet: Urlaub oder krank. Ein Tipp auf einen Tag zeigt die Einheiten.'].filter(Boolean), heatYear(a),
+      h('div', { class: 'hmleg' }, h('span', {}, 'leicht', [1, 2, 3, 4].map(i => h('i', { class: 'l' + i })), 'hart'), (a.abs || []).length ? h('span', {}, h('i', { class: 'away' }), 'weg oder krank') : null)),
+    allCard('Entwicklung', ['Kraft: bestes e1RM je Monat aus ' + a.lifts.length + ' Hauptübungen, zu einem Index zusammengefasst. Übungen: ' + a.lifts.join(', ') + '.', 'Laufform: Pace bei Puls 138, je Lauf ein Punkt, die Linie ist der Schnitt über sechs Wochen. Höher ist schneller. Werte gibt es, seit die Uhr-Dateien in die App laufen.', 'Ausdauer: Stunden je Woche. Die Linie bei 3 h ist dein Sockel.', 'Ein Tipp auf einen Monat zeigt seine Werte.'], redrawable(d => allLines(a, d))),
+    allCard('Muskeln', ['Arbeitssätze je Woche im Vergleich zur unteren Grenze des Ziels bei vier Einheiten pro Woche. Nebenmuskeln zählen halb, Urlaub und Krankheit sind herausgerechnet.', 'Gezählt sind alle Arbeitssätze, auch ohne RIR. Bis zum Sommer 2026 fehlt das RIR oft, die Monate davor können deshalb zu gut aussehen.', 'Bei den Beinen kommt die Last durch Rad und Lauf dazu, sie steckt hier nicht drin.'], redrawable(d => allMuscles(a, d))),
+    a.routes ? allCard('Strecken', ['Alle aufgezeichneten Läufe und Ausfahrten übereinander. Wo du oft unterwegs bist, leuchtet die Linie heller.', 'Strecken außerhalb von Hamburg und Umgebung fehlen hier; du findest sie in der jeweiligen Einheit.'], allRoutes(a)) : null);
+}
+function viewExercises() { return prog.lvl === 'all' ? progAll() : prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
 /* Bestwerte einer Übung aus allen Arbeitssätzen: schwerster Satz, bester Satz und beste Einheit nach Volumen, je Wiederholungszahl. */
 function exRecords(name) {
   const hst = exHistory(name), rep = Array(13).fill(null); let top = null, set = null, reps = null, day = null, e = null;

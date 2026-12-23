@@ -2,7 +2,7 @@
  * Anfragen an GitHub laufen nie über den Cache.
  * Kartendaten (map/) haben eigene Caches, die ein Update der App überleben: Kacheln und Ortsnamen je Kartenstand (?v=),
  * einmal geladen bleiben sie am Gerät; map/index.json kommt aus dem Cache und wird im Hintergrund erneuert. */
-const CACHE = 'chad-app-v47';
+const CACHE = 'chad-app-v48';
 const MAP = 'chad-map-';
 const ASSETS = ['./', 'index.html', 'styles.css', 'medal.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'sounds/ding.wav', 'body/front.webp', 'body/back.webp', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
 let mapSeen = null;

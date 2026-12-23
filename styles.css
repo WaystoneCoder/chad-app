@@ -1083,3 +1083,28 @@ html.staged { overflow: hidden; }
 .wburst.go .wb-d i::after { animation: gwfill .4s cubic-bezier(.22, .8, .2, 1) both; animation-delay: .5s; } .wburst.go .wb-d i:nth-child(2)::after { animation-delay: .72s; } .wburst.go .wb-d i:nth-child(3)::after { animation-delay: .94s; }
 .wburst.go .wb-o { transform-box: fill-box; transform-origin: 50% 100%; animation: wbup .7s 1.2s cubic-bezier(.2, 1.5, .4, 1) both, wbsway 2.6s 1.9s ease-in-out infinite; } .wburst.go .wb-i { transform-box: fill-box; transform-origin: 50% 100%; animation: wbup .6s 1.38s cubic-bezier(.2, 1.5, .4, 1) both, wbsway 1.9s 2s ease-in-out infinite reverse; }
 @keyframes wbup { from { transform: scale(.2, 0); opacity: 0; } } @keyframes wbsway { 0%, 100% { transform: none; } 35% { transform: scale(.97, 1.05) skewX(1.6deg); } 70% { transform: scale(1.02, .97) skewX(-1.4deg); } }
+/* Gesamt: zwölf Monate in vier Bildern (0.34.0) */
+.allcard { background: var(--card); border-radius: 26px; padding: 12px 16px 16px; margin-top: 14px; overflow: hidden; }
+.allcard h2 { font-size: 19px; letter-spacing: -0.01em; }
+.allcard .ib.bare.sm { color: var(--faint); margin-right: -10px; }
+.hmap, .allsvg, .musmap { display: block; width: 100%; height: auto; overflow: visible; cursor: pointer; } .hmap { margin-top: 4px; }
+.ax { font-size: 8.5px; fill: var(--muted); } .ax.mid { text-anchor: middle; } .ax.end { text-anchor: end; } .ax.on { fill: var(--text); font-weight: 700; } .hmap .ax { font-size: 7.6px; }
+.hm.l0 { fill: #1c2125; } .hm.l1 { fill: #14573f; } .hm.l2 { fill: #14845f; } .hm.l3 { fill: #19b585; } .hm.l4 { fill: #6ff0c8; }
+.hm.away { fill: none; stroke: #3d454d; stroke-width: 1; } .hm-y { stroke: var(--faint); stroke-width: 0.8; }
+.hmini { width: 78px; height: 46px; flex: none; }
+.hmleg { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; align-items: center; min-height: 22px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.hmleg span { display: inline-flex; align-items: center; gap: 5px; } .hmleg .hmpick { display: inline; color: var(--muted); } .hmleg strong { color: var(--text); }
+.hmleg i { width: 11px; height: 11px; border-radius: 3px; background: #1c2125; flex: none; }
+.hmleg i.l1 { background: #14573f; } .hmleg i.l2 { background: #14845f; } .hmleg i.l3 { background: #19b585; } .hmleg i.l4 { background: #6ff0c8; } .hmleg i.away { background: none; border: 1px solid #56606a; }
+.hmleg i.run { background: var(--run); } .hmleg i.ride { background: var(--ride); }
+.hmleg i.ok { background: #14845f; } .hmleg i.u1 { background: #1f4e80; } .hmleg i.u2 { background: #3a83cc; } .hmleg i.u3 { background: #8cc4ff; }
+.allhead { display: flex; align-items: center; gap: 10px; margin: 16px 0 6px; font-size: 15px; color: var(--muted); font-weight: 600; } .allhead:first-child { margin-top: 6px; }
+.allhead strong { color: var(--text); font-size: 22px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; } .allhead small { font-size: 12.5px; font-weight: 500; color: var(--muted); margin-left: 5px; letter-spacing: 0; }
+.allsvg .selcol { fill: rgba(255, 255, 255, .05); } .allsvg .base { stroke: var(--faint); stroke-width: 1; stroke-dasharray: 3 4; }
+.allsvg .ln { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; } .allsvg .adot { fill: var(--accent); } .allsvg .adot.on { stroke: var(--card); stroke-width: 2; }
+.allsvg.run .ln { stroke: var(--run); } .allsvg.run .adot { fill: var(--run); } .allsvg .adot.dim { opacity: .45; }
+.allsvg .b-run { fill: var(--run); } .allsvg .b-ride { fill: var(--ride); }
+.musmap { margin-top: 6px; } .musmap .mrow { font-size: 12px; fill: var(--muted); } .musmap .mrow.on { fill: var(--text); font-weight: 700; }
+.muc.ok { fill: #14845f; } .muc.u1 { fill: #1f4e80; } .muc.u2 { fill: #3a83cc; } .muc.u3 { fill: #8cc4ff; } .muc.x { fill: none; stroke: var(--line); } .muc.on { stroke: var(--text); stroke-width: 2; }
+.routemap.heat { height: 300px; } .allcard .routecard { margin: 0 -16px -16px; border-radius: 0 0 26px 26px; } .allcard .seg { margin: 4px 0 12px; } .allcard .segb:not(.on) { background: var(--card2); }
+.heatline { fill: none; stroke-opacity: .5; mix-blend-mode: screen; } .heatline.run { stroke: var(--run); } .heatline.ride { stroke: var(--ride); }
