@@ -6,7 +6,7 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.32.0 (Phase 6, Stufe 1):
+Version 0.33.0 (Phase 6, Stufe 1):
 
 - Rückkehr nach einer Kraftpause ab 8 Tagen: Am Tag der ersten Krafteinheit steht oben „Wiedereinstieg“ (Antippen zeigt, wo die erste Einheit nach früheren Pausen lag). Hat Chad die Einheit nicht schon als Wiedereinstieg geplant, ist der letzte Satz je Übung optional. Der Abschluss sagt „Wieder da!“ und zeigt den Rückweg je Übung: e1RM gegen den Stand vor der Pause. Auf der Startseite bleibt „Rückweg“ stehen, bis alle Übungen bei 97 % sind, höchstens 28 Tage. Schwellen und Bänder rechnet das Repo (`scripts/comeback.py`)
 - Trainingswochen statt „Tage in Folge“: Die Flamme oben rechts zählt Wochen mit mindestens drei Krafteinheiten. Urlaub und Krankheit pausieren die Serie, ein Joker je Quartal überbrückt eine schwache Woche. Reißt sie, steht dort „x/y Wochen“ statt einer Null. Antippen zeigt die letzten zwölf Wochen; Regel und Joker rechnet das Repo (`scripts/build_goals.py`)
@@ -15,6 +15,9 @@ Version 0.32.0 (Phase 6, Stufe 1):
 - Auswertung von Lauf und Rad aus der Aufzeichnung der Uhr: Eine Wahl (Puls, Pace, Kadenz; Rad: Puls, Leistung, Tempo) färbt Karte und Kurve zugleich; mit dem Finger über die Kurve wandert die Marke auf der Karte mit. Farben nach der Vorgabe des Tages (unter dem Ziel blau, im Ziel grün, darüber gelb, über der Grenze rot), ohne Vorgabe nach Zonen. Dazu die Zeit je Bereich, Soll und Ist als Zielbänder, Kilometer bzw. Viertel gegen den Schnitt, Drift (nur bei langen, gleichmäßigen Einheiten) und die Pace bei Puls 138. Der Textabsatz „Soll/Ist“ im Feedback entfällt dann. Kopfzeile: Mit Aufzeichnung gelten deren Dauer und Distanz
 - Laufform: Fortschritt → Lauf → „Form“ zeigt die Pace bei Puls 138 je Lauf und den Schnitt über sechs Wochen
 - Route von Lauf und Rad: In der erledigten Einheit steht die Strecke auf einer eigenen, schlichten Karte (dunkel, nur Wasser, Grün, Straßen, Wege und wenige Ortsnamen); ein Tipp öffnet sie groß zum Verschieben und Zoomen. Auf Kacheln und Zeilen (Startseite, Kalender, Fortschritt → Letzte Einheiten) steht die Route als kleine Linie. Die Spur kommt aus der FIT-Datei (Daten-Repo, `data/tracks/`). Die Karte für Hamburg und Umgebung liegt in diesem Repo (`map/`) und bleibt nach dem ersten Laden am Gerät; nur für Strecken außerhalb der Region holt die App Kacheln von OpenStreetMap, abgedunkelt
+- Zielbezug: Vorschau, Einheiten-Blatt, Abschluss und Detailseite zeigen, auf welchen Meilenstein eine Einheit einzahlt (heller Bogen = heute möglich, der Ring wächst nach der Einheit) und wo die Woche steht. Zuordnung: Satz-Ziele über die Übung, lange Läufe und Ausfahrten über die Distanz, sonst Stunden und Einheiten. Etappen für Monat und Woche kommen aus dem Repo (`stages`, `week` in `cockpit/goals`)
+- Medaillen: jeder Meilenstein ist eine Medaille aus Metall und Emaille (`medal.js`, WebGL2 ohne Bibliothek, ohne WebGL2 ein flaches Bild). Sammlung unter Fortschritt, antippen öffnet sie groß zum Drehen und Wenden
+- Feier in vier Stufen: Einheit (Ring wächst), Woche voll (Flamme), Etappe (Ring schließt sich, daraus dreht sich die Medaille heran), Hauptziel (goldene Medaille mit dem ganzen Weg). Etappen aus Garmin-Importen feiert die App beim nächsten Öffnen. Bei reduzierter Bewegung steht das Endbild sofort
 - Jahresrückblick: acht Seiten zum Tippen oder Wischen (jeder Tag als Punkt, bewegte Last, stärker geworden, Rad, Lauf, Regelmäßigkeit, Wochentag und häufigste Übungen, Ziele fürs nächste Jahr). Auf der Startseite vom 15. Dezember bis Ende Januar, bis er einmal offen war, danach unter Fortschritt; ab dem 1. Januar einmal in der fertigen Fassung. Die Zahlen rechnet das Repo (`scripts/year_review.py`, `year` in `data/app.json`)
 - Neues Rep-Ziel: Weicht der Wiederholungsbereich vom letzten Mal im selben Bereich (schwer oder leicht) ab, steht er in der Pause und vor dem ersten Arbeitssatz groß da, daneben „zuletzt 6–8“. Eine alte Zahl außerhalb des Ziels steht nicht mehr am Wiederholungsfeld
 - Einheit von Garmin ohne Angaben aus der App: Die Kachel fragt „Wie hart?“; Minuten und Kilometer stehen schon fest, es fehlen nur Härte, Beschwerden und Schuh (die letzten sieben Tage)
@@ -77,6 +80,7 @@ Gestaltungsregel: ein Thema je Bildschirm, Symbole und Kreise statt Text, keine 
 | Datei | Inhalt |
 | --- | --- |
 | `index.html`, `styles.css`, `app.js` | die App |
+| `medal.js` | zeichnet die Medaillen |
 | `sw.js` | Offline-Hülle: App-Dateien aus dem Cache |
 | `manifest.webmanifest`, `icons/` | Installation auf dem Startbildschirm |
 | `map/` | Kartendaten für Hamburg und Umgebung (53,10–53,85° N, 9,40–10,85° O) als eigene Kacheln in zwei Stufen, dazu Ortsnamen. © OpenStreetMap-Mitwirkende, ODbL (`map/LICENSE.txt`) |

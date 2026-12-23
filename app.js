@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.32.0';
+const APP_VERSION = '0.33.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
 const SPORT = { strength: ['dumbbell', 'Kraft'], run: ['run', 'Lauf'], ride: ['bike', 'Rad'], other: ['pulse', 'Aktivität'] };
 const GROUPS = { chest: 'Brust', back: 'Rücken', shoulders: 'Schultern', arms: 'Arme', legs: 'Beine', calves: 'Waden', core: 'Core', other: 'Sonstiges' };
@@ -885,7 +885,9 @@ function render() {
   else foot.replaceChildren(tabbar());
   document.body.dataset.view = view;
   justSet.clear();
+  if (view === 'home') { clearTimeout(medalT); medalT = setTimeout(medalInbox, 500); }
 }
+let medalT = 0;
 function show(v, key) { view = v; nav(key); }
 
 // ---------- Verbindung ----------
@@ -1096,6 +1098,7 @@ function cardioSheet(ci, wk) {
       h('div', { class: 'grow' }, h('div', { class: 'kicker' }, weekday(ci.iso) + ' ' + shortDate(ci.iso) + (ci.iso === today() ? ' · heute' : '')), h('div', { class: 'metas tight' }, ci.key ? chip('star', 'Schlüssel') : null, ci.opt ? chip(null, 'optional') : null))),
     cards.length ? h('div', { class: 'tcards n' + Math.min(cards.length, 3) }, cards) : null,
     ci.iso === today() && ci.x && ci.x.kind === 'hard' && fitTired() ? h('div', { class: 'fact' }, icon('moon'), h('span', {}, 'Müde gemeldet: heute locker statt hart, höchstens so lang wie geplant.')) : null,
+    ci.x && ci.x.done ? null : linksPlanned({ sport: ci.sport, date: ci.iso, km: ci.km ? ci.km[1] : null, min: ci.est, label: ci.text || ci.label, kind: ci.x && ci.x.kind }),
     facts.length ? h('div', { class: 'facts' }, facts.map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))) : null,
     ci.sport === 'run' && ci.iso >= today() ? (() => { const it = gearNext(gearStats()); return it ? h('div', { class: 'fact' }, gearArt(it, 'xs'), h('span', {}, 'Dran: ' + it.name)) : null; })() : null,
     ci.tags.length ? h('div', { class: 'ctags' }, ci.tags.map(t => h('span', { class: 'tag' }, t))) : null,
@@ -1118,6 +1121,7 @@ function viewPreview() {
       h('div', { class: 'row' }, (() => { const pi = !planDone(plan) && !active ? planItem(plan) : null; return pi ? iconBtn('move', plan.title + ' verschieben', () => moveSheet(pi.it, pi.wk), 'bare') : null; })(), (plan.intro || (plan.hints || []).length) ? iconBtn('info', 'Hinweise', () => hintsSheet(plan), 'bare') : null)),
     h('div', { class: 'pvcard', 'data-vt': planKey(plan) }, h('div', { class: 'row' }, h('span', { class: 'badge-ic' }, icon(typeIcon(plan.title))), h('div', { class: 'grow' }, titleKids(plan.title, 'exname', 'h1'))),
     h('div', { class: 'metas' }, chip('calendar', (() => { const pd2 = planDate(plan); return pd2 ? dayWord(pd2) : planDay(plan); })()), min ? chip('clock', min + '′') : null, chip('dumbbell', String((plan.ex || []).filter(e => !e.opt).length)), chip('layers', String(nSets)), (() => { const b = /schwer|leicht|heavy|volume/i.test(plan.title) ? '' : planBand(plan); return b ? chip('weight', b) : null; })(), planDone(plan) ? chip('check', '', 'ok') : null, (() => { const st = standOf(plan); return st && !planDone(plan) ? chip(/^Vorplan/.test(st) ? 'note' : 'undo', st.replace(/^aktualisiert/, 'neu')) : null; })())),
+    planDone(plan) ? null : linksPlanned({ sport: 'strength', date: planDate(plan) || today(), names: (plan.ex || []).map(e => resolveName(e.n).name), ex: plan.ex, label: plan.title }),
     h('div', { class: 'plist' + (fresh('pv') ? ' rv-y' : '') }, (plan.ex || []).filter(e => !e.opt).map(row)),
     (plan.ex || []).some(e => e.opt) ? [h('div', { class: 'kicker sep' }, 'Add-ons'), h('div', { class: 'plist' }, plan.ex.filter(e => e.opt).map(row))] : null);
 }
@@ -1821,11 +1825,13 @@ function viewFinish() {
       }
       const hl = highlightsFor(out, complete);
       if (closesWeekKeys(out)) hl.push({ ic: 'star', t: 'Alle Schlüsseleinheiten der Woche', p: 6 });
+      saveLocal(out); const hits = newHits(out); medalSeen(hits);
+      hits.forEach(x => hl.unshift({ ic: 'trophy', t: x.m.g ? 'Ziel erreicht' : 'Etappe erreicht', v: goalName(x.p, x.m), p: 1, st: 1 }));
       out.app.highlights = hl.map(x => [x.t, x.v, x.sub].filter(Boolean).join(' · '));
       queue('inbox/app/sessions/' + out.id + '.json', out); saveLocal(out);
       cheer = { id: out.id, hl, cooldown: cardio ? [] : active.cooldown };
       if (!cardio) { active = null; store.del(LS.active); }
-      fin = null; view = 'cheer'; render(); window.scrollTo(0, 0); flush();
+      fin = null; view = 'cheer'; if (hits.length) celebrate(hits, () => { render(); window.scrollTo(0, 0); }); else { render(); window.scrollTo(0, 0); } flush();
     };
     body = [h('div', { class: 'q' }, icon('clock'), h('h1', {}, f.rec ? 'Noch etwas?' : cardio ? 'Wie viel?' : 'Passt die Zeit?')), title,
       cardio && !f.rec ? h('div', { class: 'seg' }, [[today(), 'Heute'], [addDays(today(), -1), 'Gestern']].map(([d, l]) => h('button', { class: 'segb' + (f.date === d ? ' on' : ''), 'aria-pressed': f.date === d ? 'true' : 'false', onclick: () => { f.date = d; render(); } }, l))) : null,
@@ -1879,7 +1885,7 @@ function highlightsFor(ses, complete) {
   const lastSame = same.map(x => x.d).filter(d => d < ses.date).sort().pop(), off = lastSame ? dayDiff(lastSame, ses.date) - 1 : 0;
   if ((sport === 'strength' || sport === 'run') && same.length >= 3 && off >= backRule().min && !same.some(x => x.d === ses.date)) out.push({ ic: 'repeat', t: sport === 'run' ? 'Erster Lauf' : 'Wieder da', v: 'nach ' + off + ' Tagen Pause', p: sport === 'run' ? 5 : 0 });
   if (ses.date >= mondayOf(today())) { const a = serieNow(null), b = serieNow(ses);      // diese Einheit macht die Trainingswoche voll
-    if (b && b.ok && !a.ok) out.push({ ic: 'flame', t: b.v > 1 ? b.v + ' Wochen in Folge' : 'Trainingswoche voll', sub: b.p.ms.some(m => m.v === b.v) ? 'Meilenstein' : '', p: 5 }); }
+    if (b && b.ok && !a.ok) out.push({ ic: 'flame', wk: 1, t: b.v > 1 ? b.v + ' Wochen in Folge' : 'Trainingswoche voll', sub: b.p.ms.some(m => m.v === b.v) ? 'Meilenstein' : '', p: 5 }); }
   const n = same.length + 1;
   if (n >= 25 && n % 25 === 0) out.push({ ic: 'star', t: n + '. ' + word[0], p: 5 });
   if (complete) out.push({ ic: 'check', t: 'Plan komplett', v: (ses.exercises || []).reduce((a, e) => a + e.sets.filter(x => x.set_type === 'work').length, 0) + ' Sätze', p: 7 });
@@ -1899,12 +1905,13 @@ function viewCheer() {
   const ses = cheer && findLocal(cheer.id);
   if (!ses) return viewHome();
   const sport = ses.sport || 'strength', nWork = (ses.exercises || []).reduce((a, e) => a + e.sets.filter(x => x.set_type === 'work').length, 0), nx = nextUp(true);
-  if (!cheer.fired) { cheer.fired = true; setTimeout(() => confetti(cheer.hl.some(x => x.p <= 5) ? 70 : 28), 80); if (navigator.vibrate) navigator.vibrate(cheer.hl.length ? [40, 60, 40, 60, 120] : [40, 60, 80]); }
+  if (!cheer.fired) { cheer.fired = true; if (!cheer.hl.some(x => x.st)) { setTimeout(() => confetti(cheer.hl.some(x => x.p <= 5) ? 70 : 28), 80); if (navigator.vibrate) navigator.vibrate(cheer.hl.length ? [40, 60, 40, 60, 120] : [40, 60, 80]); } }      // nach der Bühne kein Konfetti
   return h('div', { class: 'page narrow cheer' },
     h('div', { class: 'bigcheck' + (cheer.hl.some(x => x.p <= 5) ? ' gold' : '') }, svg('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, svg('circle', { cx: 60, cy: 60, r: 52, class: 'bc-ring' }), svg('path', { d: 'M38 62l15 15 30-33', class: 'bc-tick' }))),
     h('h1', { class: 'center' }, cheer.hl.some(x => x.p === 0) ? 'Wieder da!' : cheer.hl.some(x => x.p <= 2) ? 'Stark!' : 'Geschafft'), h('div', { class: 'center muted' }, nameOf(ses.title)[0]),
     h('div', { class: 'metas center' }, ses.duration_min != null ? chip('clock', Math.round(ses.duration_min) + '′') : null, nWork ? chip('layers', String(nWork)) : null, ses.distance_km ? chip(SPORT[sport][0], deNum(ses.distance_km) + ' km') : null, ses.srpe != null ? chip('bolt', deNum(ses.srpe)) : null),
-    cheer.hl.length ? h('div', { class: 'hls' }, cheer.hl.map(hlCard)) : null,
+    linksDone(linkOfSes(ses), true),
+    cheer.hl.length ? h('div', { class: 'hls' }, cheer.hl.filter(x => !x.st).map(x => x.wk ? weekBurst(x) : hlCard(x))) : null,
     sport === 'strength' ? backCheer(ses) : null,
     Object.keys(ses.pain || {}).filter(k => ses.pain[k] >= 3).map(k => ampelCard(k, ses.pain[k])),
     nx ? nextCard(nx) : null,
@@ -2015,6 +2022,213 @@ function serieSheet(s) {
     h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => { closeSheet(); view = 'exercises'; openGoals(s.p.id); } }, icon('target'), 'Meilensteine')));
 }
 
+// ---------- Zielbezug: worauf eine Einheit einzahlt ----------
+/* Stand, Etappen und Haken kommen aus dem Repo (scripts/build_goals.py). Damit der Bezug direkt nach der Einheit stimmt,
+   rechnet die App denselben Zwischenstand aus dem Verlauf: bei Sätzen die Wiederholungen bei der Ziellast (je Satz höchstens
+   die Zielzahl), beim Lauf und Rad die längste Einheit, sonst die Summe seit Beginn des Wegs. */
+function repsAt(sets, t) { return sets.filter(x => x[3] === 'w' && (x[0] || 0) >= t[0] - 1e-6).map(x => Math.min(t[1], x[1] || 0)).sort((a, b) => b - a).slice(0, t[2]).reduce((a, b) => a + b, 0); }
+function goalVal(p, t, from, to) {   // t = Ziellast [kg, Wdh., Sätze] bei Sätzen
+  const a = from > (p.ab || '') ? from : p.ab || '', days = () => allDates().filter(d => d >= a && d <= to), sp = p.typ === 'rad_max' ? 'ride' : 'run';
+  if (p.typ === 'satz') return t ? Math.max(0, ...exHistory(p.ex).filter(x => x.d >= a && x.d <= to).map(x => repsAt(x.sets, t))) : 0;
+  if (p.typ === 'lauf_max' || p.typ === 'rad_max') return Math.max(0, ...days().map(d => Math.max(0, ...dayEntries(d).filter(x => x.s === sp).map(x => x.k || 0))));
+  if (p.typ === 'kraft_serie') { const sn = to >= today() && !from ? serieNow(null) : null; return sn && sn.p === p ? sn.v : p.cur ? p.cur.v || 0 : 0; }
+  if (p.typ === 'kraft_anzahl') return days().filter(d => dayEntries(d).some(x => x.s === 'strength')).length;
+  if (p.typ === 'ausdauer_stunden') return days().reduce((s, d) => s + dayEntries(d).filter(x => x.s !== 'strength').reduce((q, x) => q + (x.m || 0) / 60, 0), 0);
+  return p.cur && p.cur.v != null && (!p.cur.d || p.cur.d <= to) ? p.cur.v : 0;
+}
+function goalNeed(m) { return m.s ? m.s[1] * m.s[2] : m.v; }
+function goalHit(p, m, to) { if (m.done) return m.done <= to; const need = goalNeed(m); return need != null && p.typ !== 'messwert' && p.typ !== 'kraft_serie' && goalVal(p, m.s, '', to) >= need - (/_max$/.test(p.typ) ? 0.05 : 1e-6); }
+function goalStep(p, to) {           // nächste Etappe an einem Tag: { m, have, need, frac, i, n }
+  const main = p.ms.filter(m => !m.st), i = p.ms.findIndex(m => !goalHit(p, m, to)), m = p.ms[i]; if (!m || goalNeed(m) == null) return null;
+  const have = goalVal(p, m.s, '', to), need = goalNeed(m), prev = i > 0 && !m.s ? p.ms[i - 1].v || 0 : m.s ? 0 : (p.start || [0, 0])[1];
+  return { m, have, need, prev, frac: need > prev ? Math.max(0, Math.min(1, (have - prev) / (need - prev))) : 0, i: main.indexOf(m) + 1, n: main.length };
+}
+function goalUnit(p, v) {
+  if (p.typ === 'satz') return v + (v === 1 ? ' Wiederholung' : ' Wiederholungen');
+  if (/_max$/.test(p.typ)) return deNum(Math.round(v * 10) / 10) + ' km';
+  if (p.typ === 'ausdauer_stunden') return v < 1 ? Math.round(v * 60) + '′' : deNum(Math.round(v * 10) / 10) + ' h';
+  return Math.round(v) + (p.typ === 'kraft_anzahl' ? (Math.round(v) === 1 ? ' Einheit' : ' Einheiten') : ' ' + p.unit);
+}
+function goalRest(p, st) { if (p.typ === 'messwert') return /test/i.test(st.m.l) ? 'steht noch aus' : 'Ziel ' + deNum(st.need) + ' ' + p.unit; return st.frac >= 0.5 ? 'noch ' + goalUnit(p, st.need - st.have) : (st.have > 0 ? 'schon ' : '') + (p.typ === 'satz' || !(st.have > 0) ? goalUnit(p, st.have).split(' ')[0] + ' von ' + goalUnit(p, st.need) : goalUnit(p, st.have)); }      // anfangs zählt das Geschaffte, kurz vor der Etappe der Rest
+function goalName(p, m) { return p.typ === 'satz' ? p.t.replace(/\s*\d+\s*kg$/, '') + ' ' + m.l : p.typ === 'kraft_anzahl' ? m.l + ' Einheiten' : m.l; }
+function linkPaths(x) {              // x: { sport, date, names, km, label, kind } → der Weg, auf den die Einheit vor allem einzahlt
+  const g = goalsDoc(); if (!g) return [];
+  const ps = g.paths.filter(p => x.date >= (p.ab || '')), of = (t) => ps.find(p => p.typ === t), out = [];
+  if (x.sport === 'strength') { ps.filter(p => p.typ === 'satz' && (x.names || []).includes(p.ex)).forEach(p => out.push(p)); if (!out.length && of('kraft_anzahl')) out.push(of('kraft_anzahl')); }
+  else if (x.sport === 'run') { const p = of('lauf_max'), best = p ? goalVal(p, null, '', addDays(x.date, -1)) : 0; out.push(p && (x.kind === 'run_long' || /lang/i.test(x.label || '') || (x.km && x.km >= best * 0.97)) ? p : of('ausdauer_stunden')); }
+  else if (x.sport === 'ride') { const p = of('rad_max'), id = (i) => ps.find(q => q.id === i); out.push(/ftp/i.test(x.label || '') ? id('ftp') : x.kind === 'hard' && id('sst') ? id('sst') : p && (/lang|ausfahrt/i.test(x.label || '') || (x.km || 0) >= 80) ? p : of('ausdauer_stunden')); }
+  else out.push(of('ausdauer_stunden'));
+  return out.filter(Boolean).slice(0, 2);
+}
+function goGoal(id) { closeSheet(); if (view !== 'exercises') { view = 'exercises'; } openGoals(id); }
+function goalRing(o) {               // o: frac, from (wächst von dort), ghost (heute möglich), text, cls
+  const R = 23, C = 2 * Math.PI * R, off = (f) => (C * (1 - Math.max(0, Math.min(1, f)))).toFixed(1), grow = o.from != null && o.from < o.frac && motionOn();
+  const arc = svg('circle', { cx: 28, cy: 28, r: R, class: 'arc', 'stroke-dasharray': C.toFixed(1), 'stroke-dashoffset': off(grow ? o.from : o.frac), transform: 'rotate(-90 28 28)' });
+  if (o.frac <= 0) arc.setAttribute('class', 'arc zero');
+  if (grow) setTimeout(() => { arc.setAttribute('stroke-dashoffset', off(o.frac)); }, 420 + (o.delay || 0));
+  return h('span', { class: 'gring goalring ' + (o.cls || '') }, svg('svg', { viewBox: '0 0 56 56', 'aria-hidden': 'true' }, svg('circle', { cx: 28, cy: 28, r: R, class: 'track' }),
+    o.ghost > o.frac ? svg('circle', { cx: 28, cy: 28, r: R, class: 'ghost', 'stroke-dasharray': C.toFixed(1), 'stroke-dashoffset': off(o.ghost), transform: 'rotate(-90 28 28)' }) : null, arc), h('span', { class: 'gr-in' }, o.text));
+}
+function ringText(p, st) { return p.typ === 'satz' || p.typ === 'kraft_anzahl' ? String(st.have) : /_max$/.test(p.typ) ? deNum(Math.round(st.have * 10) / 10) : p.typ === 'ausdauer_stunden' ? String(Math.round(st.have)) : icon(p.icon); }
+function linkRow(p, st, sub, o) {
+  o = o || {};
+  return h('button', { class: 'glink', 'aria-label': goalName(p, st.m) + ', ' + (typeof sub === 'string' ? sub : goalRest(p, st)) + ', zum Ziel', onclick: () => goGoal(p.id) },
+    goalRing({ frac: st.frac, from: o.from, ghost: o.ghost, delay: o.delay, text: ringText(p, st), cls: goalCls(p) }), h('div', { class: 'grow' }, h('strong', {}, goalName(p, st.m)), h('div', { class: 'small muted' }, sub)), o.end || null);
+}
+function weekRow(sport, date, before) {      // die Woche: Punkte füllen sich
+  const mon = mondayOf(date); if (!SPORT[sport] || sport === 'other') return null;
+  const wk = mon === mondayOf(today()) ? weekData(0) : mon === mondayOf(addDays(today(), 7)) ? weekData(1) : null, plan = wk ? wk.items.filter(x => x.sport === sport && !x.opt).length : 0;
+  if (!plan && sport !== 'strength') return null;
+  let k = 0; for (let i = 0; i < 7; i++) { const d = addDays(mon, i); if (d <= date || before === undefined) k += dayEntries(d).filter(x => x.s === sport).length; }
+  const n = Math.max(sport === 'strength' ? 3 : 0, plan, k); if (n < 2 || n > 7) return null;
+  const has = before ? k - 1 : k, word = sport === 'strength' ? 'Krafteinheiten' : sport === 'run' ? 'Läufe' : 'Radeinheiten';
+  return h('div', { class: 'gweek ' + sport, role: 'img', 'aria-label': k + ' von ' + n + ' ' + word + ' diese Woche' }, h('span', { class: 'gw-d' }, Array.from({ length: n }, (_, i) => h('i', { class: i < has ? 'on' : i < k ? 'on new' : '' }))), h('span', { class: 'small muted' }, k + ' von ' + n + ' ' + word));
+}
+function linkBox(rows, title) { rows = rows.filter(Boolean); return rows.length ? h('div', { class: 'glinks' }, h('div', { class: 'kicker' }, title || 'Zahlt ein auf'), rows) : null; }
+function linksPlanned(x) {           // vor der Einheit: Stand heute und was heute möglich ist (heller Bogen)
+  const to = today(), rows = linkPaths(Object.assign({}, x, { date: x.date > to ? x.date : to })).map(p => {
+    const st = goalStep(p, to); if (!st) return null; let pot = null;
+    if (p.typ === 'satz' && x.ex) { const e = x.ex.find(q => resolveName(q.n).name === p.ex), r = e && planReps(e), kg = e && parseFloat(String(e.load || '').replace(',', '.')); if (r && kg >= st.m.s[0]) pot = Math.min(e.nsets || 0, st.m.s[2]) * Math.min(r.hi, st.m.s[1]); }
+    else if (/_max$/.test(p.typ) && x.km) pot = x.km; else if (p.typ === 'kraft_anzahl') pot = st.have + 1; else if (p.typ === 'ausdauer_stunden' && x.min) pot = st.have + x.min / 60;
+    const g = pot != null && st.need > st.prev ? Math.max(st.frac, Math.min(1, (pot - st.prev) / (st.need - st.prev))) : 0, can = pot != null && pot >= st.need - 1e-6;
+    return linkRow(p, st, can ? (x.date > to ? 'hier möglich' : 'heute möglich') : goalRest(p, st), { ghost: g, end: can ? medalPic(p, st.m, 44, true) : null }); });
+  return linkBox(rows.concat(weekRow(x.sport, x.date)));
+}
+function linksDone(x, grow) {        // nach der Einheit: der Ring wächst um das, was sie gebracht hat
+  const prev = addDays(x.date, -1), rows = linkPaths(x).map((p, i) => {
+    const a = goalStep(p, prev), b = goalStep(p, x.date); if (!a) return null;
+    const hit = !b || b.m !== a.m, st = hit ? Object.assign({}, a, { have: Math.max(a.need, goalVal(p, a.m.s, '', x.date)), frac: 1 }) : b, d = st.have - a.have;
+    const best = p.typ === 'satz' ? repsAt((exHistory(p.ex).find(q => q.d === x.date) || { sets: [] }).sets, a.m.s) : null;
+    const sub = hit ? h('span', { class: 'okt' }, 'Etappe erreicht') : d > 0.04 ? [h('strong', { class: 'okt' }, '+' + goalUnit(p, d)), ' · ' + (st.frac >= 0.5 ? 'noch ' + (p.typ === 'satz' || p.typ === 'kraft_anzahl' ? st.need - st.have : goalUnit(p, st.need - st.have)) : goalRest(p, st))] : p.typ === 'satz' ? (best ? 'heute ' + best + ' von ' + st.need : goalRest(p, st)) : x.km && /_max$/.test(p.typ) ? 'heute ' + deNum(Math.round(x.km * 10) / 10) + ' km' : goalRest(p, st);
+    return linkRow(p, st, sub, { from: grow ? a.frac : null, delay: i * 180, end: hit ? medalPic(p, a.m, 44) : null }); });
+  return linkBox(rows.concat(weekRow(x.sport, x.date, !!grow)), grow ? 'Eingezahlt auf' : 'Zahlte ein auf');
+}
+function linkOfSes(ses) { return { sport: ses.sport || 'strength', date: ses.date, names: (ses.exercises || []).map(e => e.exercise), km: ses.distance_km, label: ses.title }; }
+
+// Etappen für Monat und Woche: im Repo gesetzt (Ziele-Datei, Wochenplan), hier geprüft
+function stepRow(it, from, to) {
+  const g = goalsDoc(), p = it.p && g.paths.find(x => x.id === it.p), week = from >= mondayOf(today()); let have = it.have, need = it.v, ok;
+  if (p) { const start = p.typ === 'satz' && !week ? '' : /_max$/.test(p.typ) && !week ? '' : from; have = p.typ === 'messwert' ? (p.cur && p.cur.d && p.cur.d >= from ? p.cur.v : 0) : p.typ === 'kraft_serie' ? goalVal({ typ: 'kraft_anzahl' }, null, start, to) : goalVal(p, it.s, start, to); if (p.typ === 'messwert' && need == null) need = have || 1; }
+  ok = need != null && have >= need - (p && /_max$/.test(p.typ) ? 0.05 : 1e-6); const c = p ? goalCls(p) : it.sport === 'run' || it.sport === 'ride' ? it.sport : 'strength';
+  return h(p ? 'button' : 'div', { class: 'gstep' + (ok ? ' ok' : ''), 'aria-label': it.l + (ok ? ', erreicht' : ''), onclick: p ? () => openGoals(p.id) : null }, miniRing(need ? have / need : 0, icon(ok ? 'check' : p ? p.icon : it.icon), c + (ok ? ' full' : '')), h('span', { class: 'grow' }, it.l),
+    p && p.typ === 'satz' && !ok ? h('span', { class: 'small muted' }, have + '/' + need) : !p ? h('span', { class: 'small muted' }, have + '/' + need) : null);
+}
+function weekSteps() {
+  const g = goalsDoc(), wk = weekData(0), mon = mondayOf(today()), set = g && g.week && g.week[wk.w.id]; if (set && set.length) return set.slice(0, 3);
+  return [['strength', 'dumbbell', 'Krafteinheit', 'en'], ['run', 'run', 'Lauf', ''], ['ride', 'bike', 'Radeinheit', 'en']].map(([sp, ic, w, pl]) => { const n = wk.items.filter(x => x.sport === sp && !x.opt).length; let k = 0; for (let i = 0; i < 7; i++) k += dayEntries(addDays(mon, i)).filter(x => x.s === sp).length;
+    return n ? { l: n + ' ' + (sp === 'run' && n > 1 ? 'Läufe' : w + (n > 1 ? pl : '')), sport: sp, icon: ic, have: k, v: n } : null; }).filter(Boolean);
+}
+
+// ---------- Medaillen ----------
+/* Jeder Meilenstein ist eine Medaille (medal.js zeichnet sie). Verdient ist sie, sobald das Repo den Haken setzt oder die App
+   ihn direkt nach der Einheit selbst erkennt; der eigene Eintrag gilt, bis das Repo nachgerechnet hat. */
+const M_COL = { bench: [12, 190, 138], row: [14, 150, 170], bss: [120, 170, 30], hm: [255, 104, 38], ftp: [36, 112, 255], sst: [96, 78, 240], ride: [20, 150, 225], kraft: [30, 165, 110], serie: [255, 140, 24], ausdauer: [226, 40, 72] };
+const M_FORM = { satz: ['hex', 'knurl'], lauf_max: ['round', 'track'], rad_max: ['gear', 'spokes'], messwert: ['gear', 'rosette'], kraft_anzahl: ['petal', 'knurl'], kraft_serie: ['petal', 'rosette'], ausdauer_stunden: ['round', 'pulse'] };
+function medalKey(p, m) { return p.id + '|' + m.l; }
+function medalBook() { return store.get(LS.medals, null); }
+function medalDate(p, m) { if (m.done) return m.done; const e = (medalBook() || {})[medalKey(p, m)]; return e && e.d && e.at > genOf(cockpit) - 36e5 ? e.d : null; }
+function medalSpec(p, m, mini) {
+  const f = M_FORM[p.typ] || ['round', 'spokes'], d = medalDate(p, m), main = p.ms.filter(x => !x.st), l = m.l; let big = l, small = '';
+  if (p.typ === 'satz') { small = 'KG'; if (mini) big = deNum(m.s[0]); } else if (/_max$/.test(p.typ)) { big = deNum(m.v); small = 'KM'; } else if (p.typ === 'kraft_anzahl') { big = String(m.v); small = 'EINHEITEN'; } else if (p.typ === 'kraft_serie') { big = String(m.v); small = 'WOCHEN'; } else if (p.typ === 'ausdauer_stunden') { big = String(m.v); small = 'STUNDEN'; }
+  else if (/test/i.test(l)) { big = 'FTP'; small = 'TEST'; } else if (p.unit === 'W') { big = String(m.v); small = 'WATT'; } else { const q = /^(.*?)\s*min\b/.exec(l); big = q ? q[1].replace(/^1 × /, '') : l; small = 'MINUTEN'; }
+  const long = (x) => new Date(x + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+  return { key: medalKey(p, m) + '|' + (d || '-') + (mini ? '|m' : ''), mini, shape: f[0], pat: p.id === 'ftp' ? 'pulse' : f[1], tone: m.g ? 'gold' : m.st ? 'iris' : 'steel', color: m.st ? [24, 28, 40] : M_COL[p.id] || [25, 200, 150], icon: ICONS[p.icon] || ICONS.target, big, small,
+    pip: m.st ? null : [main.indexOf(m) + 1, main.length], locked: !d, back: [p.t.replace(/\s*\d+\s*kg$/, ''), l, d ? long(d) : m.by ? 'bis ' + long(m.by) : '', d && p.start && p.start[1] && !m.s ? 'von ' + deNum(p.start[1]) + ' ' + p.unit : ''] };
+}
+const medalJobs = []; let medalBusy = false, medalEye = null;
+function medalWork() {               // eine Medaille je Bild, damit das Blättern flüssig bleibt
+  const j = medalJobs.shift(); if (!j) { medalBusy = false; return; } medalBusy = true;
+  if (j.c.isConnected) { Medal.draw(j.c, j.s); j.c.classList.add('in'); } (window.requestIdleCallback || ((f) => setTimeout(f, 16)))(() => requestAnimationFrame(medalWork), { timeout: 120 });
+}
+function medalPic(p, m, size, lit) {     // stehendes Bild; lit: als verdient zeigen (Vorschau)
+  const c = document.createElement('canvas'), px = Math.round(size * Math.min(3, window.devicePixelRatio || 2)), s = medalSpec(p, m, size < 80); c.width = c.height = px; c.className = 'medal'; c.style.width = c.style.height = size + 'px'; c.setAttribute('aria-hidden', 'true');
+  if (lit && s.locked) { s.locked = false; s.key += '|lit'; }
+  if (!medalEye && 'IntersectionObserver' in window) medalEye = new IntersectionObserver((es) => es.forEach(e => { if (!e.isIntersecting) return; medalEye.unobserve(e.target); medalJobs.push({ c: e.target, s: e.target._spec }); if (!medalBusy) medalWork(); }), { rootMargin: '160px' });
+  c._spec = s; if (medalEye) setTimeout(() => medalEye.observe(c), 0); else setTimeout(() => { medalJobs.push({ c, s }); if (!medalBusy) medalWork(); }, 0);
+  return c;
+}
+function medalAll() { const g = goalsDoc(); return g ? g.paths.flatMap(p => p.ms.map(m => ({ p, m, d: medalDate(p, m) }))) : []; }
+function openMedals() { prog = { lvl: 'medals', g: '', sport: prog.sport }; render(); window.scrollTo(0, 0); }
+function medalTile() {
+  const all = medalAll(); if (!all.length) return null;
+  const got = all.filter(x => x.d).sort((a, b) => a.d < b.d ? 1 : -1), next = all.filter(x => !x.d && !x.m.st && x.p.ms.find(m => !medalDate(x.p, m)) === x.m && x.m.by).sort((a, b) => a.m.by < b.m.by ? -1 : 1);
+  return h('button', { class: 'ptile mtile', 'aria-label': 'Medaillen: ' + got.length + ' von ' + all.filter(x => !x.m.st).length, onclick: openMedals }, h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, 'Medaillen'), h('div', { class: 'pt-v' }, String(got.length), h('span', { class: 'tc-u' }, 'von ' + all.filter(x => !x.m.st).length))),
+    h('span', { class: 'mstack' }, got.concat(next).slice(0, 3).map(x => medalPic(x.p, x.m, 58))), icon('right', 'faint'));
+}
+function progMedals() {
+  const g = goalsDoc(); if (!g) { prog.lvl = 'hub'; return progHub(); }
+  const all = medalAll(), got = all.filter(x => x.d).sort((a, b) => a.d < b.d ? 1 : -1), cell = (x, size) => h('button', { class: 'mcell' + (x.d ? '' : ' off'), 'aria-label': x.p.t + ' ' + x.m.l + (x.d ? ', erreicht am ' + shortDate(x.d) : ', noch offen'), onclick: () => medalSheet(x.p, x.m) }, medalPic(x.p, x.m, size), h('span', { class: 'mc-l' }, x.m.l), h('span', { class: 'small ' + (x.d ? 'okt' : 'muted') }, x.d ? shortDate(x.d) : x.m.by ? shortDate(x.m.by) : ''));
+  return h('div', { class: 'page' }, h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; render(); }, 'bare'), h('h1', { class: 'exname grow' }, 'Medaillen'), h('span', { class: 'meta' }, icon('trophy'), got.length + '/' + all.filter(x => !x.m.st).length)),
+    got.length ? [h('div', { class: 'kicker sep' }, 'Verdient'), h('div', { class: 'mgrid big' }, got.map(x => cell(x, 148)))] : null,
+    g.paths.map(p => { const open = all.filter(x => x.p === p && !x.d); return open.length ? [h('div', { class: 'kicker sep' }, p.t), h('div', { class: 'mgrid' }, open.map(x => cell(x, 96)))] : null; }));
+}
+let medalLive = null;
+function medalSheet(p, m) {
+  const d = medalDate(p, m), px = Math.round(260 * Math.min(2, window.devicePixelRatio || 2)), c = document.createElement('canvas'), st = d ? null : goalStep(p, today()), mine = st && st.m === m; c.width = c.height = px; c.className = 'medal live'; c.style.width = c.style.height = '260px'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Medaille ' + p.t + ' ' + m.l + ', ziehen dreht, antippen wendet');
+  sheet(p.t, h('div', { class: 'mshow' }, c), h('div', { class: 'center' }, h('div', { class: 'ms-t' }, m.l), h('div', { class: 'muted small' }, d ? 'erreicht am ' + shortDate(d) + d.slice(0, 4) : m.by ? 'geplant bis ' + shortDate(m.by) + m.by.slice(0, 4) : '')),
+    mine ? h('div', { class: 'glinks bare' }, linkRow(p, st, goalRest(p, st))) : null, m.h ? h('p', { class: 'small muted center' }, m.h) : null, view === 'exercises' && prog.lvl === 'goal' ? null : h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => goGoal(p.id) }, icon('target'), 'Zum Ziel')));
+  if (medalLive) medalLive.stop(); medalLive = Medal.live(c, medalSpec(p, m), { still: !motionOn() });
+}
+
+// ---------- Feier: Etappe und Hauptziel ----------
+/* Vier Stufen: Einheit (Ring wächst, linksDone) · Woche voll (weekBurst) · Etappe (diese Bühne) · Hauptziel (Bühne mit Weg).
+   Ablauf der Bühne: Der Ring der Etappe schließt sich, daraus dreht sich die Medaille heran, Licht läuft über das Metall. */
+function newHits(ses) {              // Etappen, die genau diese Einheit erreicht hat
+  const g = goalsDoc(); if (!g) return [];
+  const prev = addDays(ses.date, -1), sn = serieNow(null), out = [];
+  for (const p of g.paths) for (const m of p.ms) { if (medalDate(p, m)) continue;
+    const hit = p.typ === 'kraft_serie' ? sn && sn.p === p && ses.date >= mondayOf(today()) && sn.ok && sn.v >= m.v && p.cur.v < m.v : ses.date >= (p.ab || '') && goalHit(p, m, ses.date) && !goalHit(p, m, prev);
+    if (hit) out.push({ p, m, d: ses.date }); }
+  return out;
+}
+function medalSeen(list) { const b = medalBook() || {}; list.forEach(x => { b[medalKey(x.p, x.m)] = { d: x.d, at: Date.now() }; }); store.set(LS.medals, b); }
+function medalInbox() {              // Haken aus dem Repo, die hier noch nicht gefeiert wurden (Lauf von der Uhr, FTP-Test)
+  const g = goalsDoc(); if (!g || active || view !== 'home' || !document.getElementById('sheet').hidden || document.getElementById('stage')) return;
+  const b = medalBook(), all = medalAll().filter(x => x.m.done).map(x => ({ p: x.p, m: x.m, d: x.m.done }));
+  if (!b) { store.set(LS.medals, {}); medalSeen(all); return; }        // erster Start: Altes gilt als gesehen
+  const fresh = all.filter(x => { const e = b[medalKey(x.p, x.m)]; return !e || e.d < addDays(x.d, -1); }); if (!fresh.length) return;
+  medalSeen(fresh); const near = fresh.filter(x => dayDiff(x.d, today()) <= 21).slice(-3); if (near.length) celebrate(near, () => render());
+}
+function dust(cv, col, gold) {       // feiner Metallstaub: löst sich beim Aufsetzen, treibt langsam aus
+  const x = cv.getContext('2d'), D = Math.min(2, window.devicePixelRatio || 2), W = cv.width = cv.clientWidth * D, H = cv.height = cv.clientHeight * D, cx = W / 2, cy = H * 0.5, r = Math.random, hot = gold ? [255, 214, 140] : [226, 236, 244], ps = [];
+  for (let i = 0; i < (gold ? 90 : 60); i++) { const a = r() * 6.283, v = (30 + 190 * Math.pow(r(), 2.2)) * D, q = 120 * D; ps.push({ x: cx + Math.cos(a) * q, y: cy + Math.sin(a) * q, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: (0.5 + 1.5 * Math.pow(r(), 2)) * D, l: 1.3 + r() * 2.2, c: r() < 0.62 ? hot : col, w: 4 + r() * 7, p: r() * 6 }); }
+  let last = performance.now(), t = 0; const step = (now) => { if (!cv.isConnected) return; const dt = Math.min(0.05, (now - last) / 1000); last = now; t += dt; x.clearRect(0, 0, W, H); x.globalCompositeOperation = 'lighter'; let on = false;
+    for (const p of ps) { const k = t / p.l; if (k >= 1) continue; on = true; const f = Math.exp(-2.1 * dt); p.vx *= f; p.vy = p.vy * f - 5 * D * dt; p.x += p.vx * dt; p.y += p.vy * dt; const al = Math.min(1, k * 9) * Math.pow(1 - k, 1.4) * (0.55 + 0.45 * Math.sin(p.w * t + p.p)), R = p.s * 3.2, g = x.createRadialGradient(p.x, p.y, 0, p.x, p.y, R); g.addColorStop(0, 'rgba(' + p.c + ',' + al.toFixed(3) + ')'); g.addColorStop(0.35, 'rgba(' + p.c + ',' + (al * 0.35).toFixed(3) + ')'); g.addColorStop(1, 'rgba(' + p.c + ',0)'); x.fillStyle = g; x.fillRect(p.x - R, p.y - R, 2 * R, 2 * R); }
+    if (on) requestAnimationFrame(step); else x.clearRect(0, 0, W, H); }; requestAnimationFrame(step);
+}
+function celebrate(list, done) {
+  const old = document.getElementById('stage'); if (old) old.remove();
+  let i = 0, live = null, timers = []; const el = h('div', { id: 'stage', role: 'dialog', 'aria-modal': 'true' }); document.body.appendChild(el); document.documentElement.classList.add('staged');
+  const clear = () => { timers.forEach(clearTimeout); timers = []; if (live) live.stop(); live = null; }, at = (ms, f) => timers.push(setTimeout(f, ms));
+  const end = () => { clear(); window.removeEventListener('popstate', end); el.classList.add('out'); setTimeout(() => { el.remove(); document.documentElement.classList.remove('staged'); }, motionOn() ? 260 : 0); if (done) done(); };
+  const show1 = () => {
+    clear(); const { p, m, d } = list[i], gold = !!m.g, col = m.st ? [150, 160, 255] : M_COL[p.id] || [25, 224, 163], S = Math.min(300, Math.round(window.innerWidth * 0.74)), mo = motionOn(), D = Math.min(2, window.devicePixelRatio || 2);
+    const before = p.typ === 'kraft_serie' ? { have: m.v - 1, need: m.v, frac: 1 - 1 / m.v } : p.typ === 'messwert' ? { have: 0, need: 1, frac: 0 } : (() => { const a = goalStep(p, addDays(d, -1)); return a && a.m === m ? a : { have: goalNeed(m) - 1, need: goalNeed(m), frac: 0.9 }; })();
+    const spec = Object.assign(medalSpec(p, m), { locked: false, key: medalKey(p, m) + '|stage|' + d }), c = document.createElement('canvas'), dc = document.createElement('canvas'), R = 47, C = 2 * Math.PI * R; c.width = c.height = S * D; c.className = 'medal live'; dc.className = 'st-dust'; spec.back = medalSpec(p, m).back; spec.back[2] = new Date(d + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+    const arc = svg('circle', { cx: 50, cy: 50, r: R, class: 'st-arc', 'stroke-dasharray': C.toFixed(2), 'stroke-dashoffset': (C * (1 - before.frac)).toFixed(2), transform: 'rotate(-90 50 50)' }), num = h('span', { class: 'st-num' }), fmt = (v) => p.typ === 'satz' || p.typ === 'kraft_anzahl' || p.typ === 'kraft_serie' ? String(Math.round(v)) : p.typ === 'messwert' ? '' : deNum(Math.round(v * 10) / 10);
+    num.textContent = fmt(before.have); const main = p.ms.filter(x => !x.st), idx = main.indexOf(m), nx = p.ms.find(x => x !== m && !medalDate(p, x)), n0 = p.start && p.start[1] ? p.start : null;
+    const count = !gold ? 0 : p.typ === 'satz' ? exHistory(p.ex).filter(x => x.d >= p.ab && x.d <= d).length : allDates().filter(x => x >= p.ab && x <= d && dayEntries(x).some(e => p.sport === 'strength' ? e.s === 'strength' : p.typ === 'ausdauer_stunden' ? e.s !== 'strength' : e.s === p.sport)).length, weeks = Math.max(1, Math.round(dayDiff(n0 ? n0[0] : p.ab || d, d) / 7));
+    el.className = (gold ? 'gold ' : m.st ? 'iris ' : '') + (mo ? 'go' : 'still'); el.style.setProperty('--c', col.join(',')); el.style.setProperty('--s', S + 'px'); el.setAttribute('aria-label', (gold ? 'Ziel erreicht: ' : 'Etappe erreicht: ') + p.t + ' ' + m.l);
+    el.replaceChildren(h('div', { class: 'st-in' },
+      h('div', { class: 'kicker st-k' }, p.t), h('div', { class: 'st-box' }, h('div', { class: 'st-glow' }), dc, svg('svg', { viewBox: '0 0 100 100', class: 'st-ring', 'aria-hidden': 'true' }, svg('circle', { cx: 50, cy: 50, r: R, class: 'st-track' }), arc), num, c),
+      h('div', { class: 'st-txt' }, h('h1', {}, gold ? 'Ziel erreicht' : m.st ? 'Über das Ziel hinaus' : 'Etappe erreicht'), h('div', { class: 'st-l' }, goalName(p, m))),
+      gold ? h('div', { class: 'st-way' }, goalChart(p), h('div', { class: 'metas center' }, chip('calendar', weeks + ' Wochen'), count ? chip(p.icon, count + (p.sport === 'run' ? ' Läufe' : ' Einheiten')) : null, n0 && !m.s ? chip('up', deNum(n0[1]) + ' → ' + deNum(m.v)) : null))
+        : idx >= 0 ? h('div', { class: 'st-lad', 'aria-label': 'Etappe ' + (idx + 1) + ' von ' + main.length }, main.map((x, q) => h('i', { class: q < idx ? 'on' : q === idx ? 'on new' : '' }))) : null,
+      nx && !gold ? h('div', { class: 'st-nx small muted' }, 'Als Nächstes ', h('strong', {}, goalName(p, nx))) : null),
+      h('button', { class: 'primary st-go', 'aria-label': 'Weiter', onclick: () => { if (++i < list.length) show1(); else end(); } }, icon('check')));
+    const land = () => { el.classList.add('landed'); buzz(gold ? [12, 50, 26, 60, 34] : [12, 50, 26]); if (mo) dust(dc, col, gold); };
+    if (!mo) { live = Medal.live(c, spec, { still: true }); el.classList.add('landed', 'open'); return; }
+    at(260, () => { arc.setAttribute('stroke-dashoffset', '0'); const t0 = performance.now(), run = (now) => { const k = Math.min(1, (now - t0) / 820), e = 1 - Math.pow(1 - k, 3); num.textContent = fmt(before.have + (before.need - before.have) * e); if (k < 1 && num.isConnected) requestAnimationFrame(run); }; requestAnimationFrame(run); });
+    at(1120, () => { buzz(10); el.classList.add('open'); live = Medal.live(c, spec, { intro: true, spin: gold ? 3.5 : 2.5, landed: land }); });
+  };
+  window.addEventListener('popstate', end); show1();
+}
+function weekBurst(x) {              // Trainingswoche voll: drei Punkte füllen sich, dann springt die Zahl
+  const n = +(/^(\d+)/.exec(x.t) || [0, 1])[1], mo = motionOn();
+  return h('div', { class: 'wburst' + (mo ? ' go' : '') }, h('span', { class: 'wb-f' }, svg('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true' }, svg('path', { d: ICONS.flame[0], class: 'wb-o' }), svg('path', { d: 'M12 20.5a3 3 0 0 1-3-3c0-1.6 1.2-2.4 2-4 .6 1 .8 1.4 1.4 2 .2-.9.1-1.6.4-2.3 1.300 1.100 2.200 2.500 2.200 4.300a3 3 0 0 1-3 3z', class: 'wb-i' }))),
+    h('div', { class: 'grow' }, h('div', { class: 'wb-n' }, String(n), h('span', { class: 'tc-u' }, n === 1 ? 'Woche voll' : 'Wochen in Folge')), h('span', { class: 'wb-d' }, [0, 1, 2].map(() => h('i')))), x.sub ? h('span', { class: 'tag' }, x.sub) : null);
+}
+
 // ---------- Erledigte Einheit: ansehen und korrigieren ----------
 async function openDone(id, back) {
   let ses = findLocal(id);
@@ -2088,6 +2302,7 @@ function viewDone() {
       (() => { const it = gearById(gearOfSes(ses)); return it ? h('button', { class: 'meta gchipart', 'aria-label': 'Ausrüstung: ' + it.name, onclick: edit }, gearArt(it, 'xs'), it.name) : sport === 'run' && gearItems('run').length && !ses.gear ? chip('shoe', 'Schuh?', 'warnc', edit) : null; })(),
       pain.map(k => chip('pulse', compLabel(k) + ' ' + ses.pain[k], 'warnc', edit)))),
     strG,
+    linksDone(Object.assign(linkOfSes(ses), { km })),
     en.tr ? recBlock(en, ses.date, false, true, (doc) => { if (Object.keys(doc.goal || {}).some(k => k !== 'hard')) document.querySelectorAll('#app .fold[data-l="soll/ist"]').forEach(f => f.remove()); }) : null,       // die Grafik ersetzt den Textabsatz
     ((ses.app && ses.app.highlights) || []).length ? h('div', { class: 'hls' }, ses.app.highlights.map(t => h('div', { class: 'hl' }, h('span', { class: 'hl-ic' }, icon('star')), h('div', { class: 'grow hl-t' }, t)))) : null,
     ses.note ? h('p', { class: 'muted' }, ses.note) : null,
@@ -3306,6 +3521,7 @@ function progHub() {
   const bests = recentBests();
   return h('div', { class: 'page' }, h('h1', {}, 'Fortschritt'),
     goalsTile(),
+    medalTile(),
     h('div', { class: 'kicker sep' }, 'Letzte 4 Wochen'),
     tile('dumbbell', '', 'Kraft', String(sum4(k4)), 'Einheiten', k4, () => { prog = { lvl: 'strength', g: '', sport: prog.sport }; nav('prog:strength'); }, 'prog:strength'),
     tile('run', 'run', 'Lauf', deNum(Math.round(sum4(r4) * 10) / 10), 'km', r4, () => { prog = { lvl: 'sport', g: '', sport: 'run' }; spMetric = ''; spPick = null; nav('prog:run'); }, 'prog:run'),
@@ -3564,7 +3780,7 @@ async function mountRoute(box, m, sport, big, onMap) {      // m: Modell der Auf
 function routeBox(x, sport, big, m, onMap) { const box = h('div', { class: 'routemap' + (big ? ' big' : '') }, routeLine(x.tl, sport, 'ph')); setTimeout(() => mountRoute(box, m, sport, big, onMap), 0); return box; }
 function routeSheet(x, iso) {      // große Karte mit Kurve; ohne Einheit aus der App (x.id) steht hier auch die ganze Auswertung
   const sp = SPORT[x.s] ? x.s : 'other';
-  sheet(x.t || SPORT[sp][1], h('div', { class: 'metas' }, chip('calendar', weekday(iso) + ' ' + shortDate(iso)), x.k != null ? chip('route', deNum(x.k) + ' km') : null, x.m != null ? chip('clock', durText(x.m)) : null), recBlock(x, iso, true, !x.id));
+  sheet(x.t || SPORT[sp][1], h('div', { class: 'metas' }, chip('calendar', weekday(iso) + ' ' + shortDate(iso)), x.k != null ? chip('route', deNum(x.k) + ' km') : null, x.m != null ? chip('clock', durText(x.m)) : null), x.id ? null : linksDone({ sport: sp, date: iso, km: x.k, label: x.t }), recBlock(x, iso, true, !x.id));
 }
 // ---------- Aufzeichnung: Karte, Kurve, Soll/Ist, Kilometer (data/tracks/<tr>.json) ----------
 /* Alle Zahlen (Minuten je Bereich, Splits, Drift, Form) rechnet scripts/build_tracks.py im Daten-Repo aus den Samples der
@@ -3822,10 +4038,10 @@ function recBlock(en, iso, big, full, onDoc) {
 // ---------- Ziele: Wege mit Meilensteinen (cockpit/goals aus plans/ziele-<Jahr>.md; Haken setzt das Repo) ----------
 function goalsDoc() { const g = cockpit && cockpit.data && cockpit.data['cockpit/goals']; return g && g.paths && g.paths.length ? g : null; }
 function goalStat(p) {
-  const main = p.ms.filter(m => !m.st), done = main.filter(m => m.done).length, next = p.ms.find(m => !m.done) || null;
+  const main = p.ms.filter(m => !m.st), done = main.filter(m => medalDate(p, m)).length, next = p.ms.find(m => !medalDate(p, m)) || null;
   let frac = 0;
   if (next && next.v != null && p.cur && p.cur.v != null) {       // Stück vom letzten erreichten Meilenstein (oder Start) zum nächsten
-    const got = p.ms.filter(m => m.done && m.v != null).map(m => m.v), from = got.length ? Math.max(...got) : (p.start || [0, 0])[1];
+    const got = p.ms.filter(m => medalDate(p, m) && m.v != null).map(m => m.v), from = got.length ? Math.max(...got) : (p.start || [0, 0])[1];
     frac = next.v > from ? (p.cur.v - from) / (next.v - from) : 0;
   }
   return { main, done, total: main.length, next, frac: Math.max(0, Math.min(1, frac)), late: !!(next && next.by && next.by < today()) };
@@ -3839,11 +4055,10 @@ function miniRing(frac, inner, cls) {
 function openGoals(id) { prog = { lvl: id ? 'goal' : 'goals', g: '', sport: prog.sport, goal: id || '' }; render(); window.scrollTo(0, 0); }
 function goalsTile() {
   const g = goalsDoc(); if (!g) return null;
-  const all = g.paths.map(goalStat), done = all.reduce((a, s) => a + s.done, 0), total = all.reduce((a, s) => a + s.total, 0);
+  const nx = g.paths.map(p => ({ p, s: goalStat(p) })).filter(x => x.s.next && x.s.next.by && !x.s.next.st && x.s.next.by >= today()).sort((a, b) => a.s.next.by < b.s.next.by ? -1 : 1)[0], st = nx && goalStep(nx.p, today());
   return [h('div', { class: 'kicker sep' }, 'Ziele ' + g.year), h('button', { class: 'ptile', 'aria-label': 'Ziele ansehen', onclick: () => openGoals() },
-    miniRing(total ? done / total : 0, icon('target'), 'strength'),
-    h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, 'Meilensteine'), h('div', { class: 'pt-v' }, String(done), h('span', { class: 'tc-u' }, 'von ' + total))),
-    h('span', { class: 'gdots', 'aria-hidden': 'true' }, g.paths.map((p, i) => h('i', { class: goalCls(p) + (all[i].done ? ' on' : '') }))), icon('right', 'faint'))];
+    miniRing(st ? st.frac : 0, icon(nx ? nx.p.icon : 'target'), nx ? goalCls(nx.p) : 'strength'),
+    h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, nx ? 'Nächster Meilenstein' : 'Ziele'), h('div', { class: 'pt-v' }, nx ? nx.s.next.l : String(g.paths.length), h('span', { class: 'tc-u' }, nx ? 'bis ' + shortDate(nx.s.next.by) : 'Wege'))), icon('right', 'faint'))];
 }
 function progGoals() {
   const g = goalsDoc();
@@ -3858,10 +4073,13 @@ function progGoals() {
           : h('div', { class: 'gc-n' }, icon('trophy'), h('strong', {}, 'geschafft')),
         s.next ? h('div', { class: 'gbar' }, pbar('gbar-f ' + c, s.frac * 100)) : null),
       h('span', { class: 'gc-c' }, s.done + '/' + s.total), icon('right', 'faint')); };
+  const mon = mondayOf(today()), ws = weekSteps(), mk = today().slice(0, 7), sk = g.stages ? (g.stages[mk] ? mk : Object.keys(g.stages).sort().find(k => k > mk)) : null, sr = sk ? g.stages[sk].map(x => stepRow(x, sk + '-01', sk === mk ? today() : sk + '-00')) : [];
   return h('div', { class: 'page' }, head,
+    ws.length ? [h('div', { class: 'kicker sep' }, 'Diese Woche'), h('div', { class: 'gsteps' }, ws.map(x => stepRow(x, mon, addDays(mon, 6))))] : null,
     mo && mo.items.length ? [h('div', { class: 'kicker sep' }, moName), h('div', { class: 'gmonth n' + mo.items.length }, mo.items.map(x => { const ok = x.have >= x.goal, c = x.sport === 'run' || x.sport === 'ride' ? x.sport : 'strength';
       return h('div', { class: 'gm', role: 'img', 'aria-label': x.l + ': ' + x.have + ' von ' + x.goal }, miniRing(x.goal ? x.have / x.goal : 0, icon(ok ? 'check' : x.icon), 'lg ' + c + (ok ? ' full' : '')),
         h('div', { class: 'gm-v' }, String(x.have), h('span', { class: 'tc-u' }, '/ ' + x.goal)), h('div', { class: 'small muted' }, x.l)); }))] : null,
+    sr.length ? [h('div', { class: 'kicker sep' }, 'Etappen im ' + new Date(sk + '-15T12:00').toLocaleDateString('de-DE', { month: 'long' })), h('div', { class: 'gsteps' }, sr)] : null,
     h('div', { class: 'kicker sep' }, 'Wege'), g.paths.map(card));
 }
 function goalChart(p) {      // Weg (gestrichelt, durch die Meilensteine) gegen Ist; Meilensteine als Punkte, heute als Linie
@@ -3896,21 +4114,19 @@ function progGoal() {
   if (!p) { prog.lvl = 'goals'; return progGoals(); }
   const s = goalStat(p), c = goalCls(p), dt = (d) => shortDate(d) + d.slice(2, 4);
   const torn = p.yr && p.cur && !p.cur.v && p.yr[1], big = torn ? String(p.yr[0]) : p.cur ? (p.cur.l || deNum(p.cur.v)) : '–', unit = torn ? 'von ' + p.yr[1] + ' ' + p.unit : p.cur && p.cur.l ? deNum(p.cur.v) + ' ' + p.unit : p.unit;
-  const rung = (m) => { const next = m === s.next, late = next && s.late;
-    return h(m.h ? 'button' : 'div', { class: 'grung ' + c + (m.done ? ' g-done' : next ? ' g-next' : ''), 'aria-label': m.h ? m.l + ', Hinweis zeigen' : null, onclick: m.h ? () => sheet(m.l, h('p', {}, m.h)) : null },
-      h('span', { class: 'gr-dot' }, m.done ? icon('check') : m.st ? icon('star') : null),
-      h('span', { class: 'grow gr-l' }, m.l),
-      m.done ? h('span', { class: 'small gr-d ok' }, dt(m.done)) : m.by ? h('span', { class: 'small gr-d ' + (late ? 'gwarn' : 'muted') }, dt(m.by)) : null,
-      m.h ? icon('info', 'faint') : null); };
+  const rung = (m) => { const next = m === s.next, late = next && s.late, d = medalDate(p, m);
+    return h('button', { class: 'grung md ' + c + (d ? ' g-done' : next ? ' g-next' : ''), 'aria-label': m.l + (d ? ', erreicht am ' + shortDate(d) : '') + ', Medaille ansehen', onclick: () => medalSheet(p, m) },
+      medalPic(p, m, 60), h('span', { class: 'grow gr-l' }, m.l, m.g ? icon('trophy', 'faint') : m.st ? icon('star', 'faint') : null),
+      d ? h('span', { class: 'small gr-d ok' }, dt(d)) : m.by ? h('span', { class: 'small gr-d ' + (late ? 'gwarn' : 'muted') }, dt(m.by)) : null); };
   return h('div', { class: 'page' },
     h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'goals'; render(); }, 'bare'), h('span', { class: 'badge-ic sm ' + (c === 'strength' ? '' : c) }, icon(p.icon)), h('h1', { class: 'exname grow' }, p.t), p.ph ? h('span', { class: 'tag' }, 'Platzhalter') : null),
     h('div', { class: 'stat gstat' + (p.cur && p.cur.l ? ' long' : '') }, h('span', { class: 'num' }, big), h('span', { class: 'unit' }, unit), h('span', { class: 'delta' }, icon('flag'), s.done + '/' + s.total)),
     goalChart(p),
     h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'gl-ist ' + c }), 'Ist'), h('span', {}, h('i', { class: 'gl-soll' }), 'Weg')),
-    p.wk ? serieBody(serieNow(null)) : null,
+    p.wk ? serieBody(serieNow(null)) : (() => { const st = goalStep(p, today()); return st && p.typ !== 'messwert' ? h('div', { class: 'glinks bare' }, linkRow(p, st, goalRest(p, st))) : null; })(),
     h('div', { class: 'gladder' }, p.ms.map(rung)));
 }
-function viewExercises() { return prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
+function viewExercises() { return prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
 /* Bestwerte einer Übung aus allen Arbeitssätzen: schwerster Satz, bester Satz und beste Einheit nach Volumen, je Wiederholungszahl. */
 function exRecords(name) {
   const hst = exHistory(name), rep = Array(13).fill(null); let top = null, set = null, reps = null, day = null, e = null;
