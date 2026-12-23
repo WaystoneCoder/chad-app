@@ -987,3 +987,28 @@ body[data-view="year"] { padding-bottom: env(safe-area-inset-bottom); touch-acti
 .itile .ic { width: 20px; height: 20px; color: var(--muted); } .itile .ic.faint { width: 16px; height: 16px; color: var(--faint); }
 .itile .iv { font-size: 24px; font-weight: 700; letter-spacing: -.02em; margin-top: 4px; } .itile .iv i { font-style: normal; font-size: 13px; font-weight: 600; color: var(--muted); margin-left: 5px; }
 .idrift { font-size: 13px; color: var(--muted); } .iform { justify-content: space-between; }
+
+/* Krafteinheit als Grafik: Ringe, Sätze je Übung, Muskeln der Woche */
+.strgoal { margin: 0 0 14px; }
+.srings { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 8px 0 10px; }
+.sring { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.sring .gring { width: 58px; height: 58px; margin-bottom: 4px; } .sring .gring .ic { width: 20px; height: 20px; }
+.sring strong { font-size: 17px; font-variant-numeric: tabular-nums; } .sring strong i { font-style: normal; font-size: 13px; font-weight: 600; color: var(--muted); } .sring > span:last-child { font-size: 12px; color: var(--muted); }
+.sskip { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 2px 0 10px; font-size: 13px; color: var(--muted); } .sskip span { display: inline-flex; align-items: center; gap: 6px; } .sskip .ic { width: 14px; height: 14px; } .sskip i { font-style: normal; color: var(--faint); }
+.rc-rest { background: var(--faint); } .rc-goal { background: rgba(255, 255, 255, .16); border-radius: 2px; } .rc-none { background: var(--faint); }
+.strex { margin-top: 10px; }
+.strex .spark { width: 46px; height: 20px; }
+.sdelta { display: inline-flex; align-items: center; gap: 3px; min-width: 30px; justify-content: flex-end; font-size: 13px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; } .sdelta .ic { width: 14px; height: 14px; } .sdelta.up { color: var(--accent); }
+.chart.strchart { display: block; margin: 10px 0 2px; overflow: visible; }
+.strchart .band { fill: var(--accent); opacity: .12; }
+.strchart .ln { fill: none; stroke: var(--faint); stroke-width: 1.5; }
+.strchart .gh { fill: var(--faint); }
+.strchart .sd { stroke: var(--card); stroke-width: 2; } .strchart .e-under { fill: #5aa9ff; } .strchart .e-in { fill: var(--accent); } .strchart .e-over { fill: var(--warn); } .strchart .e-limit { fill: var(--bad); } .strchart .e-none { fill: var(--muted); }
+.strchart .sr { text-anchor: middle; font-size: 12.5px; font-weight: 800; fill: #08110d; font-variant-numeric: tabular-nums; }
+.strchart .sk { text-anchor: middle; font-size: 12px; font-weight: 700; fill: var(--text); font-variant-numeric: tabular-nums; }
+.strchart .hit { fill: transparent; cursor: pointer; outline: 0; } .strchart .hit:focus-visible { stroke: var(--text); stroke-width: 1.5; } .strchart .hit:active { fill: rgba(255, 255, 255, .06); }
+.strchart .addc { fill: var(--card2); } .strchart .addp { stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; }
+.strmore summary { list-style: none; cursor: pointer; } .strmore summary::-webkit-details-marker { display: none; }
+.strfoot { display: flex; align-items: center; gap: 10px; min-height: 36px; margin: 2px 0 -6px; font-size: 12.5px; color: var(--muted); } .strfoot i { font-style: normal; display: inline-flex; align-items: center; gap: 4px; flex: none; font-variant-numeric: tabular-nums; } .strfoot .ic { width: 14px; height: 14px; } .strfoot .chev { width: 13px; height: 13px; margin-right: -4px; color: var(--faint); transition: transform .15s; } .strmore[open] .chev { transform: rotate(180deg); }
+.strmore .fact { font-size: 13.5px; margin-top: 8px; color: var(--muted); } .strwarm { margin: 6px 0 2px; } .strwarm > .ic { width: 20px; height: 20px; color: var(--muted); flex: none; } .strwarm .tokens { margin: 0; }
+.strvol { margin: 10px 0 14px; } .strvol .kicker { margin-bottom: 8px; } .strvol .vol-fill.dimmed { background: var(--faint); } .strvol .rleg { margin-top: 10px; }
