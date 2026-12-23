@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.27.0 (Phase 6, Stufe 1):
+Version 0.28.0 (Phase 6, Stufe 1):
 
+- Route von Lauf und Rad: In der erledigten Einheit steht die Strecke auf einer eigenen, schlichten Karte (dunkel, nur Wasser, Grün, Straßen, Wege und wenige Ortsnamen); ein Tipp öffnet sie groß zum Verschieben und Zoomen. Auf Kacheln und Zeilen (Startseite, Kalender, Fortschritt → Letzte Einheiten) steht die Route als kleine Linie. Die Spur kommt aus der FIT-Datei (Daten-Repo, `data/tracks/`). Die Karte für Hamburg und Umgebung liegt in diesem Repo (`map/`) und bleibt nach dem ersten Laden am Gerät; nur für Strecken außerhalb der Region holt die App Kacheln von OpenStreetMap, abgedunkelt
 - Jahresrückblick: acht Seiten zum Tippen oder Wischen (jeder Tag als Punkt, bewegte Last, stärker geworden, Rad, Lauf, Regelmäßigkeit, Wochentag und häufigste Übungen, Ziele fürs nächste Jahr). Auf der Startseite vom 15. Dezember bis Ende Januar, bis er einmal offen war, danach unter Fortschritt; ab dem 1. Januar einmal in der fertigen Fassung. Die Zahlen rechnet das Repo (`scripts/year_review.py`, `year` in `data/app.json`)
 - Neues Rep-Ziel: Weicht der Wiederholungsbereich vom letzten Mal ab (erster Arbeitssatz außerhalb oder anderer Bereich im letzten Plan), steht er in der Pause und vor dem ersten Arbeitssatz groß da, daneben „zuletzt 10“. Eine alte Zahl außerhalb des Ziels steht nicht mehr am Wiederholungsfeld
 - Einheit von Garmin ohne Angaben aus der App: Die Kachel fragt „Wie hart?“; Minuten und Kilometer stehen schon fest, es fehlen nur Härte, Beschwerden und Schuh (die letzten sieben Tage)
@@ -72,8 +73,13 @@ Gestaltungsregel: ein Thema je Bildschirm, Symbole und Kreise statt Text, keine 
 | `index.html`, `styles.css`, `app.js` | die App |
 | `sw.js` | Offline-Hülle: App-Dateien aus dem Cache |
 | `manifest.webmanifest`, `icons/` | Installation auf dem Startbildschirm |
+| `map/` | Kartendaten für Hamburg und Umgebung (53,10–53,85° N, 9,40–10,85° O) als eigene Kacheln in zwei Stufen, dazu Ortsnamen. © OpenStreetMap-Mitwirkende, ODbL (`map/LICENSE.txt`) |
+| `tools/build_basemap.py`, `.github/workflows/basemap.yml` | bauen `map/` aus den OSM-Auszügen von Geofabrik neu: Actions → „Karte bauen“ → Run workflow. Alle paar Monate reicht; die Region steht als `BBOX` im Skript |
+| `vendor/leaflet/` | Leaflet 1.9.4 (BSD-2-Clause) für die Kartenansicht; wird erst geladen, wenn eine Karte aufgeht |
 
 Das Datenformat steht im Daten-Repo unter `docs/app-format.md`.
+
+Die Inhaltsrichtlinie in `index.html` erlaubt Abrufe nur von der eigenen Adresse (Kartendaten) und von `api.github.com` (Daten-Repo), Bilder zusätzlich von `tile.openstreetmap.org` (Karte außerhalb der Region).
 
 ## Veröffentlichen
 

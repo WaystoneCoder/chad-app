@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.27.0';
+const APP_VERSION = '0.28.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
 const SPORT = { strength: ['dumbbell', 'Kraft'], run: ['run', 'Lauf'], ride: ['bike', 'Rad'], other: ['pulse', 'Aktivität'] };
 const GROUPS = { chest: 'Brust', back: 'Rücken', shoulders: 'Schultern', arms: 'Arme', legs: 'Beine', calves: 'Waden', core: 'Core', other: 'Sonstiges' };
@@ -81,6 +81,7 @@ const ICONS = {
   star: ['M12 4l2.5 5.2 5.5.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.5-.8z'],
   route: ['M4 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0', 'M16 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0', 'M8 17h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7'],
   limit: ['M5 5h14', 'M12 20V10', 'M8 14l4-4 4 4'],
+  expand: ['M4 9V4h5', 'M20 9V4h-5', 'M4 15v5h5', 'M20 15v5h-5'],
   move: ['M4 9h14', 'M14 5l4 4-4 4', 'M20 15H6', 'M10 11l-4 4 4 4'],
   target: ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M7.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0-9 0', 'M12 12h.01'],
   g_chest: ['M12 7v10', 'M12 8.5C10 6.5 5.5 6.5 4 9.5c-1 4 2.5 7.5 8 7.5', 'M12 8.5c2-2 6.5-2 8 1c1 4-2.5 7.5-8 7.5'],
@@ -885,7 +886,7 @@ function nameOf(t) { const m = /^(.*?)\s*\(([^()]+)\)\s*(.*)$/.exec(t || ''); re
 function titleKids(t, cls, tag) { const [n, sub] = nameOf(t); return [h(tag || 'div', { class: cls }, n), sub ? h('div', { class: 'subt' }, sub) : null]; }
 function planDay(plan) { return plan.date ? dayWord(plan.date) : ''; }
 function entryMeta(x) { return [x.m != null ? Math.round(x.m) + '′' : '', x.k != null ? deNum(x.k) + ' km' : ''].filter(Boolean).join(' · '); }
-function openEntry(x, iso) { if (x && x.id) openDone(x.id); else showDay(iso); }
+function openEntry(x, iso) { if (x && x.id) openDone(x.id); else if (x && x.tr) routeSheet(x, iso); else showDay(iso); }
 let wkSlide = '';
 function weekNav(d) { const n = Math.max(-26, Math.min(1, homeOff + d)); if (n === homeOff) return; wkSlide = d > 0 ? 'l' : 'r'; homeOff = n; homeDay = null; render(); }
 function weekStrip(wk, sel) {
@@ -974,7 +975,7 @@ function dayBlocks(iso, wk, compact) {
     const sp = SPORT[x.s] ? x.s : 'other', ask = needsRating(x, iso);
     out.push(h('button', { class: 'tile wide donerow', 'aria-label': (x.t || SPORT[sp][1]) + (ask ? ' erledigt, Härte eintragen' : ' erledigt, ansehen'), 'data-vt': x.id ? 'done:' + x.id : null, onclick: () => ask ? rateEntry(x, iso) : openEntry(x, iso) },
       h('span', { class: 'badge-ic sm ' + (sp === 'strength' ? '' : sp) }, icon(typeIcon(x.t, x.s))),
-      h('div', { class: 'grow' }, h('div', {}, x.t || SPORT[sp][1]), h('div', { class: 'small muted' }, entryMeta(x))), ask ? h('span', { class: 'tag ask' }, 'Wie hart?') : null, icon('check', 'okc' + (x.id && just('fin:' + x.id) ? ' pulse' : ''))));
+      h('div', { class: 'grow' }, h('div', {}, x.t || SPORT[sp][1]), h('div', { class: 'small muted' }, entryMeta(x))), routeLine(x.tl, sp), ask ? h('span', { class: 'tag ask' }, 'Wie hart?') : null, icon('check', 'okc' + (x.id && just('fin:' + x.id) ? ' pulse' : ''))));
   });
   if (!out.length && !compact) out.push(h('div', { class: 'hero flat' }, h('span', { class: 'badge-ic other' }, icon('moon')), h('div', { class: 'big muted' }, past ? 'Nichts eingetragen' : 'Frei')));
   return out;
@@ -1924,6 +1925,7 @@ function viewDone() {
     h('div', { class: 'metas' }, chip('clock', ses.duration_min != null ? Math.round(ses.duration_min) + '′' : '–', '', edit), ses.distance_km ? chip(SPORT[sport][0], deNum(ses.distance_km) + ' km', '', edit) : null, chip('bolt', ses.srpe != null ? deNum(ses.srpe) : '–', '', edit),
       (() => { const it = gearById(gearOfSes(ses)); return it ? h('button', { class: 'meta gchipart', 'aria-label': 'Ausrüstung: ' + it.name, onclick: edit }, gearArt(it, 'xs'), it.name) : sport === 'run' && gearItems('run').length && !ses.gear ? chip('shoe', 'Schuh?', 'warnc', edit) : null; })(),
       pain.map(k => chip('pulse', compLabel(k) + ' ' + ses.pain[k], 'warnc', edit)))),
+    (() => { const en = dayEntries(ses.date).find(x => x.id === ses.id); return en && en.tr ? routeCard(en, ses.date) : null; })(),
     ((ses.app && ses.app.highlights) || []).length ? h('div', { class: 'hls' }, ses.app.highlights.map(t => h('div', { class: 'hl' }, h('span', { class: 'hl-ic' }, icon('star')), h('div', { class: 'grow hl-t' }, t)))) : null,
     ses.note ? h('p', { class: 'muted' }, ses.note) : null,
     exs.map(e => h('div', { class: 'pcard' },
@@ -1931,7 +1933,7 @@ function viewDone() {
       h('div', { class: 'tokens' }, e.sets.map((x, i) => h('button', { class: 'tok edit' + (x.set_type === 'warmup' ? ' warm' : ''), 'aria-label': (x.set_type === 'warmup' ? 'Aufwärmsatz' : 'Satz') + ' ' + deNum(x.weight_kg || 0) + ' mal ' + x.reps + ' ändern', onclick: () => setSheet(ses, e, i) },
         x.set_type !== 'warmup' && doneTimed(e) ? (x.weight_kg ? deNum(x.weight_kg) + ' kg · ' : '') + x.reps + ' s' : deNum(x.weight_kg || 0) + ' × ' + x.reps, x.rir_min != null ? h('i', {}, rirText((x.rir_min + x.rir_max) / 2)) : null)),
         h('button', { class: 'tok edit add', 'aria-label': 'Satz ergänzen bei ' + e.exercise, onclick: () => setSheet(ses, e, null) }, '+')))),
-    !exs.length && ses.source === 'checkoff' ? h('div', { class: 'fact soft' }, icon('cloud'), h('span', {}, 'Ohne Aufzeichnung · FIT ergänzt Puls und Zonen')) : null,
+    !exs.length && ses.source === 'checkoff' && !dayEntries(ses.date).some(x => x.id === ses.id && x.f) ? h('div', { class: 'fact soft' }, icon('cloud'), h('span', {}, 'Ohne Aufzeichnung · FIT ergänzt Puls und Zonen')) : null,
     (() => { const f = feedbackFor(ses); return f ? feedbackCard(f) : null; })());
 }
 
@@ -3106,7 +3108,7 @@ function showDay(iso) {
   const ent = dayEntries(iso), exs = exercisesOn(iso), wk = weekItems();
   const planned = wk && iso >= wk.w.from && iso <= wk.w.to ? wk.items.filter(x => !x.done && placeDay(x, wk.today) === dayDiff(wk.w.from, iso)) : [];
   sheet(new Date(iso + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }),
-    ent.map(x => { const sp = SPORT[x.s] || SPORT.other; return h(x.id ? 'button' : 'div', { class: 'dayrow', 'aria-label': x.id ? (x.t || sp[1]) + ' ansehen' : null, onclick: x.id ? () => openDone(x.id) : null }, h('span', { class: 'badge-ic sm ' + (SPORT[x.s] ? x.s : 'other') }, icon(typeIcon(x.t, x.s))), h('div', { class: 'grow' }, x.t || sp[1]),
+    ent.map(x => { const sp = SPORT[x.s] || SPORT.other; return h(x.id || x.tr ? 'button' : 'div', { class: 'dayrow', 'aria-label': x.id ? (x.t || sp[1]) + ' ansehen' : x.tr ? (x.t || sp[1]) + ': Route ansehen' : null, onclick: x.id ? () => openDone(x.id) : x.tr ? () => routeSheet(x, iso) : null }, h('span', { class: 'badge-ic sm ' + (SPORT[x.s] ? x.s : 'other') }, icon(typeIcon(x.t, x.s))), h('div', { class: 'grow' }, x.t || sp[1]), routeLine(x.tl, x.s),
       h('div', { class: 'metas tight' }, x.m != null ? chip('clock', Math.round(x.m) + '′') : null, x.k != null ? chip(null, deNum(x.k) + ' km') : null, x.r != null ? chip('bolt', deNum(x.r)) : null, x.local ? chip('cloud', '', 'warnc') : null), x.id ? icon('note', 'faint') : null); }),
     planned.map(x => h('div', { class: 'dayrow open' }, h('span', { class: 'badge-ic sm other' }, icon(typeIcon(x.label, x.sport))), h('div', { class: 'grow' }, h('div', {}, x.label), x.text && x.text !== x.label ? h('div', { class: 'small muted' }, x.text) : null), x.opt ? h('span', { class: 'tag' }, 'optional') : iso < today() ? h('span', { class: 'tag' }, 'offen') : null)),
     !ent.length && !planned.length ? h('p', { class: 'muted' }, 'Nichts geplant.') : null,
@@ -3256,8 +3258,147 @@ function progSport() {
     zs > 0 ? [h('div', { class: 'kicker sep' }, 'Zonen · 4 Wochen, alle Ausdauer'), h('div', { class: 'zbar' }, z.map((v, i) => v > 0 ? pbar('z' + (i + 1), v / zs * 100) : null)),
       h('div', { class: 'row spread small muted' }, z.map((v, i) => h('span', {}, h('i', { class: 'zdot z' + (i + 1) }), 'Z' + (i + 1) + ' ' + Math.round(v / zs * 100) + ' %')))] : null,
     h('div', { class: 'kicker sep' }, 'Letzte Einheiten'),
-    h('div', { class: 'plist' }, ses.slice(-6).reverse().map(x => h('button', { class: 'prow', onclick: () => openEntry(dayEntries(x.d).find(e => e.s === sport) || {}, x.d) },
-      h('span', { class: 'grow' }, weekday(x.d) + ' ' + shortDate(x.d)), h('span', { class: 'small muted nowrap' }, [x.km ? deNum(Math.round(x.km * 10) / 10) + ' km' : '', x.min ? Math.round(x.min) + '′' : '', run && x.km >= 1 && x.min ? paceText2(x.min / x.km) : '', x.hr ? '♥ ' + x.hr : '', x.w ? x.w + ' W' : ''].filter(Boolean).join(' · ')), icon('right', 'faint')))));
+    h('div', { class: 'plist' }, ses.slice(-6).reverse().map(x => { const en = dayEntries(x.d).find(e => e.s === sport) || {}; return h('button', { class: 'prow', onclick: () => openEntry(en, x.d) },
+      h('span', { class: 'grow' }, weekday(x.d) + ' ' + shortDate(x.d)), h('span', { class: 'small muted nowrap' }, [x.km ? deNum(Math.round(x.km * 10) / 10) + ' km' : '', x.min ? Math.round(x.min) + '′' : '', run && x.km >= 1 && x.min ? paceText2(x.min / x.km) : '', x.hr ? '♥ ' + x.hr : '', x.w ? x.w + ' W' : ''].filter(Boolean).join(' · ')), routeLine(en.tl, sport), icon('right', 'faint')); })));
+}
+// ---------- Route: GPS-Spur auf eigener Karte ----------
+/* Die Spur kommt aus dem Daten-Repo (data/tracks/<tr>.json, scripts/build_tracks.py), die Karte aus map/ in diesem Repo
+   (tools/build_basemap.py): Hamburg und Umgebung als eigene, schlichte Kacheln, ohne Kartendienst. Nur für Strecken
+   außerhalb der Region kommen Kacheln von OpenStreetMap, abgedunkelt. Leaflet (vendor/leaflet) wird erst geladen,
+   wenn eine Karte aufgeht. Die kleine Linie auf den Kacheln (tl) steht schon in data/app.json. */
+const MAP_STYLE = { land: '#0d1013', green: '#101b17', water: '#14232f', road: ['#48525d', '#39424b', '#2c333b', '#242a30', '#1f2429'], base: [2.6, 2, 1.4, 0.9, 0.6] };
+const OSM_CREDIT = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+let leafletReady = null, mapIndexP = null, mapPlacesP = null, routeMaps = [];
+const mapTiles = new Map();
+function decodeInts(s) {           // Zickzack-Varint, je Zeichen 5 Bit plus 63 (wie „Encoded Polyline“)
+  const out = []; let i = 0;
+  while (i < s.length) { let shift = 0, res = 0, b; do { b = s.charCodeAt(i++) - 63; res |= (b & 31) << shift; shift += 5; } while (b >= 32); out.push(res & 1 ? ~(res >> 1) : res >> 1); }
+  return out;
+}
+function decodeLine(s) { const a = decodeInts(s), out = []; let la = 0, lo = 0; for (let i = 0; i + 1 < a.length; i += 2) { la += a[i]; lo += a[i + 1]; out.push([la / 1e5, lo / 1e5]); } return out; }
+function routeLine(tl, sport, cls) {      // kleine Routenlinie aus [x, y, x, y, …] im Feld 0 bis 100
+  if (!tl || tl.length < 4) return null;
+  let d = ''; for (let i = 0; i + 1 < tl.length; i += 2) d += (i ? 'L' : 'M') + tl[i] + ' ' + tl[i + 1];
+  return svg('svg', { viewBox: '-8 -8 116 116', class: 'rline ' + (SPORT[sport] ? sport : 'other') + (cls ? ' ' + cls : ''), 'aria-hidden': 'true' }, svg('path', { d }));
+}
+async function loadTrack(id) {     // Spur aus dem Daten-Repo; die letzten 80 bleiben am Gerät
+  const c = store.get(LS.tracks, {});
+  if (c[id]) return decodeLine(c[id].l);
+  const t = await getJson('data/tracks/' + id + '.json');
+  c[id] = { l: t.line, at: Date.now() };
+  const keys = Object.keys(c).sort((a, b) => c[a].at - c[b].at); while (keys.length > 80) delete c[keys.shift()];
+  try { localStorage.setItem(LS.tracks, JSON.stringify(c)); } catch (e) { /* Speicher voll: dann ohne Merken */ }
+  return decodeLine(t.line);
+}
+function loadLeaflet() {
+  if (!leafletReady) leafletReady = new Promise((ok, fail) => {
+    const css = h('link', { rel: 'stylesheet', href: 'vendor/leaflet/leaflet.css' }), js = h('script', { src: 'vendor/leaflet/leaflet.js' });
+    js.onload = () => ok(window.L); js.onerror = () => { leafletReady = null; css.remove(); js.remove(); fail(new TypeError('Leaflet')); };
+    document.head.append(css, js);
+  });
+  return leafletReady;
+}
+function mapIndex() {              // Stand und Kachelliste der eigenen Karte; ohne sie gibt es nur die Online-Karte
+  if (!mapIndexP) mapIndexP = fetch('map/index.json').then(r => r.ok ? r.json() : null).catch(() => null).then(x => {
+    if (!x || !x.tiles || !x.bbox) { mapIndexP = null; return null; }
+    x.has = {}; for (const z of Object.keys(x.tiles)) x.has[z] = new Set(x.tiles[z]);
+    return x;
+  });
+  return mapIndexP;
+}
+function mapPlaces(idx) { if (!mapPlacesP) mapPlacesP = fetch('map/places.json?v=' + idx.v).then(r => r.ok ? r.json() : null).catch(() => null).then(x => { if (!x) mapPlacesP = null; return x; }); return mapPlacesP; }
+function mapTile(idx, z, x, y) {
+  const k = z + '/' + x + '/' + y;
+  if (!idx.has[z] || !idx.has[z].has(x + '/' + y)) return null;
+  let p = mapTiles.get(k);
+  if (p) { mapTiles.delete(k); mapTiles.set(k, p); return p; }
+  p = fetch('map/' + k + '.json?v=' + idx.v).then(r => r.ok ? r.json() : null).then(t => t ? { g: decodeInts(t.g), w: decodeInts(t.w), l: decodeInts(t.l), r: t.r.map(decodeInts) } : null).catch(() => { mapTiles.delete(k); return null; });
+  mapTiles.set(k, p);
+  if (mapTiles.size > 90) mapTiles.delete(mapTiles.keys().next().value);
+  return p;
+}
+function tracePaths(ctx, a) { for (let i = 0; i < a.length;) { const n = a[i++]; let x = 0, y = 0; for (let k = 0; k < n; k++) { x += a[i++]; y += a[i++]; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); } } }
+function fillAreas(ctx, a) {       // je Fläche: Zahl der Ringe, außen zuerst, Löcher danach
+  for (let i = 0; i < a.length;) {
+    const rings = a[i++]; ctx.beginPath();
+    for (let r = 0; r < rings; r++) { const n = a[i++]; let x = 0, y = 0; for (let k = 0; k < n; k++) { x += a[i++]; y += a[i++]; if (k) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.closePath(); }
+    ctx.fill('evenodd');
+  }
+}
+/* Eine Kachel der Anzeige (c.z, c.x, c.y) aus den gespeicherten Stufen: ab einem Zoom unter der nahen Stufe diese,
+   sonst die Region. Eine gespeicherte Kachel deckt mehrere der Anzeige (hineingezoomt) oder umgekehrt. */
+async function drawMapTile(cv, idx, c, size) {
+  const dpr = Math.min(3, window.devicePixelRatio || 1), ext = idx.extent || 4096, lv = idx.levels, near = lv[lv.length - 1];
+  const z = c.z, lz = z >= near - 1 ? near : lv[0], d = z - lz, parts = [];
+  if (d >= 0) { const sx = c.x >> d, sy = c.y >> d; parts.push([sx, sy, size * (1 << d) / ext, -(c.x - (sx << d)) * size, -(c.y - (sy << d)) * size]); }
+  else { const n = 1 << -d; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) parts.push([(c.x << -d) + i, (c.y << -d) + j, size / n / ext, i * size / n, j * size / n]); }
+  const got = await Promise.all(parts.map(p => mapTile(idx, lz, p[0], p[1])));
+  cv.width = cv.height = Math.round(size * dpr);
+  const ctx = cv.getContext('2d'), grow = Math.pow(1.38, z - 13);
+  const each = (fn) => got.forEach((t, i) => { if (!t) return; const p = parts[i]; ctx.setTransform(dpr * p[2], 0, 0, dpr * p[2], dpr * p[3], dpr * p[4]); fn(t, p[2]); });
+  ctx.fillStyle = MAP_STYLE.land; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.fillStyle = MAP_STYLE.green; each(t => fillAreas(ctx, t.g));
+  ctx.fillStyle = MAP_STYLE.water; each(t => fillAreas(ctx, t.w));
+  ctx.strokeStyle = MAP_STYLE.water; each((t, s) => { ctx.lineWidth = Math.max(0.8, 2.2 * grow) / s; ctx.beginPath(); tracePaths(ctx, t.l); ctx.stroke(); });
+  for (let k = 4; k >= 0; k--) {
+    if ((k === 4 && z < 13) || (k === 3 && z < 12) || (k === 2 && z < 10)) continue;       // Wege, Wohn- und Nebenstraßen erst aus der Nähe
+    ctx.strokeStyle = MAP_STYLE.road[k];
+    each((t, s) => { ctx.lineWidth = Math.max(k < 2 ? 0.9 : 0.5, MAP_STYLE.base[k] * grow) / s; ctx.beginPath(); tracePaths(ctx, t.r[k]); ctx.stroke(); });
+  }
+}
+function ownTiles(L, idx) {
+  const Grid = L.GridLayer.extend({ createTile(c, done) { const cv = document.createElement('canvas'); cv.className = 'leaflet-tile'; drawMapTile(cv, idx, c, 256).then(() => done(null, cv), () => done(null, cv)); return cv; } });
+  return new Grid({ minZoom: 8, maxZoom: 16, keepBuffer: 1, attribution: OSM_CREDIT });
+}
+function mapLabels(L, map, places) {      // wenige Ortsnamen: nach Rang und Zoom, ohne Überlappung
+  const group = L.layerGroup().addTo(map);
+  const draw = () => {
+    group.clearLayers();
+    const z = map.getZoom(), b = map.getBounds(), size = map.getSize(), used = [[size.x - 120, size.y - 22, size.x, size.y]];      // unten rechts steht der Quellenhinweis
+    for (const [la, lo, name, rank] of places) {
+      if (rank === 0 ? z > 11.5 : rank === 1 ? (z < 9 || z > 13.5) : rank === 2 ? z < 12 : z < 11.5) continue;
+      if (!b.contains([la, lo])) continue;
+      const p = map.latLngToContainerPoint([la, lo]), w = name.length * (rank === 0 ? 11.5 : 6.8) + 18, box = [p.x - w / 2, p.y - 10, p.x + w / 2, p.y + 10];
+      if (box[0] < 4 || box[2] > size.x - 4 || box[1] < 2 || box[3] > size.y - 2) continue;      // keine angeschnittenen Namen
+      if (used.some(u => box[0] < u[2] && box[2] > u[0] && box[1] < u[3] && box[3] > u[1])) continue;
+      used.push(box);
+      const el = document.createElement('span'); el.textContent = name;
+      L.marker([la, lo], { icon: L.divIcon({ className: 'maplbl r' + rank, html: el, iconSize: [0, 0] }), interactive: false, keyboard: false }).addTo(group);
+    }
+  };
+  map.on('moveend', draw); draw();
+}
+async function mountRoute(box, x, sport, big) {
+  routeMaps = routeMaps.filter(m => m.getContainer().isConnected || (m.remove(), false));
+  let L, pts, idx;
+  try { [L, pts, idx] = await Promise.all([loadLeaflet(), loadTrack(x.tr), mapIndex()]); }
+  catch (e) { box.classList.add('off'); if (big) toast(e instanceof TypeError ? 'Kein Netz' : 'Route nicht gefunden'); return; }
+  if (!box.isConnected || pts.length < 2) return;
+  const b = idx && idx.bbox, own = !!b && pts.every(p => p[0] >= b[0] && p[0] <= b[2] && p[1] >= b[1] && p[1] <= b[3]);
+  const css = getComputedStyle(document.documentElement), col = (css.getPropertyValue(sport === 'run' ? '--run' : sport === 'ride' ? '--ride' : '--accent') || '#19e0a3').trim();
+  box.replaceChildren(); box.classList.add('live');
+  const map = L.map(box, { zoomControl: false, attributionControl: false, zoomSnap: 0.25, minZoom: own ? 8 : 3, maxZoom: own ? 16 : 18, dragging: big, touchZoom: big, doubleClickZoom: big, scrollWheelZoom: big,
+    boxZoom: false, keyboard: false, bounceAtZoomLimits: false, maxBounds: own ? [[b[0], b[1]], [b[2], b[3]]] : undefined, maxBoundsViscosity: 1 });
+  L.control.attribution({ prefix: false }).addTo(map);
+  if (own) { ownTiles(L, idx).addTo(map); mapPlaces(idx).then(pl => { if (pl && box.isConnected) mapLabels(L, map, pl); }); }
+  else L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, className: 'osmdim', attribution: OSM_CREDIT }).addTo(map);
+  L.polyline(pts, { color: '#06080a', weight: big ? 8 : 7, opacity: 0.55, interactive: false }).addTo(map);
+  const line = L.polyline(pts, { color: col, weight: big ? 4 : 3.5, interactive: false }).addTo(map), pad = big ? [30, 30] : [24, 24];
+  L.circleMarker(pts[pts.length - 1], { radius: 5, color: col, weight: 2.5, fillColor: MAP_STYLE.land, fillOpacity: 1, interactive: false }).addTo(map);
+  L.circleMarker(pts[0], { radius: 5, color: MAP_STYLE.land, weight: 2, fillColor: col, fillOpacity: 1, interactive: false }).addTo(map);
+  map.fitBounds(line.getBounds(), { padding: pad, animate: false });
+  routeMaps.push(map);
+  setTimeout(() => { if (box.isConnected) { map.invalidateSize(false); map.fitBounds(line.getBounds(), { padding: pad, animate: false }); } }, 450);     // das Blatt fährt erst herein
+}
+function routeBox(x, sport, big) { const box = h('div', { class: 'routemap' + (big ? ' big' : '') }, routeLine(x.tl, sport, 'ph')); mountRoute(box, x, sport, big); return box; }
+function routeCard(x, iso) {       // in der Einheit: Karte zum Ansehen, Tipp öffnet sie groß und beweglich
+  return h('div', { class: 'routecard' }, routeBox(x, x.s, false), h('button', { class: 'rhit', 'aria-label': 'Route groß ansehen', onclick: () => routeSheet(x, iso) }, h('span', { class: 'rexp' }, icon('expand'))));
+}
+function routeSheet(x, iso) {
+  const sp = SPORT[x.s] ? x.s : 'other';
+  sheet(x.t || SPORT[sp][1], h('div', { class: 'metas' }, chip('calendar', weekday(iso) + ' ' + shortDate(iso)), x.k != null ? chip('route', deNum(x.k) + ' km') : null, x.m != null ? chip('clock', durText(x.m)) : null,
+    sp === 'run' && x.k >= 1 && x.m ? chip('gauge', paceText2(x.m / x.k) + ' /km') : sp === 'ride' && x.k && x.m ? chip('gauge', deNum(Math.round(x.k / x.m * 600) / 10) + ' km/h') : null), routeBox(x, sp, true));
 }
 // ---------- Ziele: Wege mit Meilensteinen (cockpit/goals aus plans/ziele-<Jahr>.md; Haken setzt das Repo) ----------
 function goalsDoc() { const g = cockpit && cockpit.data && cockpit.data['cockpit/goals']; return g && g.paths && g.paths.length ? g : null; }
