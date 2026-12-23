@@ -866,3 +866,33 @@ body[data-view="year"] { padding-bottom: env(safe-area-inset-bottom); touch-acti
 }
 @keyframes yr-up { from { transform: scaleY(0); } } @keyframes yr-wide { from { transform: scaleX(0); } } @keyframes yr-pop { from { opacity: 0; } }
 @media (max-height: 700px) { .yr-title { font-size: 68px; margin-bottom: 14px; } .yr-num { font-size: 60px; } .yrbars { height: 112px; } .yr-cap { margin-top: 16px; } .yr-facts { margin-top: 16px; } .yr-ic { width: 44px; height: 44px; } .yr-h { font-size: 28px; margin: 12px 0 14px; } .yr-top { gap: 8px; } .yrbody .kicker.sep { margin-top: 12px; } .yr-weeks i { height: 10px; } }
+
+/* Beschwerden: melden, Ampel, Körper zum Antippen */
+.ampel { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: var(--radius); background: var(--card); margin: 12px 0; text-align: left; }
+.panel .ampel { background: var(--card2); }
+.ampel strong { display: block; margin-bottom: 2px; }
+.lamp { width: 12px; height: 12px; border-radius: 50%; background: var(--faint); flex: none; }
+.ampel .lamp { margin-top: 5px; }
+.lamp.watch, .lamp.green, .ampel.green .lamp { background: var(--accent); }
+.lamp.yellow, .ampel.yellow .lamp { background: var(--warn); }
+.lamp.red, .ampel.red .lamp { background: var(--bad); }
+.bpick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 2px; }
+.bpick .bm-fig svg { width: 100%; max-height: min(330px, 44vh); cursor: pointer; touch-action: manipulation; }
+.bpick .bm0 { fill: #2b323a; }
+.bside { fill: var(--muted); font-size: 7px; font-weight: 700; } .bside.end { text-anchor: end; }
+.bdot { fill: var(--faint); } .bdot.watch { fill: var(--accent); } .bdot.active { fill: var(--warn); }
+.bsel { fill: rgba(255, 182, 72, .35); stroke: var(--warn); stroke-width: 1.6; }
+.cname { margin: 8px 0 4px; }
+.cwiz .clab { margin: 18px 0 6px; }
+.cwiz .gchip, .panel .field .gchip { background: var(--card2); height: 40px; border-radius: 20px; }
+.cwiz .gchip.on, .panel .field .gchip.on { background: var(--text); color: var(--bg); }
+.cwiz .gchip.dimc { color: var(--muted); height: 34px; font-size: 13px; }
+.panel .sv { background: var(--card2); color: var(--text); } .panel .sv.on { background: var(--accent); color: var(--accent-ink); }
+.cwiz textarea { margin-top: 18px; }
+.cfoot { display: flex; align-items: center; gap: 10px; margin-top: 18px; } .cfoot .primary { margin-top: 0; }
+.checkrow.flag { background: var(--card2); padding: 13px 14px; font-size: 15px; } .checkrow.flag.on { color: var(--text); }
+.checkrow.flag.on .tick { background: var(--bad); border-color: var(--bad); color: var(--bg); }
+.pnote { margin: 0 auto 10px; display: flex; width: fit-content; }
+.chome { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; margin-top: 10px; }
+.panel .field + .q1row, .panel .chart + .q1row, .panel p + .q1row, .panel .fact + .q1row { margin-top: 20px; }
+.plist + .folds { margin-top: 14px; } .folds + .pill.wide, .plist + .pill.wide { margin-top: 14px; }
