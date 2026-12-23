@@ -2031,6 +2031,7 @@ function goalVal(p, t, from, to) {   // t = Ziellast [kg, Wdh., Sätze] bei Sät
   const a = from > (p.ab || '') ? from : p.ab || '', days = () => allDates().filter(d => d >= a && d <= to), sp = p.typ === 'rad_max' ? 'ride' : 'run';
   if (p.typ === 'satz') return t ? Math.max(0, ...exHistory(p.ex).filter(x => x.d >= a && x.d <= to).map(x => repsAt(x.sets, t))) : 0;
   if (p.typ === 'lauf_max' || p.typ === 'rad_max') return Math.max(0, ...days().map(d => Math.max(0, ...dayEntries(d).filter(x => x.s === sp).map(x => x.k || 0))));
+  if (p.typ === 'summe') return sumAt(p, to, from);
   if (p.typ === 'kraft_serie') { const sn = to >= today() && !from ? serieNow(null) : null; return sn && sn.p === p ? sn.v : p.cur ? p.cur.v || 0 : 0; }
   if (p.typ === 'kraft_anzahl') return days().filter(d => dayEntries(d).some(x => x.s === 'strength')).length;
   if (p.typ === 'ausdauer_stunden') return days().reduce((s, d) => s + dayEntries(d).filter(x => x.s !== 'strength').reduce((q, x) => q + (x.m || 0) / 60, 0), 0);
@@ -2044,13 +2045,43 @@ function goalStep(p, to) {           // nächste Etappe an einem Tag: { m, have,
   return { m, have, need, prev, frac: need > prev ? Math.max(0, Math.min(1, (have - prev) / (need - prev))) : 0, i: main.indexOf(m) + 1, n: main.length };
 }
 function goalUnit(p, v) {
+  if (p.typ === 'summe') return sumText(p, v) + ' ' + (p.q === 'kraft' && Math.round(v) === 1 ? 'Einheit' : p.unit);
   if (p.typ === 'satz') return v + (v === 1 ? ' Wiederholung' : ' Wiederholungen');
   if (/_max$/.test(p.typ)) return deNum(Math.round(v * 10) / 10) + ' km';
   if (p.typ === 'ausdauer_stunden') return v < 1 ? Math.round(v * 60) + '′' : deNum(Math.round(v * 10) / 10) + ' h';
   return Math.round(v) + (p.typ === 'kraft_anzahl' ? (Math.round(v) === 1 ? ' Einheit' : ' Einheiten') : ' ' + p.unit);
 }
-function goalRest(p, st) { if (p.typ === 'messwert') return /test/i.test(st.m.l) ? 'steht noch aus' : 'Ziel ' + deNum(st.need) + ' ' + p.unit; return st.frac >= 0.5 ? 'noch ' + goalUnit(p, st.need - st.have) : (st.have > 0 ? 'schon ' : '') + (p.typ === 'satz' || !(st.have > 0) ? goalUnit(p, st.have).split(' ')[0] + ' von ' + goalUnit(p, st.need) : goalUnit(p, st.have)); }      // anfangs zählt das Geschaffte, kurz vor der Etappe der Rest
-function goalName(p, m) { return p.typ === 'satz' ? p.t.replace(/\s*\d+\s*kg$/, '') + ' ' + m.l : p.typ === 'kraft_anzahl' ? m.l + ' Einheiten' : m.l; }
+function goalRest(p, st) { if (p.typ === 'messwert') return /test/i.test(st.m.l) ? 'steht noch aus' : 'Ziel ' + deNum(st.need) + ' ' + p.unit; if (p.typ === 'summe') return st.need - st.have > 0 && st.have > 0 ? 'noch ' + goalUnit(p, st.need - st.have) : p.ab > today() ? 'ab ' + shortDate(p.ab) : '0 von ' + goalUnit(p, st.need); return st.frac >= 0.5 ? 'noch ' + goalUnit(p, st.need - st.have) : (st.have > 0 ? 'schon ' : '') + (p.typ === 'satz' || !(st.have > 0) ? goalUnit(p, st.have).split(' ')[0] + ' von ' + goalUnit(p, st.need) : goalUnit(p, st.have)); }      // anfangs zählt das Geschaffte, kurz vor der Etappe der Rest
+function goalName(p, m) { if (p.typ === 'summe') return p.way ? m.l : p.q === 'kraft' ? m.l + ' Einheiten' : p.q === 'last' ? m.l + ' bewegt' : p.q === 'uebung' ? m.l + ' Bankdrücken' : m.l + (p.q === 'lauf' ? ' gelaufen' : ' geradelt'); return p.typ === 'satz' ? p.t.replace(/\s*\d+\s*kg$/, '') + ' ' + m.l : p.typ === 'kraft_anzahl' ? m.l + ' Einheiten' : p.typ === 'ausdauer_stunden' ? m.l + ' Ausdauer' : m.l; }
+/* Summen (plans/medaillen.md, „sets“ im Ziele-Dokument): Einheiten, bewegte Last, Kilometer, dazu die Reisen. Der Stand kommt
+   aus dem Repo; was nur das Gerät schon kennt, kommt dazu, und für jeden Tag lässt sich der damalige Stand rechnen. */
+function allPaths() { const g = goalsDoc(); return g ? g.paths.concat(g.sets || []) : []; }
+function sumFmt(v, dec) { return v.toLocaleString('de-DE', { maximumFractionDigits: dec, minimumFractionDigits: 0 }); }
+function sumText(p, v) { return sumFmt(v, p.q === 'kraft' ? 0 : p.unit === 't' ? (v < 1000 ? 1 : 0) : v < 100 ? 1 : 0); }
+let sumMemo = { m: {} };
+function sumIdx(p) {                 // Beiträge je Tag: h mit dem Gerät, r nur aus dem Repo
+  const raw = (localStorage.getItem(LS.sessions) || '') + '|' + (localStorage.getItem(LS.gone) || ''); if (sumMemo.a !== appdata || sumMemo.raw !== raw) sumMemo = { a: appdata, raw, m: {} };
+  const key = p.q + '|' + (p.ex || ''); if (sumMemo.m[key]) return sumMemo.m[key];
+  const h = new Map(), r = new Map(), add = (m, d, v) => { if (v) m.set(d, (m.get(d) || 0) + v); }, days = (appdata && appdata.days) || {}, loc = localSessions();
+  if (p.q === 'last' || p.q === 'uebung') {
+    const t = (sets) => sets.reduce((a, x) => a + (x[0] || 0) * (x[1] || 0), 0) / 1000, ex = (appdata && appdata.exercises) || {}, mine = new Set(loc.flatMap(q => (q.exercises || []).map(e => e.exercise)));
+    for (const n of new Set([...Object.keys(ex), ...mine])) { if ((p.q === 'uebung' && n !== p.ex) || /plank|hold|wall sit|halten/i.test(n)) continue;
+      const rs = (ex[n] && ex[n].s) || []; rs.forEach(x => add(r, x.d, t(x.sets))); (mine.has(n) ? exHistory(n) : rs).forEach(x => add(h, x.d, t(x.sets))); }
+  } else {
+    const sp = p.q === 'kraft' ? 'strength' : p.q === 'lauf' ? 'run' : 'ride', val = (es) => p.q === 'kraft' ? (es.some(x => x.s === sp) ? 1 : 0) : es.reduce((a, x) => a + (x.s === sp ? x.k || 0 : 0), 0), own = new Set(loc.map(q => q.date).concat(goneList().map(q => q.date)));
+    for (const d in days) { add(r, d, val(days[d])); if (!own.has(d)) add(h, d, val(days[d])); } own.forEach(d => add(h, d, val(dayEntries(d))));
+  }
+  return (sumMemo.m[key] = { h: [...h].sort((a, b) => a[0] < b[0] ? -1 : 1), r: [...r] });
+}
+function sumAt(p, to, from) {
+  const x = sumIdx(p), a = p.ab || '', z = p.to || '9', sum = (l, lo, hi) => l.reduce((q, [d, v]) => q + (d >= lo && d <= hi ? v : 0), 0);
+  if (from && from > a) return sum(x.h, from, to < z ? to : z);
+  return Math.max(0, ((p.cur && p.cur.v) || 0) - sum(x.r, a, z) + sum(x.h, a, to < z ? to : z));
+}
+function sumsFor(x) {                // die Summen, zu denen eine Einheit beiträgt; Reise zuerst
+  const g = goalsDoc(), q = x.sport === 'strength' ? ['kraft', 'last', 'uebung'] : x.sport === 'run' ? ['lauf'] : x.sport === 'ride' ? ['rad'] : [];
+  return ((g && g.sets) || []).filter(p => !p.arch && q.includes(p.q) && (p.q !== 'uebung' || (x.names || []).includes(p.ex)) && x.date >= (p.ab || '') && x.date <= (p.to || '9')).sort((a, b) => (b.way ? 1 : 0) - (a.way ? 1 : 0));
+}
 function linkPaths(x) {              // x: { sport, date, names, km, label, kind } → der Weg, auf den die Einheit vor allem einzahlt
   const g = goalsDoc(); if (!g) return [];
   const ps = g.paths.filter(p => x.date >= (p.ab || '')), of = (t) => ps.find(p => p.typ === t), out = [];
@@ -2069,7 +2100,7 @@ function goalRing(o) {               // o: frac, from (wächst von dort), ghost 
   return h('span', { class: 'gring goalring ' + (o.cls || '') }, svg('svg', { viewBox: '0 0 56 56', 'aria-hidden': 'true' }, svg('circle', { cx: 28, cy: 28, r: R, class: 'track' }),
     o.ghost > o.frac ? svg('circle', { cx: 28, cy: 28, r: R, class: 'ghost', 'stroke-dasharray': C.toFixed(1), 'stroke-dashoffset': off(o.ghost), transform: 'rotate(-90 28 28)' }) : null, arc), h('span', { class: 'gr-in' }, o.text));
 }
-function ringText(p, st) { return p.typ === 'satz' || p.typ === 'kraft_anzahl' ? String(st.have) : /_max$/.test(p.typ) ? deNum(Math.round(st.have * 10) / 10) : p.typ === 'ausdauer_stunden' ? String(Math.round(st.have)) : icon(p.icon); }
+function ringText(p, st) { if (p.typ === 'summe') return st.have < 9999 ? String(Math.round(st.have)) : icon(p.icon); return p.typ === 'satz' || p.typ === 'kraft_anzahl' ? String(st.have) : /_max$/.test(p.typ) ? deNum(Math.round(st.have * 10) / 10) : p.typ === 'ausdauer_stunden' ? String(Math.round(st.have)) : icon(p.icon); }
 function linkRow(p, st, sub, o) {
   o = o || {};
   return h('button', { class: 'glink', 'aria-label': goalName(p, st.m) + ', ' + (typeof sub === 'string' ? sub : goalRest(p, st)) + ', zum Ziel', onclick: () => goGoal(p.id) },
@@ -2086,8 +2117,9 @@ function weekRow(sport, date, before) {      // die Woche: Punkte füllen sich
 }
 function linkBox(rows, title) { rows = rows.filter(Boolean); return rows.length ? h('div', { class: 'glinks' }, h('div', { class: 'kicker' }, title || 'Zahlt ein auf'), rows) : null; }
 function linksPlanned(x) {           // vor der Einheit: Stand heute und was heute möglich ist (heller Bogen)
-  const to = today(), rows = linkPaths(Object.assign({}, x, { date: x.date > to ? x.date : to })).map(p => {
+  const to = today(), at = Object.assign({}, x, { date: x.date > to ? x.date : to }), rows = linkPaths(at).concat(sumsFor(at)).map(p => {
     const st = goalStep(p, to); if (!st) return null; let pot = null;
+    if (p.typ === 'summe') { const e = p.q === 'uebung' && (x.ex || []).find(q => resolveName(q.n).name === p.ex), r = e && planReps(e), kg = e && parseFloat(String(e.load || '').replace(',', '.')); pot = st.have + (p.q === 'kraft' ? 1 : r && kg ? (e.nsets || 0) * r.lo * kg / 1000 : x.km || 0); if (p.q === 'last' || pot < st.need) return null; }      // Summen nur zeigen, wenn die Stufe heute fällt
     if (p.typ === 'satz' && x.ex) { const e = x.ex.find(q => resolveName(q.n).name === p.ex), r = e && planReps(e), kg = e && parseFloat(String(e.load || '').replace(',', '.')); if (r && kg >= st.m.s[0]) pot = Math.min(e.nsets || 0, st.m.s[2]) * Math.min(r.hi, st.m.s[1]); }
     else if (/_max$/.test(p.typ) && x.km) pot = x.km; else if (p.typ === 'kraft_anzahl') pot = st.have + 1; else if (p.typ === 'ausdauer_stunden' && x.min) pot = st.have + x.min / 60;
     const g = pot != null && st.need > st.prev ? Math.max(st.frac, Math.min(1, (pot - st.prev) / (st.need - st.prev))) : 0, can = pot != null && pot >= st.need - 1e-6;
@@ -2095,9 +2127,10 @@ function linksPlanned(x) {           // vor der Einheit: Stand heute und was heu
   return linkBox(rows.concat(weekRow(x.sport, x.date)));
 }
 function linksDone(x, grow) {        // nach der Einheit: der Ring wächst um das, was sie gebracht hat
-  const prev = addDays(x.date, -1), rows = linkPaths(x).map((p, i) => {
+  const prev = addDays(x.date, -1), rows = linkPaths(x).concat(sumsFor(x)).map((p, i) => {
     const a = goalStep(p, prev), b = goalStep(p, x.date); if (!a) return null;
-    const hit = !b || b.m !== a.m, st = hit ? Object.assign({}, a, { have: Math.max(a.need, goalVal(p, a.m.s, '', x.date)), frac: 1 }) : b, d = st.have - a.have;
+    const hit = !b || b.m !== a.m; if (p.typ === 'summe' && !p.way && !hit) return null;
+    const st = hit ? Object.assign({}, a, { have: Math.max(a.need, goalVal(p, a.m.s, '', x.date)), frac: 1 }) : b, d = st.have - a.have;
     const best = p.typ === 'satz' ? repsAt((exHistory(p.ex).find(q => q.d === x.date) || { sets: [] }).sets, a.m.s) : null;
     const sub = hit ? h('span', { class: 'okt' }, 'Etappe erreicht') : d > 0.04 ? [h('strong', { class: 'okt' }, '+' + goalUnit(p, d)), ' · ' + (st.frac >= 0.5 ? 'noch ' + (p.typ === 'satz' || p.typ === 'kraft_anzahl' ? st.need - st.have : goalUnit(p, st.need - st.have)) : goalRest(p, st))] : p.typ === 'satz' ? (best ? 'heute ' + best + ' von ' + st.need : goalRest(p, st)) : x.km && /_max$/.test(p.typ) ? 'heute ' + deNum(Math.round(x.km * 10) / 10) + ' km' : goalRest(p, st);
     return linkRow(p, st, sub, { from: grow ? a.frac : null, delay: i * 180, end: hit ? medalPic(p, a.m, 44) : null }); });
@@ -2124,15 +2157,22 @@ function weekSteps() {
    ihn direkt nach der Einheit selbst erkennt; der eigene Eintrag gilt, bis das Repo nachgerechnet hat. */
 const M_COL = { bench: [12, 190, 138], row: [14, 150, 170], bss: [120, 170, 30], hm: [255, 104, 38], ftp: [36, 112, 255], sst: [96, 78, 240], ride: [20, 150, 225], kraft: [30, 165, 110], serie: [255, 140, 24], ausdauer: [226, 40, 72] };
 const M_FORM = { satz: ['hex', 'knurl'], lauf_max: ['round', 'track'], rad_max: ['gear', 'spokes'], messwert: ['gear', 'rosette'], kraft_anzahl: ['petal', 'knurl'], kraft_serie: ['petal', 'rosette'], ausdauer_stunden: ['round', 'pulse'] };
+/* Summen haben ein eigenes Aussehen: Gesamt in Kupfer auf dunkler Emaille, Jahr in Silber; die letzte Stufe ist Gold. */
+const M_SUM = { kraft: ['round', 'rosette', [26, 30, 38], [18, 118, 84]], last: ['round', 'knurl', [26, 30, 38], [128, 26, 44]], uebung: ['hex', 'knurl', [16, 60, 52], [12, 150, 112]], lauf: ['round', 'track', [70, 30, 22], [200, 60, 25]], rad: ['gear', 'track', [18, 38, 84], [24, 84, 205]] };
+function medalLook(p, m) {
+  const f = M_SUM[p.q]; if (p.typ !== 'summe' || !f) return { shape: (M_FORM[p.typ] || ['round'])[0], pat: p.id === 'ftp' ? 'pulse' : (M_FORM[p.typ] || [0, 'spokes'])[1], tone: m.g ? 'gold' : m.st ? 'iris' : 'steel', color: m.st ? [24, 28, 40] : M_COL[p.id] || [25, 200, 150], glow: m.st ? [150, 160, 255] : M_COL[p.id] || [25, 224, 163] };
+  if (p.grp === 'jahr') { const c = p.q === 'rad' ? [36, 112, 255] : [255, 104, 38]; return { shape: f[0], pat: 'spokes', tone: m.g ? 'gold' : m.st ? 'iris' : 'steel', color: m.st ? [24, 28, 40] : c, glow: m.st ? [150, 160, 255] : c }; }
+  return { shape: f[0], pat: f[1], tone: m.g ? 'gold' : 'copper', color: m.g ? f[3] : f[2], glow: m.g ? f[3] : [226, 138, 92] };
+}
 function medalKey(p, m) { return p.id + '|' + m.l; }
 function medalBook() { return store.get(LS.medals, null); }
 function medalDate(p, m) { if (m.done) return m.done; const e = (medalBook() || {})[medalKey(p, m)]; return e && e.d && e.at > genOf(cockpit) - 36e5 ? e.d : null; }
 function medalSpec(p, m, mini) {
-  const f = M_FORM[p.typ] || ['round', 'spokes'], d = medalDate(p, m), main = p.ms.filter(x => !x.st), l = m.l; let big = l, small = '';
-  if (p.typ === 'satz') { small = 'KG'; if (mini) big = deNum(m.s[0]); } else if (/_max$/.test(p.typ)) { big = deNum(m.v); small = 'KM'; } else if (p.typ === 'kraft_anzahl') { big = String(m.v); small = 'EINHEITEN'; } else if (p.typ === 'kraft_serie') { big = String(m.v); small = 'WOCHEN'; } else if (p.typ === 'ausdauer_stunden') { big = String(m.v); small = 'STUNDEN'; }
+  const f = medalLook(p, m), d = medalDate(p, m), main = p.ms.filter(x => !x.st), l = m.l; let big = l, small = '';
+  if (p.typ === 'summe') { big = String(m.v); small = p.way ? l.toUpperCase() : p.q === 'kraft' ? 'EINHEITEN' : p.unit === 't' ? 'TONNEN' : 'KM' + (p.year ? ' ' + p.year : ''); } else if (p.typ === 'satz') { small = 'KG'; if (mini) big = deNum(m.s[0]); } else if (/_max$/.test(p.typ)) { big = deNum(m.v); small = 'KM'; } else if (p.typ === 'kraft_anzahl') { big = String(m.v); small = 'EINHEITEN'; } else if (p.typ === 'kraft_serie') { big = String(m.v); small = 'WOCHEN'; } else if (p.typ === 'ausdauer_stunden') { big = String(m.v); small = 'STUNDEN'; }
   else if (/test/i.test(l)) { big = 'FTP'; small = 'TEST'; } else if (p.unit === 'W') { big = String(m.v); small = 'WATT'; } else { const q = /^(.*?)\s*min\b/.exec(l); big = q ? q[1].replace(/^1 × /, '') : l; small = 'MINUTEN'; }
   const long = (x) => new Date(x + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
-  return { key: medalKey(p, m) + '|' + (d || '-') + (mini ? '|m' : ''), mini, shape: f[0], pat: p.id === 'ftp' ? 'pulse' : f[1], tone: m.g ? 'gold' : m.st ? 'iris' : 'steel', color: m.st ? [24, 28, 40] : M_COL[p.id] || [25, 200, 150], icon: ICONS[p.icon] || ICONS.target, big, small,
+  return { key: medalKey(p, m) + '|' + (d || '-') + (mini ? '|m' : ''), mini, shape: f.shape, pat: f.pat, tone: f.tone, color: f.color, icon: ICONS[p.icon] || ICONS.target, big, small,
     pip: m.st ? null : [main.indexOf(m) + 1, main.length], locked: !d, back: [p.t.replace(/\s*\d+\s*kg$/, ''), l, d ? long(d) : m.by ? 'bis ' + long(m.by) : '', d && p.start && p.start[1] && !m.s ? 'von ' + deNum(p.start[1]) + ' ' + p.unit : ''] };
 }
 const medalJobs = []; let medalBusy = false, medalEye = null;
@@ -2147,26 +2187,71 @@ function medalPic(p, m, size, lit) {     // stehendes Bild; lit: als verdient ze
   c._spec = s; if (medalEye) setTimeout(() => medalEye.observe(c), 0); else setTimeout(() => { medalJobs.push({ c, s }); if (!medalBusy) medalWork(); }, 0);
   return c;
 }
-function medalAll() { const g = goalsDoc(); return g ? g.paths.flatMap(p => p.ms.map(m => ({ p, m, d: medalDate(p, m) }))) : []; }
+function medalAll() { return allPaths().flatMap(p => p.ms.map(m => ({ p, m, d: medalDate(p, m) }))); }
 function openMedals() { prog = { lvl: 'medals', g: '', sport: prog.sport }; render(); window.scrollTo(0, 0); }
 function medalTile() {
   const all = medalAll(); if (!all.length) return null;
   const got = all.filter(x => x.d).sort((a, b) => a.d < b.d ? 1 : -1), next = all.filter(x => !x.d && !x.m.st && x.p.ms.find(m => !medalDate(x.p, m)) === x.m && x.m.by).sort((a, b) => a.m.by < b.m.by ? -1 : 1);
-  return h('button', { class: 'ptile mtile', 'aria-label': 'Medaillen: ' + got.length + ' von ' + all.filter(x => !x.m.st).length, onclick: openMedals }, h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, 'Medaillen'), h('div', { class: 'pt-v' }, String(got.length), h('span', { class: 'tc-u' }, 'von ' + all.filter(x => !x.m.st).length))),
+  return h('button', { class: 'ptile mtile', 'aria-label': 'Medaillen: ' + got.length + ' verdient', onclick: openMedals }, h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, 'Medaillen'), h('div', { class: 'pt-v' }, String(got.length), h('span', { class: 'tc-u' }, 'verdient'))),
     h('span', { class: 'mstack' }, got.concat(next).slice(0, 3).map(x => medalPic(x.p, x.m, 58))), icon('right', 'faint'));
 }
+function medalName(p) { return p.way ? '→ ' + p.way[p.way.length - 1].l : p.t.replace(/ gesamt$/, '').replace(/\s*\d+\s*kg$/, ''); }
+let medalMore = false;
 function progMedals() {
   const g = goalsDoc(); if (!g) { prog.lvl = 'hub'; return progHub(); }
-  const all = medalAll(), got = all.filter(x => x.d).sort((a, b) => a.d < b.d ? 1 : -1), cell = (x, size) => h('button', { class: 'mcell' + (x.d ? '' : ' off'), 'aria-label': x.p.t + ' ' + x.m.l + (x.d ? ', erreicht am ' + shortDate(x.d) : ', noch offen'), onclick: () => medalSheet(x.p, x.m) }, medalPic(x.p, x.m, size), h('span', { class: 'mc-l' }, x.m.l), h('span', { class: 'small ' + (x.d ? 'okt' : 'muted') }, x.d ? shortDate(x.d) : x.m.by ? shortDate(x.m.by) : ''));
-  return h('div', { class: 'page' }, h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; render(); }, 'bare'), h('h1', { class: 'exname grow' }, 'Medaillen'), h('span', { class: 'meta' }, icon('trophy'), got.length + '/' + all.filter(x => !x.m.st).length)),
-    got.length ? [h('div', { class: 'kicker sep' }, 'Verdient'), h('div', { class: 'mgrid big' }, got.map(x => cell(x, 148)))] : null,
-    g.paths.map(p => { const open = all.filter(x => x.p === p && !x.d); return open.length ? [h('div', { class: 'kicker sep' }, p.t), h('div', { class: 'mgrid' }, open.map(x => cell(x, 96)))] : null; }));
+  const got = medalAll().filter(x => x.d).sort((a, b) => a.d < b.d ? 1 : -1), few = got.length < 3, max = medalMore ? got.length : 9, grp = (p) => p.grp || (/^(kraft_anzahl|ausdauer_stunden)$/.test(p.typ) ? 'jahr' : 'ziel');
+  const cell = (x, size, foot) => h('button', { class: 'mcell' + (x.d ? '' : ' off'), 'aria-label': medalName(x.p) + ' ' + x.m.l + (x.d ? ', erreicht am ' + shortDate(x.d) : ', noch offen'), onclick: () => medalSheet(x.p, x.m) }, medalPic(x.p, x.m, size), h('span', { class: 'mc-l' }, x.m.l), h('span', { class: 'small muted mc-n' }, medalName(x.p).replace(/ \d{4}$/, x.d ? '$&' : '')), foot);
+  const open = (id) => allPaths().filter(p => !p.arch && grp(p) === id).map(p => { const m = p.ms.find(q => !medalDate(p, q)); if (!m) return null; const st = p.typ === 'messwert' ? null : goalStep(p, today());      // je Reihe nur die nächste Stufe
+    return cell({ p, m }, 96, st && st.m === m ? h('span', { class: 'gbar mbar' }, pbar('gbar-f ' + goalCls(p), st.frac * 100)) : null); }).filter(Boolean);
+  const sec = (t, cells) => cells.length ? [h('div', { class: 'kicker sep' }, t), h('div', { class: 'mgrid' }, cells)] : null;
+  return h('div', { class: 'page' }, h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; render(); }, 'bare'), h('h1', { class: 'exname grow' }, 'Medaillen'), h('span', { class: 'meta' }, icon('trophy'), String(got.length))),
+    got.length ? [h('div', { class: 'kicker sep' }, 'Verdient'), h('div', { class: 'mgrid' + (few ? ' big' : '') }, got.slice(0, max).map(x => cell(x, few ? 148 : 108, h('span', { class: 'small okt' }, shortDate(x.d) + (x.d.slice(0, 4) === today().slice(0, 4) ? '' : x.d.slice(2, 4)))))),
+      got.length > max ? h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => { medalMore = true; render(); } }, 'Alle ' + got.length)) : null] : null,
+    sec('Gesamt', open('ges')), sec('Jahr ' + g.year, open('jahr')), sec('Ziele', open('ziel')));
+}
+
+// ---------- Reise: Summe der Kilometer als Strecke auf der Karte ----------
+/* Orte und Kilometer kommen aus plans/medaillen.md (`way`), die Umrisse aus land.json (Natural Earth, tools/build_land.mjs).
+   Mercator, Großkreis zwischen den Orten; gelaufen durchgezogen, offen gepunktet. */
+let landP = null;
+function landData() { return landP || (landP = fetch('land.json').then(r => r.json()).catch(() => { landP = null; return null; })); }
+function tripMap(p, maxH) {
+  const way = p.way, W = 340, rd = Math.PI / 180, my = (la) => -Math.log(Math.tan(Math.PI / 4 + la * rd / 2)), xs = way.map(w => w.p[1] * rd), ys = way.map(w => my(w.p[0])), lim = (f, a) => f(...a);
+  const bw = Math.max(0.02, lim(Math.max, xs) - lim(Math.min, xs)), bh = Math.max(0.02, lim(Math.max, ys) - lim(Math.min, ys)), H = Math.round(Math.max(230, Math.min(maxH || 430, bh / bw * (W - 150) + 64))), k = Math.min((W - 150) / bw, (H - 64) / bh), cx = (lim(Math.max, xs) + lim(Math.min, xs)) / 2, cy = (lim(Math.max, ys) + lim(Math.min, ys)) / 2;
+  const X = (lo) => W / 2 + (lo * rd - cx) * k, Y = (la) => H / 2 + (my(la) - cy) * k, have = goalVal(p, null, '', today()), f1 = (n) => n.toFixed(1);
+  const vec = (q) => [Math.cos(q[0] * rd) * Math.cos(q[1] * rd), Math.cos(q[0] * rd) * Math.sin(q[1] * rd), Math.sin(q[0] * rd)];
+  const mid = (a, b, f) => { const u = vec(a), v = vec(b), w = Math.acos(Math.min(1, u[0] * v[0] + u[1] * v[1] + u[2] * v[2])) || 1e-9, s1 = Math.sin((1 - f) * w) / Math.sin(w), s2 = Math.sin(f * w) / Math.sin(w), q = u.map((n, i) => n * s1 + v[i] * s2); return [Math.asin(q[2]) / rd, Math.atan2(q[1], q[0]) / rd]; };
+  const pts = []; for (let i = 1; i < way.length; i++) for (let j = i > 1 ? 1 : 0; j <= 20; j++) pts.push({ v: way[i - 1].v + (way[i].v - way[i - 1].v) * j / 20, p: mid(way[i - 1].p, way[i].p, j / 20) });
+  const n = pts.findIndex(q => q.v > have), done = n < 0 ? pts.slice() : pts.slice(0, n); let me = pts[pts.length - 1].p;
+  if (n > 0) { const a = pts[n - 1], b = pts[n]; me = mid(a.p, b.p, (have - a.v) / ((b.v - a.v) || 1)); done.push({ p: me }); } else if (n === 0) me = pts[0].p;
+  const d = (l) => l.map((q, i) => (i ? 'L' : 'M') + f1(X(q.p[1])) + ' ' + f1(Y(q.p[0]))).join(''), c = goalCls(p), land = svg('g', { class: 'tm-land' });
+  const side = way.map((w, i) => { const nb = [way[i - 1], way[i + 1]].filter(Boolean), m = nb.reduce((a, q) => a + X(q.p[1]), 0) / nb.length, r = m <= X(w.p[1]) + 1; return r && X(w.p[1]) + 12 + w.l.length * 6.6 > W ? false : !r && X(w.p[1]) - 12 - w.l.length * 6.6 < 0 ? true : r; });
+  const mx = X(me[1]), mY = Y(me[0]), near = way.map((w, i) => ({ i, q: Math.abs(Y(w.p[0]) - mY) })).sort((a, b) => a.q - b.q)[0], right = near.q < 22 ? !side[near.i] : true, kmT = sumText(p, have) + ' km';
+  const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'tripmap ' + c, role: 'img', 'aria-label': p.t + ': ' + kmT + ' von ' + sumFmt(way[way.length - 1].v, 0) + ' km' }, land,
+    svg('path', { d: d(pts), class: 'tm-way' }), done.length > 1 ? [svg('path', { d: d(done), class: 'tm-glow' }), svg('path', { d: d(done), class: 'tm-done', pathLength: 1 })] : null,
+    way.map((w, i) => { const x = X(w.p[1]), y = Y(w.p[0]), on = have >= w.v, big = !i || w.m; return svg('g', { class: 'tm-c' + (on ? ' on' : '') + (big ? '' : ' via') }, svg('circle', { cx: f1(x), cy: f1(y), r: big ? 4 : 2.2 }), svg('text', { x: f1(x + (side[i] ? 9 : -9)), y: f1(y + 4), 'text-anchor': side[i] ? 'start' : 'end' }, w.l)); }),
+    svg('g', { class: 'tm-me' }, svg('circle', { cx: f1(mx), cy: f1(mY), r: 6, class: 'tm-ping' }), svg('circle', { cx: f1(mx), cy: f1(mY), r: 5.5, class: 'tm-dot' }), svg('text', { x: f1(mx + (right ? 11 : -11)), y: f1(mY + 4.5), 'text-anchor': right ? 'start' : 'end' }, kmT)));
+  landData().then(g => { if (!g) return; const trace = (str, close) => { const a = decodeInts(str); let la = 0, lo = 0, out = '', px = 1e9, py = 1e9, x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (let i = 0; i + 1 < a.length; i += 2) { la += a[i]; lo += a[i + 1]; const x = X(lo / 100), y = Y(la / 100); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); if (Math.abs(x - px) + Math.abs(y - py) < 0.7 && i + 3 < a.length) continue; out += (out ? 'L' : 'M') + f1(x) + ' ' + f1(y); px = x; py = y; }
+      return x1 < 0 || x0 > W || y1 < 0 || y0 > H ? '' : out + (close ? 'Z' : ''); };
+    land.append(svg('path', { d: g.land.map(l => trace(l, true)).join(''), class: 'tm-l', 'fill-rule': 'evenodd' }), svg('path', { d: g.rand.map(l => trace(l)).join(''), class: 'tm-b' })); });
+  return el;
+}
+function sumChart(p) {               // Summe über die Zeit, die nächste Stufe als Linie
+  const l = sumIdx(p).h.filter(x => x[0] >= (p.ab || '') && x[0] <= (p.to || '9')), now = goalVal(p, null, '', today()), st = goalStep(p, today()); if (l.length < 2) return null;
+  const W = 320, H = 150, L = 12, R = 14, T = 20, B = 22, ts = (d) => Date.parse(d + 'T12:00'), t0 = ts(l[0][0]), t1 = Math.max(ts(today()), t0 + 864e5), hi = Math.max(now, st ? st.need : 0) * 1.02, x = (d) => f(L + (ts(d) - t0) / (t1 - t0) * (W - L - R)), y = (v) => f(T + (1 - v / hi) * (H - T - B)), f = (n) => n.toFixed(1);
+  let sum = now - l.reduce((a, q) => a + q[1], 0); const line = l.map(([d, v]) => { sum += v; return x(d) + ',' + y(sum); });
+  return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart goal', role: 'img', 'aria-label': goalUnit(p, now) + ' seit ' + shortDate(l[0][0]) },
+    st ? [svg('line', { x1: L, x2: W - R, y1: y(st.need), y2: y(st.need), class: 'grid' }), svg('text', { x: W - R, y: +y(st.need) - 5, class: 'lbl end hi' }, st.m.l)] : null,
+    svg('polyline', { points: line.concat(x(today()) + ',' + y(now)).join(' '), class: 'line ' + goalCls(p) }), svg('circle', { cx: x(today()), cy: y(now), r: 4.5, class: 'pt last ' + goalCls(p) }),
+    svg('text', { x: L, y: H - 4, class: 'lbl' }, shortDate(l[0][0])), svg('text', { x: W - R, y: H - 4, class: 'lbl end' }, 'heute'));
 }
 let medalLive = null;
 function medalSheet(p, m) {
-  const d = medalDate(p, m), px = Math.round(260 * Math.min(2, window.devicePixelRatio || 2)), c = document.createElement('canvas'), st = d ? null : goalStep(p, today()), mine = st && st.m === m; c.width = c.height = px; c.className = 'medal live'; c.style.width = c.style.height = '260px'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Medaille ' + p.t + ' ' + m.l + ', ziehen dreht, antippen wendet');
-  sheet(p.t, h('div', { class: 'mshow' }, c), h('div', { class: 'center' }, h('div', { class: 'ms-t' }, m.l), h('div', { class: 'muted small' }, d ? 'erreicht am ' + shortDate(d) + d.slice(0, 4) : m.by ? 'geplant bis ' + shortDate(m.by) + m.by.slice(0, 4) : '')),
-    mine ? h('div', { class: 'glinks bare' }, linkRow(p, st, goalRest(p, st))) : null, m.h ? h('p', { class: 'small muted center' }, m.h) : null, view === 'exercises' && prog.lvl === 'goal' ? null : h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => goGoal(p.id) }, icon('target'), 'Zum Ziel')));
+  const d = medalDate(p, m), S = p.way ? 210 : 260, px = Math.round(S * Math.min(2, window.devicePixelRatio || 2)), c = document.createElement('canvas'), st = d ? null : goalStep(p, today()), mine = st && st.m === m; c.width = c.height = px; c.className = 'medal live'; c.style.width = c.style.height = S + 'px'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Medaille ' + p.t + ' ' + m.l + ', ziehen dreht, antippen wendet');
+  sheet(p.t, h('div', { class: 'mshow' }, c), h('div', { class: 'center' }, h('div', { class: 'ms-t' }, m.l), h('div', { class: 'muted small' }, (p.way ? sumFmt(m.v, 0) + ' km' + (d ? ' · ' : '') : '') + (d ? 'erreicht am ' + shortDate(d) + d.slice(0, 4) : m.by ? 'geplant bis ' + shortDate(m.by) + m.by.slice(0, 4) : ''))),
+    p.way ? tripMap(p) : null,
+    mine ? h('div', { class: 'glinks bare' }, linkRow(p, st, goalRest(p, st))) : null, m.h ? h('p', { class: 'small muted center' }, m.h) : null, view === 'exercises' && prog.lvl === 'goal' ? null : h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => goGoal(p.id) }, icon(p.typ === 'summe' ? 'trophy' : 'target'), p.typ === 'summe' ? 'Alle Stufen' : 'Zum Ziel')));
   if (medalLive) medalLive.stop(); medalLive = Medal.live(c, medalSpec(p, m), { still: !motionOn() });
 }
 
@@ -2176,8 +2261,8 @@ function medalSheet(p, m) {
 function newHits(ses) {              // Etappen, die genau diese Einheit erreicht hat
   const g = goalsDoc(); if (!g) return [];
   const prev = addDays(ses.date, -1), sn = serieNow(null), out = [];
-  for (const p of g.paths) for (const m of p.ms) { if (medalDate(p, m)) continue;
-    const hit = p.typ === 'kraft_serie' ? sn && sn.p === p && ses.date >= mondayOf(today()) && sn.ok && sn.v >= m.v && p.cur.v < m.v : ses.date >= (p.ab || '') && goalHit(p, m, ses.date) && !goalHit(p, m, prev);
+  for (const p of allPaths()) for (const m of p.arch ? [] : p.ms) { if (medalDate(p, m)) continue;
+    const hit = p.typ === 'kraft_serie' ? sn && sn.p === p && ses.date >= mondayOf(today()) && sn.ok && sn.v >= m.v && p.cur.v < m.v : ses.date >= (p.ab || '') && ses.date <= (p.to || '9') && goalHit(p, m, ses.date) && !goalHit(p, m, prev);
     if (hit) out.push({ p, m, d: ses.date }); }
   return out;
 }
@@ -2186,6 +2271,8 @@ function medalInbox() {              // Haken aus dem Repo, die hier noch nicht 
   const g = goalsDoc(); if (!g || active || view !== 'home' || !document.getElementById('sheet').hidden || document.getElementById('stage')) return;
   const b = medalBook(), all = medalAll().filter(x => x.m.done).map(x => ({ p: x.p, m: x.m, d: x.m.done }));
   if (!b) { store.set(LS.medals, {}); medalSeen(all); return; }        // erster Start: Altes gilt als gesehen
+  if (all.some(x => x.p.grp) && !Object.keys(b).some(k => /^[gj]-/.test(k))) {      // die Summen sind neu: die jüngste Medaille feiern, danach die Sammlung zeigen
+    const sums = all.filter(x => x.p.grp).sort((x, y) => x.d < y.d ? 1 : -1); medalSeen(sums); celebrate(sums.slice(0, 1), () => { view = 'exercises'; openMedals(); }); return; }
   const fresh = all.filter(x => { const e = b[medalKey(x.p, x.m)]; return !e || e.d < addDays(x.d, -1); }); if (!fresh.length) return;
   medalSeen(fresh); const near = fresh.filter(x => dayDiff(x.d, today()) <= 21).slice(-3); if (near.length) celebrate(near, () => render());
 }
@@ -2202,17 +2289,17 @@ function celebrate(list, done) {
   const clear = () => { timers.forEach(clearTimeout); timers = []; if (live) live.stop(); live = null; }, at = (ms, f) => timers.push(setTimeout(f, ms));
   const end = () => { clear(); window.removeEventListener('popstate', end); el.classList.add('out'); setTimeout(() => { el.remove(); document.documentElement.classList.remove('staged'); }, motionOn() ? 260 : 0); if (done) done(); };
   const show1 = () => {
-    clear(); const { p, m, d } = list[i], gold = !!m.g, col = m.st ? [150, 160, 255] : M_COL[p.id] || [25, 224, 163], S = Math.min(300, Math.round(window.innerWidth * 0.74)), mo = motionOn(), D = Math.min(2, window.devicePixelRatio || 2);
+    clear(); const { p, m, d } = list[i], gold = !!m.g, col = medalLook(p, m).glow, S = Math.min(300, Math.round(window.innerWidth * 0.74)), mo = motionOn(), D = Math.min(2, window.devicePixelRatio || 2);
     const before = p.typ === 'kraft_serie' ? { have: m.v - 1, need: m.v, frac: 1 - 1 / m.v } : p.typ === 'messwert' ? { have: 0, need: 1, frac: 0 } : (() => { const a = goalStep(p, addDays(d, -1)); return a && a.m === m ? a : { have: goalNeed(m) - 1, need: goalNeed(m), frac: 0.9 }; })();
     const spec = Object.assign(medalSpec(p, m), { locked: false, key: medalKey(p, m) + '|stage|' + d }), c = document.createElement('canvas'), dc = document.createElement('canvas'), R = 47, C = 2 * Math.PI * R; c.width = c.height = S * D; c.className = 'medal live'; dc.className = 'st-dust'; spec.back = medalSpec(p, m).back; spec.back[2] = new Date(d + 'T12:00').toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
-    const arc = svg('circle', { cx: 50, cy: 50, r: R, class: 'st-arc', 'stroke-dasharray': C.toFixed(2), 'stroke-dashoffset': (C * (1 - before.frac)).toFixed(2), transform: 'rotate(-90 50 50)' }), num = h('span', { class: 'st-num' }), fmt = (v) => p.typ === 'satz' || p.typ === 'kraft_anzahl' || p.typ === 'kraft_serie' ? String(Math.round(v)) : p.typ === 'messwert' ? '' : deNum(Math.round(v * 10) / 10);
+    const arc = svg('circle', { cx: 50, cy: 50, r: R, class: 'st-arc', 'stroke-dasharray': C.toFixed(2), 'stroke-dashoffset': (C * (1 - before.frac)).toFixed(2), transform: 'rotate(-90 50 50)' }), num = h('span', { class: 'st-num' }), fmt = (v) => p.typ === 'satz' || p.typ === 'kraft_anzahl' || p.typ === 'kraft_serie' ? String(Math.round(v)) : p.typ === 'messwert' ? '' : p.typ === 'summe' ? sumFmt(v, p.unit === 't' && before.need < 1000 ? 1 : 0) : deNum(Math.round(v * 10) / 10);
     num.textContent = fmt(before.have); const main = p.ms.filter(x => !x.st), idx = main.indexOf(m), nx = p.ms.find(x => x !== m && !medalDate(p, x)), n0 = p.start && p.start[1] ? p.start : null;
-    const count = !gold ? 0 : p.typ === 'satz' ? exHistory(p.ex).filter(x => x.d >= p.ab && x.d <= d).length : allDates().filter(x => x >= p.ab && x <= d && dayEntries(x).some(e => p.sport === 'strength' ? e.s === 'strength' : p.typ === 'ausdauer_stunden' ? e.s !== 'strength' : e.s === p.sport)).length, weeks = Math.max(1, Math.round(dayDiff(n0 ? n0[0] : p.ab || d, d) / 7));
+    const count = !gold ? 0 : p.typ === 'summe' ? sumIdx(p).h.filter(x => x[0] >= p.ab && x[0] <= d).length : p.typ === 'satz' ? exHistory(p.ex).filter(x => x.d >= p.ab && x.d <= d).length : allDates().filter(x => x >= p.ab && x <= d && dayEntries(x).some(e => p.sport === 'strength' ? e.s === 'strength' : p.typ === 'ausdauer_stunden' ? e.s !== 'strength' : e.s === p.sport)).length, weeks = Math.max(1, Math.round(dayDiff(n0 ? n0[0] : p.typ === 'summe' ? p.start[0] : p.ab || d, d) / 7));
     el.className = (gold ? 'gold ' : m.st ? 'iris ' : '') + (mo ? 'go' : 'still'); el.style.setProperty('--c', col.join(',')); el.style.setProperty('--s', S + 'px'); el.setAttribute('aria-label', (gold ? 'Ziel erreicht: ' : 'Etappe erreicht: ') + p.t + ' ' + m.l);
     el.replaceChildren(h('div', { class: 'st-in' },
       h('div', { class: 'kicker st-k' }, p.t), h('div', { class: 'st-box' }, h('div', { class: 'st-glow' }), dc, svg('svg', { viewBox: '0 0 100 100', class: 'st-ring', 'aria-hidden': 'true' }, svg('circle', { cx: 50, cy: 50, r: R, class: 'st-track' }), arc), num, c),
-      h('div', { class: 'st-txt' }, h('h1', {}, gold ? 'Ziel erreicht' : m.st ? 'Über das Ziel hinaus' : 'Etappe erreicht'), h('div', { class: 'st-l' }, goalName(p, m))),
-      gold ? h('div', { class: 'st-way' }, goalChart(p), h('div', { class: 'metas center' }, chip('calendar', weeks + ' Wochen'), count ? chip(p.icon, count + (p.sport === 'run' ? ' Läufe' : ' Einheiten')) : null, n0 && !m.s ? chip('up', deNum(n0[1]) + ' → ' + deNum(m.v)) : null))
+      h('div', { class: 'st-txt' }, h('h1', {}, p.way ? m.l : gold ? 'Ziel erreicht' : m.st ? 'Über das Ziel hinaus' : 'Etappe erreicht'), h('div', { class: 'st-l' }, p.way ? sumFmt(m.v, 0) + ' km ' + (p.q === 'lauf' ? 'gelaufen' : 'geradelt') : goalName(p, m))),
+      gold ? h('div', { class: 'st-way' }, p.way ? tripMap(p, 230) : goalChart(p), h('div', { class: 'metas center' }, chip('calendar', weeks + ' Wochen'), count ? chip(p.icon, count + (p.sport === 'run' ? ' Läufe' : ' Einheiten')) : null, n0 && !m.s ? chip('up', deNum(n0[1]) + ' → ' + deNum(m.v)) : null))
         : idx >= 0 ? h('div', { class: 'st-lad', 'aria-label': 'Etappe ' + (idx + 1) + ' von ' + main.length }, main.map((x, q) => h('i', { class: q < idx ? 'on' : q === idx ? 'on new' : '' }))) : null,
       nx && !gold ? h('div', { class: 'st-nx small muted' }, 'Als Nächstes ', h('strong', {}, goalName(p, nx))) : null),
       h('button', { class: 'primary st-go', 'aria-label': 'Weiter', onclick: () => { if (++i < list.length) show1(); else end(); } }, icon('check')));
@@ -4180,19 +4267,19 @@ function goalChart(p) {      // Weg (gestrichelt, durch die Meilensteine) gegen 
     svg('text', { x: L, y: H - 4, class: 'lbl' }, shortDate(new Date(t0).toLocaleDateString('sv-SE'))), svg('text', { x: W - R, y: H - 4, class: 'lbl end' }, shortDate(new Date(t1).toLocaleDateString('sv-SE')) + new Date(t1).toLocaleDateString('sv-SE').slice(2, 4)));
 }
 function progGoal() {
-  const g = goalsDoc(), p = g && g.paths.find(x => x.id === prog.goal);
+  const p = allPaths().find(x => x.id === prog.goal), sum = !!p && p.typ === 'summe';
   if (!p) { prog.lvl = 'goals'; return progGoals(); }
   const s = goalStat(p), c = goalCls(p), dt = (d) => shortDate(d) + d.slice(2, 4);
-  const torn = p.yr && p.cur && !p.cur.v && p.yr[1], big = torn ? String(p.yr[0]) : p.cur ? (p.cur.l || deNum(p.cur.v)) : '–', unit = torn ? 'von ' + p.yr[1] + ' ' + p.unit : p.cur && p.cur.l ? deNum(p.cur.v) + ' ' + p.unit : p.unit;
+  const torn = p.yr && p.cur && !p.cur.v && p.yr[1], big = sum ? sumText(p, goalVal(p, null, '', today())) : torn ? String(p.yr[0]) : p.cur ? (p.cur.l || deNum(p.cur.v)) : '–', unit = torn ? 'von ' + p.yr[1] + ' ' + p.unit : p.cur && p.cur.l ? deNum(p.cur.v) + ' ' + p.unit : p.unit;
   const rung = (m) => { const next = m === s.next, late = next && s.late, d = medalDate(p, m);
     return h('button', { class: 'grung md ' + c + (d ? ' g-done' : next ? ' g-next' : ''), 'aria-label': m.l + (d ? ', erreicht am ' + shortDate(d) : '') + ', Medaille ansehen', onclick: () => medalSheet(p, m) },
       medalPic(p, m, 60), h('span', { class: 'grow gr-l' }, m.l, m.g ? icon('trophy', 'faint') : m.st ? icon('star', 'faint') : null),
-      d ? h('span', { class: 'small gr-d ok' }, dt(d)) : m.by ? h('span', { class: 'small gr-d ' + (late ? 'gwarn' : 'muted') }, dt(m.by)) : null); };
+      d ? h('span', { class: 'small gr-d ok' }, dt(d)) : m.by ? h('span', { class: 'small gr-d ' + (late ? 'gwarn' : 'muted') }, dt(m.by)) : p.way ? h('span', { class: 'small gr-d muted' }, sumFmt(m.v, 0) + ' km') : null); };
   return h('div', { class: 'page' },
-    h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'goals'; render(); }, 'bare'), h('span', { class: 'badge-ic sm ' + (c === 'strength' ? '' : c) }, icon(p.icon)), h('h1', { class: 'exname grow' }, p.t), p.ph ? h('span', { class: 'tag' }, 'Platzhalter') : null),
+    h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { prog.lvl = sum ? 'medals' : 'goals'; render(); }, 'bare'), h('span', { class: 'badge-ic sm ' + (c === 'strength' ? '' : c) }, icon(p.icon)), h('h1', { class: 'exname grow' }, p.t), p.ph ? h('span', { class: 'tag' }, 'Platzhalter') : null),
     h('div', { class: 'stat gstat' + (p.cur && p.cur.l ? ' long' : '') }, h('span', { class: 'num' }, big), h('span', { class: 'unit' }, unit), h('span', { class: 'delta' }, icon('flag'), s.done + '/' + s.total)),
-    goalChart(p),
-    h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'gl-ist ' + c }), 'Ist'), h('span', {}, h('i', { class: 'gl-soll' }), 'Weg')),
+    sum ? (p.way ? tripMap(p) : sumChart(p)) : [goalChart(p),
+    h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'gl-ist ' + c }), 'Ist'), h('span', {}, h('i', { class: 'gl-soll' }), 'Weg'))],
     p.id === 'hm' ? hmCard(true) : null,
     p.wk ? serieBody(serieNow(null)) : (() => { const st = goalStep(p, today()); return st && p.typ !== 'messwert' ? h('div', { class: 'glinks bare' }, linkRow(p, st, goalRest(p, st))) : null; })(),
     h('div', { class: 'gladder' }, p.ms.map(rung)));

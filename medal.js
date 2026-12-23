@@ -1,14 +1,14 @@
 /* Medaillen: ein Körper aus Metall und Emaille, im Fragment-Shader gezeichnet (WebGL2, keine Bibliothek).
  * Form, Muster, Farbe und Prägung kommen aus der Beschreibung (spec); die Prägung ist eine kleine Textur aus Canvas-2D.
  *   spec = { key, shape, pat, tone, color, icon: [Pfade 24×24], big, small, pip: [erreicht, alle], locked, back: [Zeilen] }
- *   shape 'round' | 'hex' | 'gear' | 'petal' · pat 'track' | 'knurl' | 'spokes' | 'rosette' | 'pulse' · tone 'steel' | 'gold' | 'iris'
+ *   shape 'round' | 'hex' | 'gear' | 'petal' · pat 'track' | 'knurl' | 'spokes' | 'rosette' | 'pulse' · tone 'steel' | 'gold' | 'copper' | 'iris'
  *   Medal.draw(canvas, spec)          stehendes Bild (Sammlung)
  *   Medal.live(canvas, spec, opts)    drehbar: ziehen, antippen wendet, Neigung des Handys bewegt das Licht
  * Ohne WebGL2 zeichnet Medal.draw eine flache Fassung; live fällt darauf zurück. */
 'use strict';
 const Medal = (() => {
   const SHAPES = { round: 0, hex: 1, gear: 2, petal: 3 }, PATS = { track: 0, knurl: 1, spokes: 2, rosette: 3, pulse: 4 };
-  const METAL = { steel: [0.90, 0.92, 0.96], gold: [1.0, 0.64, 0.22], iris: [0.62, 0.62, 0.68] };
+  const METAL = { steel: [0.90, 0.92, 0.96], gold: [1.0, 0.64, 0.22], iris: [0.62, 0.62, 0.68], copper: [0.93, 0.56, 0.38] };
   const VS = '#version 300 es\nin vec2 a;out vec2 v;void main(){v=a;gl_Position=vec4(a,0.,1.);}';
   const FS = `#version 300 es
 precision highp float;
@@ -157,7 +157,7 @@ void main() {
   let studio, stage;                    // ein Kontext für alle stehenden Bilder
   const memo = new Map();
   function flat(canvas, spec) {
-    const x = canvas.getContext('2d'), W = canvas.width, c = spec.locked ? '#262b31' : spec.tone === 'gold' ? '#e2a93b' : 'rgb(' + (spec.color || [25, 224, 163]).join(',') + ')';
+    const x = canvas.getContext('2d'), W = canvas.width, c = spec.locked ? '#262b31' : spec.tone === 'gold' ? '#e2a93b' : spec.tone === 'copper' ? '#c98a63' : 'rgb(' + (spec.color || [25, 224, 163]).join(',') + ')';
     x.save(); x.scale(W / U, W / U); x.fillStyle = c; x.beginPath(); x.arc(U / 2, U / 2, 246, 0, 7); x.fill(); x.fillStyle = '#101417'; x.beginPath(); x.arc(U / 2, U / 2, 212, 0, 7); x.fill();
     x.globalCompositeOperation = 'lighter'; x.beginPath(); x.arc(U / 2, U / 2, 206, 0, 7); x.clip(); x.globalAlpha = spec.locked ? 0.35 : 1; frontArt(spec).forEach(l => x.drawImage(l[0], 0, 0, U, U)); x.restore();
   }

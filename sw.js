@@ -4,7 +4,7 @@
  * einmal geladen bleiben sie am Gerät; map/index.json kommt aus dem Cache und wird im Hintergrund erneuert. */
 const CACHE = 'chad-app-v50';
 const MAP = 'chad-map-';
-const ASSETS = ['./', 'index.html', 'styles.css', 'medal.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'sounds/ding.wav', 'body/front.webp', 'body/back.webp', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
+const ASSETS = ['./', 'index.html', 'styles.css', 'medal.js', 'land.json', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'sounds/ding.wav', 'body/front.webp', 'body/back.webp', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
 let mapSeen = null;
 async function mapFetch(req, url) {
   const v = url.searchParams.get('v');

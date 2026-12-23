@@ -1114,3 +1114,13 @@ html.staged { overflow: hidden; }
 .heatline { fill: none; stroke-opacity: .5; mix-blend-mode: screen; } .heatline.run { stroke: var(--run); } .heatline.ride { stroke: var(--ride); }
 .formcard { display: block; width: 100%; text-align: left; } .formcard .iv { font-size: 24px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .formcard .iv i { font-style: normal; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); margin-left: 5px; }
 .formcard .delta { background: var(--card2); } .formcard .gbar { margin: 12px 0 6px; height: 7px; }
+
+/* Summen-Medaillen und Reisekarte (0.36.0) */
+.mcell { align-content: start; } .mc-n { line-height: 1.25; } .mbar { width: 72px; margin-top: 5px; }
+.tripmap { display: block; width: 100%; height: auto; border-radius: 18px; background: #0a1016; margin: 8px 0 12px; --t: var(--accent); } .tripmap.run { --t: var(--run); } .tripmap.ride { --t: var(--ride); }
+.tm-l { fill: #1a2026; stroke: #323b44; stroke-width: .7; stroke-linejoin: round; } .tm-b { fill: none; stroke: #2b333b; stroke-width: .7; stroke-linejoin: round; } .tm-land { animation: stin .5s ease-out both; }
+.tm-way { fill: none; stroke: #7f8b96; stroke-width: 1.6; stroke-linecap: round; stroke-dasharray: .1 5; } .tm-done { fill: none; stroke: var(--t); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; } .tm-glow { fill: none; stroke: var(--t); stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; opacity: .2; }
+.tm-c circle { fill: #0a1016; stroke: #8b97a2; stroke-width: 1.6; } .tm-c.on circle { fill: var(--t); stroke: var(--t); } .tm-c text { font-size: 12px; font-weight: 600; fill: #c3ccd4; paint-order: stroke; stroke: #0e1419; stroke-width: 3px; stroke-linejoin: round; } .tm-c.via circle { stroke-width: 1.2; } .tm-c.via text { font-size: 9.5px; font-weight: 500; fill: #87929c; }
+.tm-dot { fill: #fff; stroke: var(--t); stroke-width: 3; } .tm-me text { font-size: 13px; font-weight: 700; fill: #fff; paint-order: stroke; stroke: #0e1419; stroke-width: 3.5px; stroke-linejoin: round; } .tm-ping { fill: var(--t); opacity: 0; transform-box: fill-box; transform-origin: center; }
+html[data-motion="on"] .tm-done { stroke-dasharray: 1; animation: tmdraw 1.3s .25s cubic-bezier(.4, 0, .2, 1) both; } html[data-motion="on"] .tm-glow { animation: stin .8s 1.2s both; } html[data-motion="on"] .tm-me { animation: tmin .4s 1.3s both; } html[data-motion="on"] .tm-ping { animation: tmping 2.4s 1.8s ease-out infinite; }
+@keyframes tmdraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } } @keyframes tmin { from { opacity: 0; } } @keyframes tmping { from { opacity: .55; transform: scale(1); } to { opacity: 0; transform: scale(3.2); } }
