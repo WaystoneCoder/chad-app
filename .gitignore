@@ -1,2 +1,14 @@
 # Testbilder nie veröffentlichen: sie zeigen echte Trainingsdaten
 /*.png
+# Android-Hülle: Bauergebnisse, lokale Pfade und Signaturschlüssel nie einchecken
+android/**/build/
+android/.gradle/
+android/.idea/
+android/.kotlin/
+android/local.properties
+android/keystore.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12

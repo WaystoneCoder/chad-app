@@ -87,6 +87,7 @@ Gestaltungsregel: ein Thema je Bildschirm, Symbole und Kreise statt Text, keine 
 | `land.json` | Küsten und Grenzen für die Reisekarten (Natural Earth, gemeinfrei) |
 | `sw.js` | Offline-Hülle: App-Dateien aus dem Cache |
 | `manifest.webmanifest`, `icons/` | Installation auf dem Startbildschirm |
+| `android/BAUAUFTRAG.md` | Auftrag für eine Android-Hülle mit zuverlässigem Pausen-Timer (noch nicht gebaut) |
 | `map/` | Kartendaten für Hamburg und Umgebung (53,10–53,85° N, 9,40–10,85° O) als eigene Kacheln in zwei Stufen, dazu Ortsnamen. © OpenStreetMap-Mitwirkende, ODbL (`map/LICENSE.txt`) |
 | `tools/build_basemap.py`, `.github/workflows/basemap.yml` | bauen `map/` aus den OSM-Auszügen von Geofabrik neu: Actions → „Karte bauen“ → Run workflow. Alle paar Monate reicht; die Region steht als `BBOX` im Skript |
 | `vendor/leaflet/` | Leaflet 1.9.4 (BSD-2-Clause) für die Kartenansicht; wird erst geladen, wenn eine Karte aufgeht |
