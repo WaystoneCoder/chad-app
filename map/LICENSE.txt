@@ -1,0 +1,3 @@
+Kartendaten in diesem Ordner: © OpenStreetMap-Mitwirkende (https://www.openstreetmap.org/copyright),
+Open Data Commons Open Database License (ODbL) 1.0. Gebaut mit tools/build_basemap.py aus den Auszügen
+von Geofabrik (https://download.geofabrik.de/).
