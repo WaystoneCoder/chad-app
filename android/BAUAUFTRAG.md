@@ -4,7 +4,7 @@ Für Claude Code auf dem PC, in einem eigenen Ordner `chad-app` (Klon dieses Rep
 
 > Klone https://github.com/WaystoneCoder/chad-app direkt in diesen Ordner. Lies dann `android/BAUAUFTRAG.md` und setz ihn um. Beginne mit Etappe 0.
 
-Stand: 23.12.2026, geschrieben gegen App-Version 0.36.0. Quellen stehen in Abschnitt 11. Was dort nicht belegt ist, ist eine Setzung oder eine Annahme und als solche gekennzeichnet.
+Stand: 24.12.2026. **Die Web-App spricht die Schnittstelle aus Abschnitt 6 seit Version 0.37.0** (`app.js`, Abschnitt „Android-Hülle“); ohne Hülle verhält sie sich wie vorher. Quellen stehen in Abschnitt 11. Was dort nicht belegt ist, ist eine Setzung oder eine Annahme und als solche gekennzeichnet.
 
 ## 1. Ziel
 
@@ -85,8 +85,8 @@ Alle Nachrichten sind JSON-Texte mit `v: 1` und `type`. Zeiten sind Unix-Millise
 
 | `type` | Felder | Wirkung |
 | --- | --- | --- |
-| `hello` | `app` (Version) | Hülle antwortet mit `ready` |
-| `rest.set` | `id`, `start`, `total`, `label`, `sound`, `notify`, `vibrate` (Wahrheitswerte), `audio` (`duck`/`pause`), `marks` (Liste) | startet die Pause oder ersetzt die laufende |
+| `hello` | `app` (Version) | Hülle antwortet jedes Mal mit `ready`. Kommt beim Laden der Seite und immer, wenn sie wieder sichtbar wird |
+| `rest.set` | `id`, `start`, `total`, `label`, `sound`, `notify`, `vibrate` (Wahrheitswerte), `audio` (`duck`/`pause`), `marks` (Liste) | startet die Pause oder ersetzt die laufende. Dieselbe `id` mit neuen Werten heißt: laufende Pause ändern, ohne neu zu melden |
 | `rest.clear` | `id` | bricht ab; eine fremde `id` bleibt wirkungslos |
 | `awake` | `on` | Bildschirm anlassen (`FLAG_KEEP_SCREEN_ON`); beim Neuladen der Seite aus |
 | `settings.open` | `what`: `notify`, `live` oder `battery` | öffnet die passende Android-Einstellung |
@@ -94,7 +94,7 @@ Alle Nachrichten sind JSON-Texte mit `v: 1` und `type`. Zeiten sind Unix-Millise
 Beispiel:
 
 ```json
-{"v":1,"type":"rest.set","id":"1799082000000","start":1799082000000,"total":150000,
+{"v":1,"type":"rest.set","id":"1799082000000-k7qf","start":1799082000000,"total":150000,
  "label":"60 kg × 8–10","sound":true,"notify":true,"vibrate":true,"audio":"duck","marks":[10,5,4,3,2,1]}
 ```
 
@@ -102,13 +102,22 @@ Beispiel:
 
 | `type` | Felder |
 | --- | --- |
-| `ready` | `shell` (Version), `caps` (`["rest","awake"]`), `perms` (`notify`, `live`, `exact`, `battery`, je wahr/falsch), `rest` (laufende Pause oder `null`), `last` (letztes Ereignis oder `null`) |
+| `ready` | `shell` (Version), `caps` (`["rest","awake"]`), `perms` (`notify`, `live`, `exact`, `battery`, je wahr/falsch), `rest` (laufende Pause mit `id`, `start`, `total`, `label`, oder `null`), `last` (letztes Ereignis mit `type`, `id`, `at`, oder `null`) |
 | `rest.done` | `id`, `at` |
 | `rest.skip` | `id`, `at` |
 
 `last` wird gebraucht, weil die Seite im Hintergrund eingefroren oder neu geladen sein kann und Ereignisse verpasst.
 
 **Zuständigkeit:** Hat die Hülle `rest` in `caps`, macht **nur sie** Ton, Vibration und Mitteilung am Pausenende. Sonst klingelt es doppelt.
+
+**Was die Web-App im Einzelnen tut:**
+
+- Läuft eine Pause regulär ab, schickt sie **kein** `rest.clear`. Das kommt nur bei Abbruch, Verwerfen, Halteübung oder „ohne Pause“.
+- `rest.done` muss gleich beim Klingeln kommen. Hört die sichtbare Web-App 1,5 s nach dem Ende nichts, klingelt sie selbst.
+- Ein `rest.done` mehr als eine Sekunde vor dem Ende ignoriert sie, ebenso fremde `id`s.
+- `notify: false` heißt: keine Marken und kein „Pause vorbei“. Die stille laufende Mitteilung bleibt, weil Android sie für den Dienst verlangt.
+- `sound: false` heißt: kein Ton, Vibration bleibt.
+- Fehlt `perms.notify`, schickt der Schalter in ihren Einstellungen `settings.open` mit `notify`.
 
 ## 7. Was die WebView können muss
 
@@ -150,7 +159,7 @@ Nach jeder Etappe kurz berichten und erst weitermachen, wenn sie besteht.
 
 **2 – Die Hülle.** WebView nach Abschnitt 7. Der Nutzer verbindet die App selbst mit seinem Daten-Repo. Tests T9 bis T11.
 
-**3 – Die Schnittstelle.** Nach Abschnitt 6. Die Web-App spricht sie noch nicht, deshalb gibt es im Debug-Bau eine kleine Testseite mit Knöpfen für alle Nachrichten (über `WebViewAssetLoader`; ihre Herkunft nur im Debug-Bau erlauben). Modultests für das Lesen der Nachrichten und den Abgleich über `id`. Tests T1 bis T8 über die Testseite.
+**3 – Die Schnittstelle.** Nach Abschnitt 6. Im Debug-Bau gibt es dafür eine kleine Testseite mit Knöpfen für alle Nachrichten (über `WebViewAssetLoader`; ihre Herkunft nur im Debug-Bau erlauben). Modultests für das Lesen der Nachrichten und den Abgleich über `id`. Tests T1 bis T8 über die Testseite, danach T1 mit fünf Pausen in der echten Web-App (freie Einheit, danach verwerfen).
 
 **4 – Übergabe.** Signierter Release-Bau per ADB aufs Handy. Der Schlüssel liegt außerhalb des Repos; der Nutzer wird gebeten, ihn zusätzlich zu sichern. Geht er verloren, lässt sich die App nicht mehr aktualisieren, nur neu installieren, und dabei gehen die Daten in der App verloren. Außerdem `android/README.md` (Bauen, Installieren, Aktualisieren) und `android/ABNAHME.md` (Testergebnisse mit Zahlen).
 
@@ -179,11 +188,9 @@ T1 bis T4, T7 und T8 so weit wie möglich per ADB und Log selbst fahren. T5, T6 
 
 Widgets, Health Connect, Übertragung im Hintergrund, Teilen, eigene Einstellungsseite, Play-Store-Eintrag. Das kommt erst, wenn sich der Timer bewährt hat.
 
-## Danach (nicht Teil dieses Auftrags)
+## Umzug auf dem Handy
 
-Die Web-App bekommt im Chat einen kleinen Adapter: Findet sie `window.chadShell`, schickt sie `rest.set` in `startRest` und beim Ändern der Pausenzeit, `rest.clear` in `stopRest(false)` und beim Start einer Halteübung, und schweigt selbst am Pausenende. Ohne Hülle bleibt alles wie heute.
-
-Für den Umzug auf dem Handy: Die Hülle hat einen eigenen Speicher. Vor dem Wechsel in der alten App unter Einstellungen prüfen, dass „Alles übertragen“ dort steht. Neu einzugeben sind der Token und selbst gewählte Pausenzeiten je Übung. Die alte App erst löschen, wenn T12 bestanden ist.
+Die Hülle hat einen eigenen Speicher. Vor dem Wechsel in der alten App unter Einstellungen prüfen, dass dort „Alles übertragen“ steht. Neu einzugeben sind der Token und selbst gewählte Pausenzeiten je Übung. Eine laufende Einheit zieht nicht um. Die alte App erst löschen, wenn T12 bestanden ist.
 
 ## 11. Quellen
 

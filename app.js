@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.36.0';
+const APP_VERSION = '0.37.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -822,9 +822,9 @@ function startSession(plan) {
   saveActive(); view = 'session'; vt(render, null); keepAwake(); armAlerts();
   if (active.plannedMin) setTimeout(() => { if (active && view === 'session' && !anySetDone()) timeSheet(true); }, 450);     // passt die geplante Zeit heute?
 }
-function saveActive() { store.set(LS.active, active); }
+function saveActive() { store.set(LS.active, active); shellSync(); }
 function anySetDone() { return !!active && active.exercises.some(e => e.sets.some(x => x.done)); }
-function discardActive(quiet) { clearInterval(restTick); clearInterval(holdTick); clearNotify(); active = null; store.del(LS.active); if (!quiet) toast('Verworfen'); }
+function discardActive(quiet) { clearInterval(restTick); clearInterval(holdTick); clearNotify(); active = null; store.del(LS.active); shellSync(); if (!quiet) toast('Verworfen'); }
 function leaveSession() {          // eine freie Einheit ohne einen einzigen Satz war nur ein Blick hinein
   if (active && active.free && !anySetDone()) discardActive(true);
   homeOff = 0; homeDay = null; show('home');
@@ -854,6 +854,7 @@ function exportSession(extra) {
 // ---------- Bildschirm wach halten ----------
 let wake = null;
 async function keepAwake() {
+  if (shellHas('awake')) { shellAwake(); return; }
   try { if ('wakeLock' in navigator && view === 'session' && document.visibilityState === 'visible') wake = await navigator.wakeLock.request('screen'); }
   catch (e) { /* nicht erlaubt: egal */ }
 }
@@ -875,6 +876,7 @@ function render() {
   if (view !== 'cheer') { cheer = null; const c = document.getElementById('confetti'); if (c) c.remove(); }
   if (view === 'exercise' && !exName) view = 'exercises';
   if (view !== 'session' && wake) { wake.release().catch(() => {}); wake = null; }
+  shellAwake(); shellSync();
   const ctx = [view, prog.lvl, prog.g, prog.sport, prog.goal, prog.gear, exName, homeOff].join('|'); if (ctx !== fxCtx) { fxCtx = ctx; seenFx.clear(); }
   if (view === 'year' && !yearDoc()) view = 'home';
   const views = { year: viewYear, home: viewHome, preview: viewPreview, session: viewSession, finish: viewFinish, cheer: viewCheer, done: viewDone, checkin: viewCheckin, calendar: viewCalendar, exercises: viewExercises, exercise: viewExercise, settings: viewSettings, connect: viewConnect };
@@ -1313,6 +1315,56 @@ function timeSheet(atStart) {
   draw(); sheet(atStart ? 'Passt die Zeit heute?' : 'Zeit', box);
 }
 
+// ---------- Android-Hülle ----------
+/* Läuft die App in der Android-Hülle (android/BAUAUFTRAG.md, Abschnitt 6), gibt es window.chadShell. Meldet sie „rest“, macht
+   nur sie Ton, Vibration und Mitteilung am Pausenende: Sie stellt einen System-Wecker und klingelt auch bei gesperrtem Handy.
+   Im Browser fehlt das Objekt, dann bleibt alles beim Weg über die Web-App. */
+const REST_MARKS = [10, 5, 4, 3, 2, 1];     // Vorwarnungen in Sekunden; nicht öfter, jede lässt eine gekoppelte Uhr vibrieren
+const SHELL_GRACE_MS = 1500;                // meldet die Hülle das Pausenende bis dahin nicht, klingelt die sichtbare App selbst
+const shell = { v: null, caps: [], perms: {}, sent: null, awake: null, done: null, wait: 0 };
+function shellHas(cap) { return shell.v != null && shell.caps.includes(cap); }
+function shellSend(type, data) { try { window.chadShell.postMessage(JSON.stringify(Object.assign({ v: 1, type }, data))); return true; } catch (e) { return false; } }
+function shellHello() { if (window.chadShell) shellSend('hello', { app: APP_VERSION }); }
+function shellAwake() {
+  if (!shellHas('awake')) return;
+  const on = view === 'session' && !!active; if (on !== shell.awake && shellSend('awake', { on })) shell.awake = on;
+}
+function restKey(m) { return JSON.stringify([m.id, m.start, m.total, m.label, m.sound, m.notify]); }
+function restMsg(r) { return { id: r.id, start: r.start, total: r.total, label: r.label || '', sound: opts.sound !== false, notify: opts.notify !== false, vibrate: true, audio: 'duck', marks: REST_MARKS }; }
+/* Gleicht die Pause der App mit der gemeldeten ab. Läuft bei jedem Speichern und Zeichnen, damit kein Weg (Satz, Pausenzeit
+   ändern, Halteübung, Verwerfen, Abschluss) eine alte Pause in der Hülle zurücklässt. Gesendet wird nur, was sich geändert hat. */
+function shellSync() {
+  if (!shellHas('rest')) return;
+  const r = active && active.rest && restLeft() > 0 ? active.rest : null;
+  if (r) {
+    if (!r.id) r.id = r.start + '-' + rand4();          // Pause aus einer älteren Version
+    const m = restMsg(r), k = restKey(m); if (shell.sent && shell.sent.k === k) return;
+    if (shellSend('rest.set', m)) shell.sent = { id: r.id, k };
+  } else if (shell.sent && !(active && active.rest)) { const id = shell.sent.id; if (shellSend('rest.clear', { id })) shell.sent = null; }
+}
+function shellRestOver(r) {       // Pause regulär zu Ende: die Hülle klingelt, nicht abbrechen; nur wenn sie stumm bleibt, springt die App ein
+  shell.sent = null; clearTimeout(shell.wait);
+  if (shell.done === r.id || document.visibilityState !== 'visible' || Date.now() - (r.start + r.total) > SHELL_GRACE_MS) return;
+  shell.wait = setTimeout(() => { if (shell.done !== r.id) { playDing(); buzz([300, 150, 300]); } }, SHELL_GRACE_MS);
+}
+function shellRestEvent(type, id) {
+  if (typeof id !== 'string') return;
+  const mine = active && active.rest && active.rest.id === id;
+  if (type === 'rest.done') { shell.done = id; if (mine && restLeft() < 1000) stopRest(true); }
+  else if (type === 'rest.skip' && mine) { shell.sent = null; endRest(); }
+}
+function shellMessage(ev) {
+  let m = null; try { m = JSON.parse(ev.data); } catch (e) { return; }
+  if (!m || typeof m !== 'object' || m.v !== 1) return;
+  if (m.type === 'ready') {
+    shell.v = String(m.shell || ''); shell.caps = Array.isArray(m.caps) ? m.caps : []; shell.perms = m.perms || {}; shell.awake = null;
+    if (m.last) shellRestEvent(m.last.type, m.last.id);
+    const r = active && active.rest;      // die Seite kann neu geladen sein: dieselbe Pause nicht noch einmal melden, eine fremde abräumen
+    shell.sent = m.rest && m.rest.id ? { id: m.rest.id, k: r && r.id === m.rest.id && r.total === m.rest.total ? restKey(restMsg(r)) : '' } : null;
+    shellSync(); keepAwake(); if (view === 'settings' && document.getElementById('sheet').hidden) render();
+  } else shellRestEvent(m.type, m.id);
+}
+
 // ---------- Pause: Ring, Ton, Mitteilung ----------
 function restLeft() { return active && active.rest ? active.rest.total - (Date.now() - active.rest.start) : 0; }
 function fmt(sec) { const x = Math.max(0, Math.ceil(sec)); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); }
@@ -1332,9 +1384,9 @@ function playDing() {
   ensureAudio();
   try { ding.muted = false; ding.currentTime = 0; const p = ding.play(); if (p && p.catch) p.catch(fallbackTone); } catch (e) { fallbackTone(); }
 }
-function canNotify() { return opts.notify !== false && 'Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator; }
+function canNotify() { if (shellHas('rest')) return opts.notify !== false && shell.perms.notify !== false; return opts.notify !== false && 'Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator; }
 async function notify(title, body, final) {
-  if (!canNotify()) return;
+  if (shellHas('rest') || !canNotify()) return;
   try { const reg = await navigator.serviceWorker.ready;
     await reg.showNotification(title, { body, tag: 'chad-rest', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', silent: !final, renotify: !!final, vibrate: final ? [300, 150, 300] : undefined, actions: final ? [] : [{ action: 'skip', title: 'Weiter' }] });
   } catch (e) { /* Mitteilung nicht möglich */ }
@@ -1343,10 +1395,10 @@ async function clearNotify() { try { const reg = await navigator.serviceWorker.r
 function armAlerts() {            // braucht einen Tipp: Ton freischalten, Mitteilungen einmal erfragen
   ensureAudio();
   try { if (ding && ding.paused && !armAlerts.done) { armAlerts.done = true; ding.muted = true; const p = ding.play(); if (p && p.then) p.then(() => { ding.pause(); ding.currentTime = 0; ding.muted = false; }).catch(() => { ding.muted = false; }); } } catch (e) { /* egal */ }
-  if (opts.notify !== false && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { /* egal */ } }
+  if (!shellHas('rest') && opts.notify !== false && 'Notification' in window && Notification.permission === 'default') { try { Notification.requestPermission(); } catch (e) { /* egal */ } }
 }
 function startRest(start, total, label) {
-  active.rest = { start, total, label: label || '', step: active.step };
+  active.rest = { id: start + '-' + rand4(), start, total, label: label || '', step: active.step };
   ensureAudio();
   lastSec = null; clearInterval(restTick); restTick = setInterval(tickRest, 250);
 }
@@ -1360,8 +1412,10 @@ function tickRest() {
 }
 function stopRest(natural) {
   if (!active || !active.rest) return;
-  const label = active.rest.label; active.rest = null; clearInterval(restTick); saveActive();
-  if (natural) { playDing(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); notify('Pause vorbei', label, true); }
+  const r = active.rest, label = r.label, native = shellHas('rest'); if (native && natural) shellRestOver(r);
+  active.rest = null; clearInterval(restTick); saveActive();
+  if (native) { /* Ton, Vibration und Mitteilung macht die Hülle */ }
+  else if (natural) { playDing(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); notify('Pause vorbei', label, true); }
   else clearNotify();
   if (view === 'session') render();
 }
@@ -4515,6 +4569,7 @@ function viewSettings() {
     h('button', { class: 'rowbtn', 'aria-pressed': opts.motion !== false ? 'true' : 'false', onclick: () => { opts.motion = opts.motion === false; store.set(LS.opts, opts); applyMotion(); render(); } }, icon('move'), h('span', { class: 'grow' }, 'Animationen'), h('span', { class: 'toggle' + (opts.motion !== false ? ' on' : '') })),
     h('button', { class: 'rowbtn', 'aria-pressed': opts.sound !== false ? 'true' : 'false', onclick: () => { opts.sound = opts.sound === false; store.set(LS.opts, opts); if (opts.sound) playDing(); render(); } }, icon('bolt'), h('span', { class: 'grow' }, 'Ton am Pausenende'), h('span', { class: 'toggle' + (opts.sound !== false ? ' on' : '') })),
     h('button', { class: 'rowbtn', 'aria-pressed': canNotify() ? 'true' : 'false', onclick: async () => {
+      if (shellHas('rest')) { if (shell.perms.notify === false) { shellSend('settings.open', { what: 'notify' }); return; } opts.notify = opts.notify === false; store.set(LS.opts, opts); render(); return; }
       if (!('Notification' in window)) { toast('Mitteilungen werden hier nicht unterstützt'); return; }
       if (Notification.permission === 'denied') { toast('In den Android-Einstellungen der App erlauben'); return; }
       if (Notification.permission === 'default') { await Notification.requestPermission(); opts.notify = true; } else opts.notify = opts.notify === false;
@@ -4526,14 +4581,14 @@ function viewSettings() {
       if (b.dataset.sure) { store.del(LS.cfg); cfg = null; render(); }
       else { b.dataset.sure = '1'; b.querySelector('.grow').textContent = 'Wirklich? Nochmal tippen'; }
     } }, icon('trash'), h('span', { class: 'grow' }, 'Token löschen')),
-    h('p', { class: 'small muted center' }, 'Chad Training ' + APP_VERSION));
+    h('p', { class: 'small muted center' }, 'Chad Training ' + APP_VERSION + (shell.v ? ' · Android-App ' + shell.v : '')));
 }
 
 // ---------- Start ----------
 pageSwipe();
 applyMotion(); if (mqReduce && mqReduce.addEventListener) mqReduce.addEventListener('change', applyMotion);
 window.addEventListener('online', () => flush());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { flush(); refresh(false); keepAwake(); if (!active || !active.rest) clearNotify(); if (view === 'session') render(); } else if (active && active.rest) { lastSec = null; tickRest(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { shellHello(); flush(); refresh(false); keepAwake(); if (!active || !active.rest) clearNotify(); if (view === 'session') render(); } else if (active && active.rest) { lastSec = null; tickRest(); } });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller; let reloaded = false;
@@ -4544,6 +4599,7 @@ if ('serviceWorker' in navigator) {
 if (active && active.free && !anySetDone() && Date.now() - active.startedMs > 30 * 60000) discardActive(true);
 if (active && active.hold) { if (!active.hold.wait && Date.now() - active.hold.t0 > 20 * 60000) active.hold = null; else if (holdCtx()) { holdLast = null; holdTick = setInterval(tickHold, 100); } }
 if (active && active.rest) { if (restLeft() > 0) { clearInterval(restTick); restTick = setInterval(tickRest, 250); } else active.rest = null; }
+if (window.chadShell) { window.chadShell.onmessage = shellMessage; shellHello(); }
 render();
 if (cfg) refresh(!appdata || !appdata.places);
 flush();
