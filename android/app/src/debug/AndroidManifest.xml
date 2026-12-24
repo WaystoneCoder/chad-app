@@ -2,18 +2,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <!-- Wegwerf-Oberfläche für Etappe 1. showWhenLocked nur, damit die Tests per ADB auch bei
-             gesperrtem Handy eine Pause aus der sichtbaren App heraus starten können. -->
+        <!-- Wegwerf-Oberfläche aus Etappe 1, nur noch per ADB erreichbar (pruefung/pausen.ps1).
+             showWhenLocked nur, damit die Tests auch bei gesperrtem Handy eine Pause aus der
+             sichtbaren App heraus starten können. -->
         <activity
             android:name=".TestActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
-            android:showWhenLocked="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+            android:showWhenLocked="true" />
     </application>
 </manifest>
