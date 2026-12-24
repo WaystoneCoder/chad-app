@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.37.1';
+const APP_VERSION = '0.37.2';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -1412,6 +1412,8 @@ function tickRest() {
   if (sec !== lastSec) { lastSec = sec; if (sec === 10 || sec <= 5) notify('Pause ' + fmt(sec), active.rest.label, false); }   // nur kurz vor Schluss: jede Mitteilung lässt eine gekoppelte Uhr vibrieren
   if (ringDraw) ringDraw(left);
 }
+/* Tippt gerade jemand eine Zahl ein, zeichnet kein Zeitgeber neu, sonst ginge die Eingabe verloren; das Verlassen des Felds holt es nach. */
+function typingNum() { const a = document.activeElement; return !!a && a.matches('.numin'); }
 function stopRest(natural) {
   if (!active || !active.rest) return;
   const r = active.rest, label = r.label, native = shellHas('rest'); if (native && natural) shellRestOver(r);
@@ -1419,8 +1421,8 @@ function stopRest(natural) {
   if (native) { /* Ton, Vibration und Mitteilung macht die Hülle */ }
   else if (natural) { playDing(); buzz([300, 150, 300]); notify('Pause vorbei', label, true); }
   else clearNotify();
-  const typing = document.activeElement, pill = document.querySelector('#app .restpill');
-  if (view === 'session' && typing && typing.matches('.numin')) { if (pill) pill.remove(); }      // gerade tippt jemand eine Zahl: nicht neu zeichnen, das holt das Verlassen des Felds nach
+  const pill = document.querySelector('#app .restpill');
+  if (view === 'session' && typingNum()) { if (pill) pill.remove(); }
   else if (view === 'session') render();
 }
 function endRest() { stopRest(false); }
@@ -1661,7 +1663,7 @@ function setEditor(e, i) {
   if (hasRange && !s.reveal && !timed) {     // erst der Bereich, nach kurzer Zeit die vorbelegte Zahl; bei Halteübungen bleibt er, bis die Uhr lief
     if (!s.shownAt) s.shownAt = Date.now();
     const wait = REVEAL_MS - (Date.now() - s.shownAt);
-    if (wait <= 0) s.reveal = true; else revealTimer = setTimeout(() => { s.reveal = true; saveActive(); if (view === 'session') { mark('reps'); render(); } }, wait);
+    if (wait <= 0) s.reveal = true; else revealTimer = setTimeout(() => { s.reveal = true; saveActive(); if (view === 'session') { mark('reps'); if (!typingNum()) render(); } }, wait);
   }
   const showRange = hasRange && !s.reveal;
   const touch = () => { if (!s.done && !e.touchedAt && restLeft() <= 0) e.touchedAt = Date.now(); };      // in der laufenden Pause ist es Vorbereitung, nicht das Satzende
