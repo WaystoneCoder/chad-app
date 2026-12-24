@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.37.0';
+const APP_VERSION = '0.37.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -69,6 +69,7 @@ const ICONS = {
   run: ['M13 4a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0', 'M6 20l4-4-2-4 5-3 3 4h3', 'M11 16l4 1v4'],
   bike: ['M3 17a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0', 'M14 17a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0', 'M6.5 17l4-8h5l2 8', 'M10.5 9l3 8M14 6h3'],
   shoe: ['M3 17V8.5c1.8 1.5 4.5 1.3 6-1l1-1.5c1.5 3.5 4.5 5 7.5 5.8C20.5 12.5 21.5 14.5 21.5 17z', 'M3 17v2h18.5v-2', 'M11.5 10.5l1.8-1.3', 'M14.5 12l1.5-1.5'],
+  vibrate: ['M9 4h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z', 'M4.5 9v6M19.5 9v6M1.5 10.5v3M22.5 10.5v3'],
   camera: ['M4 8.5h3.5l1.5-2.5h6l1.5 2.5H20v10H4z', 'M12 10.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6z'],
   drop: ['M12 3.5c3.5 4.5 6 7.5 6 11a6 6 0 0 1-12 0c0-3.5 2.5-6.5 6-11z'],
   chain: ['M8.5 8.5h-2a3.5 3.5 0 0 0 0 7h2.5', 'M15.5 15.5h2a3.5 3.5 0 0 0 0-7H15', 'M8.5 12h7'],
@@ -113,7 +114,7 @@ if (active) {                                  // Stand aus älteren Versionen w
 let view = 'home', backTo = 'exercises';
 let calYM = null, exName = null, exQuery = '', exGroup = '', exRange = 365, exPick = null;
 let dateIndex = null;
-let opts = store.get(LS.opts, { sound: true, notify: true });
+let opts = store.get(LS.opts, { sound: true, vibrate: true, notify: true });
 let exZone = '';
 let wellMetric = 'ready', wellPick = null;
 let prog = { lvl: 'hub', g: '', sport: 'run', goal: '' }, exMetric = 'e1rm', spMetric = '', spPick = null;     // Fortschritt: Ebene, Muskelgruppe, Sportart, gewählte Kurven
@@ -1329,8 +1330,8 @@ function shellAwake() {
   if (!shellHas('awake')) return;
   const on = view === 'session' && !!active; if (on !== shell.awake && shellSend('awake', { on })) shell.awake = on;
 }
-function restKey(m) { return JSON.stringify([m.id, m.start, m.total, m.label, m.sound, m.notify]); }
-function restMsg(r) { return { id: r.id, start: r.start, total: r.total, label: r.label || '', sound: opts.sound !== false, notify: opts.notify !== false, vibrate: true, audio: 'duck', marks: REST_MARKS }; }
+function restKey(m) { return JSON.stringify([m.id, m.start, m.total, m.label, m.sound, m.notify, m.vibrate]); }
+function restMsg(r) { return { id: r.id, start: r.start, total: r.total, label: r.label || '', sound: opts.sound !== false, notify: opts.notify !== false, vibrate: opts.vibrate !== false, audio: 'duck', marks: REST_MARKS }; }
 /* Gleicht die Pause der App mit der gemeldeten ab. Läuft bei jedem Speichern und Zeichnen, damit kein Weg (Satz, Pausenzeit
    ändern, Halteübung, Verwerfen, Abschluss) eine alte Pause in der Hülle zurücklässt. Gesendet wird nur, was sich geändert hat. */
 function shellSync() {
@@ -1387,8 +1388,9 @@ function playDing() {
 function canNotify() { if (shellHas('rest')) return opts.notify !== false && shell.perms.notify !== false; return opts.notify !== false && 'Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator; }
 async function notify(title, body, final) {
   if (shellHas('rest') || !canNotify()) return;
+  const loud = final && opts.vibrate !== false;      // ohne Vibration auch die letzte Mitteilung still, sonst vibriert Android von sich aus; den Ton spielt die App selbst
   try { const reg = await navigator.serviceWorker.ready;
-    await reg.showNotification(title, { body, tag: 'chad-rest', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', silent: !final, renotify: !!final, vibrate: final ? [300, 150, 300] : undefined, actions: final ? [] : [{ action: 'skip', title: 'Weiter' }] });
+    await reg.showNotification(title, { body, tag: 'chad-rest', icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', silent: !loud, renotify: !!final, vibrate: loud ? [300, 150, 300] : undefined, actions: final ? [] : [{ action: 'skip', title: 'Weiter' }] });
   } catch (e) { /* Mitteilung nicht möglich */ }
 }
 async function clearNotify() { try { const reg = await navigator.serviceWorker.ready; (await reg.getNotifications({ tag: 'chad-rest' })).forEach(n => n.close()); } catch (e) { /* egal */ } }
@@ -1415,9 +1417,11 @@ function stopRest(natural) {
   const r = active.rest, label = r.label, native = shellHas('rest'); if (native && natural) shellRestOver(r);
   active.rest = null; clearInterval(restTick); saveActive();
   if (native) { /* Ton, Vibration und Mitteilung macht die Hülle */ }
-  else if (natural) { playDing(); if (navigator.vibrate) navigator.vibrate([300, 150, 300]); notify('Pause vorbei', label, true); }
+  else if (natural) { playDing(); buzz([300, 150, 300]); notify('Pause vorbei', label, true); }
   else clearNotify();
-  if (view === 'session') render();
+  const typing = document.activeElement, pill = document.querySelector('#app .restpill');
+  if (view === 'session' && typing && typing.matches('.numin')) { if (pill) pill.remove(); }      // gerade tippt jemand eine Zahl: nicht neu zeichnen, das holt das Verlassen des Felds nach
+  else if (view === 'session') render();
 }
 function endRest() { stopRest(false); }
 
@@ -1467,7 +1471,7 @@ function blip(freq, dur, at) {    // kurzer Zählton über Web Audio
     o.connect(g); g.connect(audioCtx.destination); o.start(t0); o.stop(t0 + dur + 0.03);
   } catch (err) { /* kein Ton möglich */ }
 }
-function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (err) { /* egal */ } }
+function buzz(p) { if (opts.vibrate === false) return; try { if (navigator.vibrate) navigator.vibrate(p); } catch (err) { /* egal */ } }
 function holdStart(e, i, side) {
   const s = e.sets[i]; if (!s || s.done) return;
   if (active.rest) { active.rest = null; clearInterval(restTick); clearNotify(); }
@@ -1589,16 +1593,17 @@ function setCircles(e, cur) {
   let no = 0; const xi = active.exercises.indexOf(e);
   return h('div', { class: 'circles' + (just('exdone:' + xi) ? ' wave' : '') }, e.sets.map((s, i) => { const warm = s.set_type === 'warmup'; if (!warm) no++;
     const jd = s.done && just('set:' + xi + ':' + i);
-    return h('button', { class: 'sc' + (warm ? ' warm' : '') + (s.done ? ' done' : '') + (s.pb && s.done ? ' pb' : '') + (s.optl && !s.done ? ' optl' : '') + (i === cur ? ' cur' : '') + (jd ? ' pulse' : ''), 'aria-label': (warm ? 'Aufwärmsatz' : 'Satz ' + no) + (s.done ? ', erledigt' : s.optl ? ', optional' : ''), onclick: () => { e.sel = i; if (!s.done && active.rest && active.rest.step === stepOf(e)) endRest(); saveActive(); render(); } }, s.done ? (jd ? h('span', { class: 'xf' }, warm ? null : h('span', { class: 'xf-out' }, String(no)), icon('check', 'xf-in')) : icon('check')) : (warm ? '' : String(no))); }),
+    return h('button', { class: 'sc' + (warm ? ' warm' : '') + (s.done ? ' done' : '') + (s.pb && s.done ? ' pb' : '') + (s.optl && !s.done ? ' optl' : '') + (i === cur ? ' cur' : '') + (jd ? ' pulse' : ''), 'aria-label': (warm ? 'Aufwärmsatz' : 'Satz ' + no) + (s.done ? ', erledigt' : s.optl ? ', optional' : ''), onclick: () => { e.sel = i; saveActive(); render(); } }, s.done ? (jd ? h('span', { class: 'xf' }, warm ? null : h('span', { class: 'xf-out' }, String(no)), icon('check', 'xf-in')) : icon('check')) : (warm ? '' : String(no))); }),
     iconBtn('plus', 'Satz hinzufügen', () => { const lw = [...e.sets].reverse().find(s => s.set_type === 'work'); e.sets.push(workSet(lw ? lw.weight_kg : null, lw && lw.rir_min != null ? { lo: lw.rir_min, hi: lw.rir_max } : null)); e.sel = null; saveActive(); render(); }, 'bare sm'));
 }
 function finishSet(e, i) {
   const s = e.sets[i], now = Date.now(), warm = s.set_type === 'warmup';
   const first = !s.done;
+  if (first && restOwn(e)) { active.rest = null; clearInterval(restTick); clearNotify(); }      // der nächste Satz ist gemacht: die alte Pause endet, auch wenn (Supersatz) keine neue beginnt
   const end = Math.max(first && s.heldEnd ? s.heldEnd : e.touchedAt ? e.touchedAt - TOUCH_LAG_MS : now - ENTRY_LAG_MS, active.lastEndMs || active.startedMs);
   if (first) { active.lastEndMs = end; s.done_at = isoLocal(new Date(end)); }
   s.done = true; s.optl = false; e.touchedAt = null; e.sel = null;
-  mark('set:' + active.exercises.indexOf(e) + ':' + i); if (first && !warm && e.sets.filter(x => x.set_type === 'work' && !x.optl).every(x => x.done)) { mark('exdone:' + active.exercises.indexOf(e)); if (navigator.vibrate) navigator.vibrate(18); }
+  mark('set:' + active.exercises.indexOf(e) + ':' + i); if (first && !warm && e.sets.filter(x => x.set_type === 'work' && !x.optl).every(x => x.done)) { mark('exdone:' + active.exercises.indexOf(e)); buzz(18); }
   replan(e);
   let rest = false;
   if (first && !warm) {
@@ -1659,7 +1664,7 @@ function setEditor(e, i) {
     if (wait <= 0) s.reveal = true; else revealTimer = setTimeout(() => { s.reveal = true; saveActive(); if (view === 'session') { mark('reps'); render(); } }, wait);
   }
   const showRange = hasRange && !s.reveal;
-  const touch = () => { if (!s.done && !e.touchedAt) e.touchedAt = Date.now(); };
+  const touch = () => { if (!s.done && !e.touchedAt && restLeft() <= 0) e.touchedAt = Date.now(); };      // in der laufenden Pause ist es Vorbereitung, nicht das Satzende
   const upd = (fn) => () => { touch(); fn(); saveActive(); render(); };
   const mid = s.rir_min == null ? null : (s.rir_min + s.rir_max) / 2;
   const setRir = (v) => { if (v == null) { s.rir_min = s.rir_max = null; } else { v = Math.max(0, Math.min(6, v)); s.rir_min = Math.floor(v); s.rir_max = Math.ceil(v); } };
@@ -1669,7 +1674,7 @@ function setEditor(e, i) {
   const repsHint = showRange ? old : [hasRange || (!warm && e.repsLo != null && e.repsLo !== e.repsHi) ? e.repsLo + '–' + e.repsHi : '', old].filter(Boolean).join(' · ');
   const reveal = () => { s.reveal = true; };
   let restPill = null;
-  if (active.rest && restLeft() > 0 && restOwn(e)) {       // Pause läuft weiter, während ein Satz offen ist (erledigter Satz oder schon die nächste Übung)
+  if (active.rest && restLeft() > 0 && restOwn(e)) {       // Pause läuft weiter, während ein Satz offen ist (Antippen öffnet ihn nur)
     const t = h('span', {}, fmt(restLeft() / 1000));
     restPill = h('button', { class: 'pill restpill', 'aria-label': 'Zurück zur Pause', onclick: () => { e.sel = null; saveActive(); render(); } }, icon('clock'), t);
     ringDraw = (left) => { t.textContent = fmt(left / 1000); };
@@ -1959,7 +1964,7 @@ function viewCheer() {
   const ses = cheer && findLocal(cheer.id);
   if (!ses) return viewHome();
   const sport = ses.sport || 'strength', nWork = (ses.exercises || []).reduce((a, e) => a + e.sets.filter(x => x.set_type === 'work').length, 0), nx = nextUp(true);
-  if (!cheer.fired) { cheer.fired = true; if (!cheer.hl.some(x => x.st)) { setTimeout(() => confetti(cheer.hl.some(x => x.p <= 5) ? 70 : 28), 80); if (navigator.vibrate) navigator.vibrate(cheer.hl.length ? [40, 60, 40, 60, 120] : [40, 60, 80]); } }      // nach der Bühne kein Konfetti
+  if (!cheer.fired) { cheer.fired = true; if (!cheer.hl.some(x => x.st)) { setTimeout(() => confetti(cheer.hl.some(x => x.p <= 5) ? 70 : 28), 80); buzz(cheer.hl.length ? [40, 60, 40, 60, 120] : [40, 60, 80]); } }      // nach der Bühne kein Konfetti
   return h('div', { class: 'page narrow cheer' },
     h('div', { class: 'bigcheck' + (cheer.hl.some(x => x.p <= 5) ? ' gold' : '') }, svg('svg', { viewBox: '0 0 120 120', 'aria-hidden': 'true' }, svg('circle', { cx: 60, cy: 60, r: 52, class: 'bc-ring' }), svg('path', { d: 'M38 62l15 15 30-33', class: 'bc-tick' }))),
     h('h1', { class: 'center' }, cheer.hl.some(x => x.p === 0) ? 'Wieder da!' : cheer.hl.some(x => x.p <= 2) ? 'Stark!' : 'Geschafft'), h('div', { class: 'center muted' }, nameOf(ses.title)[0]),
@@ -4568,6 +4573,7 @@ function viewSettings() {
     h('button', { class: 'rowbtn', onclick: () => flush(true), disabled: !n }, icon('cloud'), h('span', { class: 'grow' }, n ? n + ' warten' : 'Alles übertragen')),
     h('button', { class: 'rowbtn', 'aria-pressed': opts.motion !== false ? 'true' : 'false', onclick: () => { opts.motion = opts.motion === false; store.set(LS.opts, opts); applyMotion(); render(); } }, icon('move'), h('span', { class: 'grow' }, 'Animationen'), h('span', { class: 'toggle' + (opts.motion !== false ? ' on' : '') })),
     h('button', { class: 'rowbtn', 'aria-pressed': opts.sound !== false ? 'true' : 'false', onclick: () => { opts.sound = opts.sound === false; store.set(LS.opts, opts); if (opts.sound) playDing(); render(); } }, icon('bolt'), h('span', { class: 'grow' }, 'Ton am Pausenende'), h('span', { class: 'toggle' + (opts.sound !== false ? ' on' : '') })),
+    h('button', { class: 'rowbtn', 'aria-pressed': opts.vibrate !== false ? 'true' : 'false', onclick: () => { opts.vibrate = opts.vibrate === false; store.set(LS.opts, opts); if (opts.vibrate) buzz([300, 150, 300]); render(); } }, icon('vibrate'), h('span', { class: 'grow' }, 'Vibration'), h('span', { class: 'toggle' + (opts.vibrate !== false ? ' on' : '') })),
     h('button', { class: 'rowbtn', 'aria-pressed': canNotify() ? 'true' : 'false', onclick: async () => {
       if (shellHas('rest')) { if (shell.perms.notify === false) { shellSend('settings.open', { what: 'notify' }); return; } opts.notify = opts.notify === false; store.set(LS.opts, opts); render(); return; }
       if (!('Notification' in window)) { toast('Mitteilungen werden hier nicht unterstützt'); return; }

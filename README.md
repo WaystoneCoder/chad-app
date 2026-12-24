@@ -6,8 +6,10 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.37.0 (Phase 6, Stufe 1):
+Version 0.37.1 (Phase 6, Stufe 1):
 
+- Pause läuft weiter, wenn man einen offenen Satz antippt: Der Satz geht nur auf, die Restzeit steht oben und führt zurück zum Ring. Erst wer den Satz abhakt, beginnt eine neue Pause. Eingaben während der Pause gelten als Vorbereitung und verkürzen die nächste Pause nicht
+- Vibration abschaltbar (Einstellungen, unter dem Ton): gilt für Pausenende, Halteübungen, Abschluss und Medaillen, auch in der Android-Hülle; ohne die Hülle kommt die Mitteilung am Pausenende dann still
 - Vorbereitet für die Android-Hülle (`android/`): Läuft die App darin, stellt die Hülle den Wecker für die Pause und macht Ton, Vibration und Mitteilung; „Weiter“ in der Mitteilung beendet die Pause. Bleibt die Hülle stumm, klingelt die App selbst. Im Browser ändert sich nichts
 - Körperkarte mit zweiter Ansicht „Erholung“ (Fortschritt → Kraft): kräftiges Orange braucht noch über einen Tag, helles unter einem, Grün ist frisch, Blau kam zwei Wochen lang zu kurz. Ein Tipp auf den Muskel nennt, wann er etwa frisch ist und woher die Last kam; Läufe und Radfahrten zählen für die Beine mit. Eine Schätzung, nur zur Anzeige. Beginn und Ende je Muskel rechnet das Repo (`scripts/recovery.py`), den Stand die App aus der Uhrzeit, auch ohne Netz
 - Gesamt (Fortschritt, ganz oben): die letzten zwölf Monate in vier Bildern. Trainingstage als Heatmap (je heller, desto härter; ein Tipp öffnet den Tag), Kraft-Index, Laufform und Ausdauerstunden über derselben Monatsachse (ein Tipp wählt den Monat für alle drei), Arbeitssätze je Muskel und Monat gegen das Ziel, alle Strecken übereinander auf der eigenen Karte. Erklärungen stehen hinter dem Info-Knopf. Die Zahlen rechnet das Repo (`scripts/overall.py`, `all` in `data/app.json`), die Strecken kommen erst beim Öffnen aus `data/routes.json` und bleiben am Gerät
