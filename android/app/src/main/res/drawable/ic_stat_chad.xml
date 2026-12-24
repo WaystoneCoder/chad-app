@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dasselbe Zeichen wie ic_launcher_foreground, für Mitteilungen eng beschnitten. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="340"
+    android:viewportHeight="340">
+    <group
+        android:translateX="-86"
+        android:translateY="-86">
+        <path
+            android:pathData="M352,188.8A117.5,117.5 0,1 0,352 323.2"
+            android:strokeWidth="66"
+            android:strokeColor="#fff" />
+        <path
+            android:fillColor="#fff"
+            android:pathData="M216,256a40,40 0,1 0,80 0a40,40 0,1 0,-80 0z" />
+    </group>
+</vector>

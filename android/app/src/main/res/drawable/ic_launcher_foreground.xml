@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hantelscheibe als C. Gezeichnet in 512 Einheiten für den sichtbaren Teil (72 von 108 dp),
+     deshalb 768 Einheiten insgesamt und 128 Versatz. Android färbt sie für Themensymbole ein. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="768"
+    android:viewportHeight="768">
+    <group
+        android:translateX="128"
+        android:translateY="128">
+        <path
+            android:pathData="M352,188.8A117.5,117.5 0,1 0,352 323.2"
+            android:strokeWidth="66"
+            android:strokeColor="#19e0a3" />
+        <path
+            android:fillColor="#f4f5f6"
+            android:pathData="M216,256a40,40 0,1 0,80 0a40,40 0,1 0,-80 0z" />
+    </group>
+</vector>
