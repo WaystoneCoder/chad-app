@@ -1,6 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
 }
+
+fun properties(file: File) = Properties().apply { file.inputStream().use(::load) }
+
+// Schlüssel und Kennwort liegen außerhalb des Repos. local.properties nennt nur den Weg dorthin;
+// ohne diesen Eintrag entsteht ein unsignierter Release-Bau.
+val signing = rootProject.file("local.properties").takeIf(File::isFile)
+    ?.let { properties(it).getProperty("chad.signing") }?.let(::File)
 
 android {
     namespace = "io.github.waystonecoder.chad"
@@ -9,8 +18,23 @@ android {
         applicationId = "io.github.waystonecoder.chad"
         minSdk = 33
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
+    }
+    if (signing != null) {
+        val key = properties(signing)
+        signingConfigs.create("release") {
+            storeFile = signing.resolveSibling(key.getProperty("storeFile"))
+            storePassword = key.getProperty("storePassword")
+            keyAlias = key.getProperty("keyAlias")
+            keyPassword = key.getProperty("storePassword")
+        }
+    }
+    buildTypes {
+        release { signingConfig = signingConfigs.findByName("release") }
+        // Eigener Paketname: So steht der Testbau neben der echten App, deren Daten sonst
+        // wegen der anderen Signatur gelöscht werden müssten.
+        debug { applicationIdSuffix = ".debug" }
     }
 }
 

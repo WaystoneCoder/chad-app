@@ -16,7 +16,9 @@ param(
     [string]$Csv = '',
     [string]$Adb = "$HOME\Android\Sdk\platform-tools\adb.exe"
 )
-$pkg = 'io.github.waystonecoder.chad'
+# Der Testbau hat einen eigenen Paketnamen und steht neben der echten App.
+$pkg = 'io.github.waystonecoder.chad.debug'
+$test = "$pkg/io.github.waystonecoder.chad.TestActivity"
 
 function Invoke-Adb([string]$Befehl) { cmd /c "`"$Adb`" $Befehl 2>&1" }
 # Das Log laeuft in eine Datei mit, weil der Puffer des Handys waehrend einer Pause ueberlaeuft.
@@ -58,7 +60,7 @@ if ($Streng) {
 $gut = 0
 for ($i = 1; $i -le $Anzahl; $i++) {
     Invoke-Adb 'shell input keyevent KEYCODE_WAKEUP' | Out-Null
-    Invoke-Adb "shell am start -n $pkg/.TestActivity --ei sek $Sek" | Out-Null
+    Invoke-Adb "shell am start -n $test --ei sek $Sek" | Out-Null
     Start-Sleep -Milliseconds 2000
     $vorher = Get-HandyZeit
     Invoke-Adb "shell input tap $([int]($w / 2)) $([int]($h * 0.4))" | Out-Null
@@ -70,8 +72,8 @@ for ($i = 1; $i -le $Anzahl; $i++) {
     }
     if (-not $id) { "$i $Szenario NICHT GESTARTET"; continue }
     # Der laufenden Pause einen ihrer beiden Wege nehmen.
-    if ($Szenario -eq 'ohnedienst') { Invoke-Adb "shell am start -n $pkg/.TestActivity --es tu dienst-aus" | Out-Null }
-    if ($Szenario -eq 'tiefdoze') { Invoke-Adb "shell am start -n $pkg/.TestActivity --es tu wecker-aus" | Out-Null }
+    if ($Szenario -eq 'ohnedienst') { Invoke-Adb "shell am start -n $test --es tu dienst-aus" | Out-Null }
+    if ($Szenario -eq 'tiefdoze') { Invoke-Adb "shell am start -n $test --es tu wecker-aus" | Out-Null }
 
     $lage = ''; $weg = $true; $tief = ''; $leicht = ''
     switch ($Szenario) {

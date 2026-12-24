@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
-    <application>
+    <application
+        android:label="Chad Test"
+        tools:replace="android:label">
         <!-- Testseite für die Schnittstelle, nur per ADB erreichbar (pruefung/pausen.ps1).
              showWhenLocked nur, damit die Tests auch bei gesperrtem Handy eine Pause aus der
              sichtbaren App heraus starten können. -->
