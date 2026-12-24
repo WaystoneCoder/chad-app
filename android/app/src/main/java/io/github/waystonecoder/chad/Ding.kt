@@ -25,6 +25,13 @@ class Ding(c: Context, duck: Boolean) {
     private var player: MediaPlayer? =
         MediaPlayer.create(c, R.raw.ding, attributes, audio.generateAudioSessionId())
 
+    private var focused = false
+
+    /** Nimmt andere Wiedergabe zurück. [LEAD_MS] vor dem Ton aufrufen, dann ist die Musik schon leise. */
+    fun duck() {
+        if (!focused) focused = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+    }
+
     /**
      * Spielt den Ton; [end] läuft genau einmal danach. `false` heißt: kein Ton, [end] läuft nicht.
      * Verbietet Android den Ton aus dem Hintergrund, bliebe er ohne Fehler stumm. Erkennbar ist das
@@ -32,7 +39,8 @@ class Ding(c: Context, duck: Boolean) {
      */
     fun play(end: () -> Unit): Boolean {
         val p = player ?: return false
-        if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+        duck()
+        if (!focused) {
             release()
             return false
         }
@@ -61,6 +69,12 @@ class Ding(c: Context, duck: Boolean) {
         handler.removeCallbacksAndMessages(null)
         player?.release()
         player = null
+        focused = false
         audio.abandonAudioFocusRequest(focus)
+    }
+
+    companion object {
+        /** So lange vor dem Ton wird die Musik leiser. Android blendet sie nicht schlagartig aus. */
+        const val LEAD_MS = 1_000L
     }
 }

@@ -68,6 +68,7 @@ class RestService : Service() {
             val wait = left - sec * 1000L
             if (wait >= 0) handler.postDelayed({ Notes.mark(this, rest, sec) }, wait)
         }
+        handler.postDelayed({ ding?.duck() }, (left - Ding.LEAD_MS).coerceAtLeast(0))
         handler.postDelayed({ RestTimer.finish(this, rest.id, "dienst") }, left)
     }
 

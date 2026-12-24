@@ -1,6 +1,7 @@
 package io.github.waystonecoder.chad
 
 import android.Manifest
+import android.app.AlarmManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
@@ -19,6 +20,7 @@ class TestActivity : ComponentActivity() {
     private lateinit var startButton: Button
     private var seconds = 90
     private var withService = true
+    private var withAlarm = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +56,7 @@ class TestActivity : ComponentActivity() {
     private fun read(intent: Intent) {
         seconds = intent.getIntExtra("sek", 90)
         withService = intent.getBooleanExtra("dienst", true)
+        withAlarm = intent.getBooleanExtra("wecker", true)
         startButton.text = "Pause $seconds s"
     }
 
@@ -68,5 +71,8 @@ class TestActivity : ComponentActivity() {
         )
         // Gegenprobe: Dienst weg, nur der Wecker bleibt. Dann muss der Ersatzkanal einspringen.
         if (!withService) startButton.postDelayed({ RestService.instance?.halt() }, 1_000)
+        // Umgekehrt: Wecker weg, nur der Dienst bleibt. Erst dann lässt sich tiefer Doze erzwingen.
+        if (!withAlarm) getSystemService(AlarmManager::class.java)
+            .cancel(RestReceiver.intent(this, RestReceiver.END, null))
     }
 }

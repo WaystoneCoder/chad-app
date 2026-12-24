@@ -16,7 +16,7 @@ object Notes {
     const val ID_MARK = 2
     const val ID_DONE = 3
 
-    private const val ONGOING = "laufend"
+    private const val ONGOING = "pause"
     private const val MARK = "vorwarnung"
     private const val DONE = "ende"
     private const val BACKUP = "ende-ton"
@@ -39,7 +39,8 @@ object Notes {
         }
         manager(c).createNotificationChannels(
             listOf(
-                channel(ONGOING, "Laufende Pause", NotificationManager.IMPORTANCE_LOW),
+                // Nicht LOW: Das Pixel kann stumme Mitteilungen auf dem Sperrbildschirm ausblenden.
+                channel(ONGOING, "Laufende Pause", NotificationManager.IMPORTANCE_DEFAULT),
                 channel(MARK, "Vorwarnung", NotificationManager.IMPORTANCE_LOW),
                 channel(DONE, "Pause vorbei", NotificationManager.IMPORTANCE_HIGH),
                 backup,
