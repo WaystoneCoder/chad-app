@@ -36,7 +36,7 @@ Dazu 21 Modultests für das Lesen der Nachrichten und den Abgleich über die `id
 - **„Weiter“ in der Mitteilung** nach dem Wegwischen der echten App: Pause beendet, kein Ton.
 - **Absturz der Seite** (Renderer beendet): Die Seite wird neu geladen, die App bleibt offen.
 - **Ohne Mitteilungsrecht:** Der Ton kommt trotzdem (gesperrt, 110 ms).
-- **Release-Bau 1.0.0:** Signatur geprüft, nicht debugfähig, ohne Testseite, `allowBackup` und Klartext-HTTP aus. Lint meldet keine Fehler. Auf dem Handy lief er noch nicht; alle Werte oben stammen aus dem Testbau.
+- **Release-Bau 1.0.0:** Signatur geprüft, nicht debugfähig, ohne Testseite, `allowBackup` und Klartext-HTTP aus. Lint meldet keine Fehler. Auf dem Pixel installiert, startet ohne Absturz und zeigt die Web-App. Alle Werte oben stammen aus dem Testbau; eine Pause im Release-Bau ist noch nicht gemessen.
 
 ## Abweichungen vom Auftrag
 
