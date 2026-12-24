@@ -1,8 +1,11 @@
 package io.github.waystonecoder.chad
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -20,19 +23,28 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.lifecycle.Lifecycle
 
 /** Zeigt die Web-App. Aussehen, Bedienung und Updates bleiben deren Sache. */
-class MainActivity : ComponentActivity() {
+open class MainActivity : ComponentActivity() {
+    protected open val site: Site get() = WebApp
+    protected open val startUrl get() = site.start
+
     private lateinit var web: WebView
+    private lateinit var bridge: Bridge
     private var needsLoad = true
     private var photoTarget: ValueCallback<Array<Uri>>? = null
 
     private val pickPhoto = registerForActivityResult(PickVisualMedia()) { uri ->
         photoTarget?.onReceiveValue(uri?.let { arrayOf(it) })
         photoTarget = null
+    }
+
+    private val askNotify = registerForActivityResult(RequestPermission()) { granted ->
+        if (granted) RestTimer.refresh(this)
+        bridge.ready()
     }
 
     /**
@@ -56,12 +68,13 @@ class MainActivity : ComponentActivity() {
             allowContentAccess = false
         }
         onBackPressedDispatcher.addCallback(this, back)
+        bridge = Bridge(this, site, ::askNotifyOnce)
         showWeb()
     }
 
     override fun onStart() {
         super.onStart()
-        load()
+        if (needsLoad) load()
     }
 
     override fun onResume() {
@@ -70,6 +83,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        bridge.detach()
         web.destroy()
         super.onDestroy()
     }
@@ -87,21 +101,33 @@ class MainActivity : ComponentActivity() {
             webViewClient = Client()
             webChromeClient = Chrome()
         }
+        bridge.attach(web)
         setContentView(web)
     }
 
-    private fun load() {
-        if (!needsLoad) return
+    protected fun load() {
         needsLoad = false
-        web.loadUrl(Site.START)
+        web.loadUrl(startUrl)
+    }
+
+    /** Nach einer Ablehnung nicht bei jeder Pause wieder fragen: Dafür gibt es den Schalter der Web-App. */
+    private fun askNotifyOnce() {
+        val permission = Manifest.permission.POST_NOTIFICATIONS
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return
+        if (!shouldShowRequestPermissionRationale(permission)) askNotify.launch(permission)
     }
 
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (Site.isApp(request.url)) return false
+            if (site.allows(request.url)) return false
             openOutside(request.url)
             return true
         }
+
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = site.serve(request.url)
+
+        /** Eine neu geladene Seite meldet selbst, ob der Bildschirm anbleiben soll. */
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) = bridge.awake(false)
 
         /** Erster Start ohne Netz: beim nächsten Öffnen neu versuchen. Danach hilft der Service Worker. */
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -110,6 +136,7 @@ class MainActivity : ComponentActivity() {
 
         /** Android hat den Seitenprozess beendet: neu aufbauen statt mit abzustürzen. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            bridge.detach()
             view.destroy()
             needsLoad = true
             showWeb()
@@ -140,12 +167,4 @@ class MainActivity : ComponentActivity() {
             // Kein Browser vorhanden: Dann passiert nichts.
         }
     }
-}
-
-/** Die eine Seite, die in der Hülle laufen darf. */
-object Site {
-    const val START = "https://waystonecoder.github.io/chad-app/"
-
-    fun isApp(uri: Uri) = uri.scheme == "https" && uri.encodedAuthority == "waystonecoder.github.io" &&
-        uri.path.orEmpty().startsWith("/chad-app/")
 }

@@ -58,8 +58,8 @@ if ($Streng) {
 $gut = 0
 for ($i = 1; $i -le $Anzahl; $i++) {
     Invoke-Adb 'shell input keyevent KEYCODE_WAKEUP' | Out-Null
-    Invoke-Adb "shell am start -n $pkg/.TestActivity --ei sek $Sek --ez dienst $(if ($Szenario -eq 'ohnedienst') { 'false' } else { 'true' }) --ez wecker $(if ($Szenario -eq 'tiefdoze') { 'false' } else { 'true' })" | Out-Null
-    Start-Sleep -Milliseconds 1200
+    Invoke-Adb "shell am start -n $pkg/.TestActivity --ei sek $Sek" | Out-Null
+    Start-Sleep -Milliseconds 2000
     $vorher = Get-HandyZeit
     Invoke-Adb "shell input tap $([int]($w / 2)) $([int]($h * 0.4))" | Out-Null
 
@@ -69,6 +69,9 @@ for ($i = 1; $i -le $Anzahl; $i++) {
         foreach ($z in Get-RestLog) { if ($z -match 'START id=(\d+) soll=(\d+)' -and [long]$Matches[1] -ge $vorher) { $id = $Matches[1]; $soll = [long]$Matches[2] } }
     }
     if (-not $id) { "$i $Szenario NICHT GESTARTET"; continue }
+    # Der laufenden Pause einen ihrer beiden Wege nehmen.
+    if ($Szenario -eq 'ohnedienst') { Invoke-Adb "shell am start -n $pkg/.TestActivity --es tu dienst-aus" | Out-Null }
+    if ($Szenario -eq 'tiefdoze') { Invoke-Adb "shell am start -n $pkg/.TestActivity --es tu wecker-aus" | Out-Null }
 
     $lage = ''; $weg = $true; $tief = ''; $leicht = ''
     switch ($Szenario) {

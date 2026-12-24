@@ -29,7 +29,7 @@ class RestService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStart = startId
-        val rest = RestStore.current(this)
+        val rest = RestStore.state(this).rest
         // Auch ohne Pause (schon wieder abgebrochen) muss der Dienst einmal in den Vordergrund,
         // sonst beendet Android die App.
         if (!goForeground(rest) || rest == null) {

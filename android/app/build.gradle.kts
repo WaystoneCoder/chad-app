@@ -17,6 +17,10 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.activity:activity-ktx:1.13.1")
+    implementation("androidx.webkit:webkit:1.18.0")
+    testImplementation("junit:junit:4.13.2")
+    // In Modultests ist das org.json von Android nur eine Attrappe.
+    testImplementation("org.json:json:20250517")
 }
 
 /** Holt den Ton aus der Web-App, damit es keine zweite Fassung im Repo gibt. */

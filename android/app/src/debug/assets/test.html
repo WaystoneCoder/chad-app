@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Testseite der Hülle</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template-rows: 24vh 34vh auto auto; gap: 8px;
+    padding: env(safe-area-inset-top) 12px env(safe-area-inset-bottom); background: #0b0d0f; color: #f4f5f6; font: 14px system-ui; }
+  pre { margin: 0; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+  button { border: 0; border-radius: 12px; background: #1b1f23; color: inherit; font: inherit; padding: 10px 6px; }
+  #start { background: #19e0a3; color: #03241a; font-size: 32px; }
+  #knoepfe { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  label { margin-right: 12px; }
+</style>
+</head>
+<body>
+<pre id="log"></pre>
+<button id="start"></button>
+<div>
+  <label><input type="checkbox" id="sound" checked> Ton</label>
+  <label><input type="checkbox" id="notify" checked> Mitteilung</label>
+  <label><input type="checkbox" id="vibrate" checked> Vibration</label>
+  <label><input type="checkbox" id="duck" checked> Musik nur leiser</label>
+</div>
+<div id="knoepfe"></div>
+<script>
+'use strict';
+// Der Startknopf muss auf 40 % der Höhe liegen: Dort tippt pruefung/pausen.ps1.
+const sek = Number(new URLSearchParams(location.search).get('sek')) || 90;
+const el = (id) => document.getElementById(id);
+const empfangen = [];           // für Prüfungen über die Entwicklerwerkzeuge
+let pause = null;
+
+function log(text) { el('log').textContent = new Date().toLocaleTimeString('de-DE') + ' ' + text + '\n' + el('log').textContent.slice(0, 4000); }
+function roh(text) { chadShell.postMessage(text); log('→ ' + text); }
+function sende(type, felder) { roh(JSON.stringify(Object.assign({ v: 1, type }, felder))); }
+function setze(p) {
+  pause = p;
+  sende('rest.set', Object.assign({ sound: el('sound').checked, notify: el('notify').checked, vibrate: el('vibrate').checked,
+    audio: el('duck').checked ? 'duck' : 'pause', marks: [10, 5, 4, 3, 2, 1] }, p));
+}
+function starte(dauer) { const t = Date.now(); setze({ id: String(t), start: t, total: (dauer || sek) * 1000, label: 'Testsatz' }); }
+
+const knoepfe = {
+  '+15 s': () => pause && setze(Object.assign({}, pause, { total: pause.total + 15000 })),
+  'Abbrechen': () => pause && sende('rest.clear', { id: pause.id }),
+  'Fremde id abbrechen': () => sende('rest.clear', { id: 'fremd' }),
+  'Kaputte Werte': () => { roh('kein json'); sende('rest.set', { id: 'x', start: 'heute', total: 5000 }); sende('rest.set', { id: 'x', start: 1, total: 5000 }); sende('unbekannt', {}); },
+  'hello': () => sende('hello', { app: 'Testseite' }),
+  'Neu laden': () => location.reload(),
+  'Bildschirm an': () => sende('awake', { on: true }),
+  'Bildschirm normal': () => sende('awake', { on: false }),
+  'Einst. Mitteilung': () => sende('settings.open', { what: 'notify' }),
+  'Einst. Live': () => sende('settings.open', { what: 'live' }),
+  'Einst. Akku': () => sende('settings.open', { what: 'battery' }),
+};
+for (const [name, tu] of Object.entries(knoepfe)) { const b = document.createElement('button'); b.textContent = name; b.onclick = tu; el('knoepfe').append(b); }
+el('start').textContent = 'Pause ' + sek + ' s';
+el('start').onclick = () => starte();
+
+if (window.chadShell) {
+  chadShell.onmessage = (e) => { empfangen.push(JSON.parse(e.data)); log('← ' + e.data); };
+  sende('hello', { app: 'Testseite' });
+  sende('awake', { on: true });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') sende('hello', { app: 'Testseite' }); });
+} else log('window.chadShell fehlt');
+</script>
+</body>
+</html>

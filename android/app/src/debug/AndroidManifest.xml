@@ -2,11 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <!-- Wegwerf-Oberfläche aus Etappe 1, nur noch per ADB erreichbar (pruefung/pausen.ps1).
+        <!-- Testseite für die Schnittstelle, nur per ADB erreichbar (pruefung/pausen.ps1).
              showWhenLocked nur, damit die Tests auch bei gesperrtem Handy eine Pause aus der
              sichtbaren App heraus starten können. -->
         <activity
             android:name=".TestActivity"
+            android:configChanges="colorMode|density|fontScale|keyboard|keyboardHidden|layoutDirection|locale|navigation|orientation|screenLayout|screenSize|smallestScreenSize|touchscreen|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
