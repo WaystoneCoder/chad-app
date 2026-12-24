@@ -2,7 +2,7 @@
 
 Stand: 24.12.2026. Die Testnummern stammen aus [BAUAUFTRAG.md](BAUAUFTRAG.md), Abschnitt 10.
 
-**Gerät:** Pixel 10 Pro, Android 17 (Build CP4A.261205.008.B3), WebView 159, Web-App 0.37.0.
+**Gerät:** Pixel 10 Pro, Android 17 (Build CP4A.261205.008.B3), WebView 159, Web-App 0.37.0 (T11 mit 0.37.1).
 
 **Messung:** Die Millisekunden sind der Abstand zwischen geplantem Pausenende und dem Moment, in dem die Hülle den Ton auslöst. Dass der Ton wirklich lief und nicht stummgeschaltet wurde, belegt zusätzlich das Audiosystem (`dumpsys audio`). Gemessen wurde mit [pruefung/pausen.ps1](pruefung/pausen.ps1) über die Testseite im Testbau, wenn nichts anderes dabeisteht.
 
@@ -23,7 +23,7 @@ Stand: 24.12.2026. Die Testnummern stammen aus [BAUAUFTRAG.md](BAUAUFTRAG.md), A
 | T8 | Seite während der Pause neu laden | bestanden | `ready` nennt die laufende Pause, danach steht das Ereignis in `last` |
 | T9 | Web-App in der Hülle | bestanden | wie in Chrome (Nutzer) |
 | T10 | Start im Flugmodus | bestanden | startet offline mit Plan |
-| T11 | Neue Version der Web-App | teilweise | Eine künstlich untergelegte alte Fassung wurde beim zweiten Öffnen durch die aktuelle ersetzt. Mit einer echten Veröffentlichung noch nicht beobachtet |
+| T11 | Neue Version der Web-App | bestanden | 0.37.1 veröffentlicht und nach zweimaligem Öffnen da, ohne Neuinstallation (Release-Bau, Nutzer) |
 | T12 | Volle Krafteinheit im Studio | **offen** | durch den Nutzer |
 
 Dazu 21 Modultests für das Lesen der Nachrichten und den Abgleich über die `id`, alle bestanden.
@@ -49,11 +49,11 @@ Dazu 21 Modultests für das Lesen der Nachrichten und den Abgleich über die `id
 ## Beobachtungen
 
 - **Weckersymbol:** Durch `setAlarmClock` nennt der Sperrbildschirm während der Pause eine Weckerzeit. Die Restzeit steht in der laufenden Mitteilung.
-- **Pause bricht beim Antippen ab:** Tippt man in der Web-App während der Pause auf einen offenen Satz derselben Übung, beendet sie die Pause. Das war schon vor der Hülle so und gehört in die Web-App.
-- **Vibration:** Der Nutzer möchte sie abschalten können. Die Hülle wertet `vibrate` bereits aus, die Web-App schickt bisher immer `true`.
+- **Pause brach beim Antippen ab:** Tippte man während der Pause auf einen offenen Satz derselben Übung, beendete die Web-App die Pause. Seit Web-App 0.37.1 läuft sie weiter.
+- **Vibration:** Seit Web-App 0.37.1 lässt sie sich in den Einstellungen abschalten. Die Hülle wertet `vibrate` aus; am Handy ist eine Pause ohne Vibration noch nicht geprüft.
 
 ## Noch zu tun
 
 - T12 im Studio. Dabei notieren, ob die Uhr beim Start der laufenden Mitteilung, bei den Marken und am Ende vibriert.
-- T11 bei der nächsten echten Version der Web-App beobachten.
+- Eine Pause bei gesperrtem Handy im Release-Bau messen, dabei die Vibration in der Web-App ausschalten.
 - Die alte App in Chrome erst löschen, wenn T12 bestanden ist.
