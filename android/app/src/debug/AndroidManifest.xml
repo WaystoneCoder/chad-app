@@ -11,6 +11,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
-            android:showWhenLocked="true" />
+            android:showWhenLocked="true"
+            android:taskAffinity="io.github.waystonecoder.chad.test" />
     </application>
 </manifest>
