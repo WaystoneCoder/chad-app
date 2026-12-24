@@ -36,7 +36,7 @@ Dazu 21 Modultests für das Lesen der Nachrichten und den Abgleich über die `id
 - **„Weiter“ in der Mitteilung** nach dem Wegwischen der echten App: Pause beendet, kein Ton.
 - **Absturz der Seite** (Renderer beendet): Die Seite wird neu geladen, die App bleibt offen.
 - **Ohne Mitteilungsrecht:** Der Ton kommt trotzdem (gesperrt, 110 ms).
-- **Release-Bau 1.0.0:** Signatur geprüft, nicht debugfähig, ohne Testseite, `allowBackup` und Klartext-HTTP aus. Lint meldet keine Fehler. Auf dem Pixel installiert, startet ohne Absturz und zeigt die Web-App. Alle Werte oben stammen aus dem Testbau; eine Pause im Release-Bau ist noch nicht gemessen.
+- **Release-Bau 1.0.0:** Signatur geprüft, nicht debugfähig, ohne Testseite, `allowBackup` und Klartext-HTTP aus. Lint meldet keine Fehler. Auf dem Pixel installiert, startet ohne Absturz und zeigt die Web-App. Eine Pause aus der echten Web-App, gesperrt: genau ein Ton, 56 ms, danach kein Wecker übrig. Die Werte in der Tabelle stammen aus dem Testbau, außer bei T11.
 
 ## Abweichungen vom Auftrag
 
@@ -50,10 +50,9 @@ Dazu 21 Modultests für das Lesen der Nachrichten und den Abgleich über die `id
 
 - **Weckersymbol:** Durch `setAlarmClock` nennt der Sperrbildschirm während der Pause eine Weckerzeit. Die Restzeit steht in der laufenden Mitteilung.
 - **Pause brach beim Antippen ab:** Tippte man während der Pause auf einen offenen Satz derselben Übung, beendete die Web-App die Pause. Seit Web-App 0.37.1 läuft sie weiter.
-- **Vibration:** Seit Web-App 0.37.1 lässt sie sich in den Einstellungen abschalten. Die Hülle wertet `vibrate` aus; am Handy ist eine Pause ohne Vibration noch nicht geprüft.
+- **Vibration:** Seit Web-App 0.37.1 lässt sie sich in den Einstellungen abschalten. Bei der Pause im Release-Bau hat Android am Ende keine Vibration der App verzeichnet.
 
 ## Noch zu tun
 
 - T12 im Studio. Dabei notieren, ob die Uhr beim Start der laufenden Mitteilung, bei den Marken und am Ende vibriert.
-- Eine Pause bei gesperrtem Handy im Release-Bau messen, dabei die Vibration in der Web-App ausschalten.
 - Die alte App in Chrome erst löschen, wenn T12 bestanden ist.
