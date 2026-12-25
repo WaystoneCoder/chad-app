@@ -1126,3 +1126,19 @@ html.staged { overflow: hidden; }
 .tm-dot { fill: #fff; stroke: var(--t); stroke-width: 3; } .tm-me text { font-size: 13px; font-weight: 700; fill: #fff; paint-order: stroke; stroke: #0e1419; stroke-width: 3.5px; stroke-linejoin: round; } .tm-ping { fill: var(--t); opacity: 0; transform-box: fill-box; transform-origin: center; }
 html[data-motion="on"] .tm-done { stroke-dasharray: 1; animation: tmdraw 1.3s .25s cubic-bezier(.4, 0, .2, 1) both; } html[data-motion="on"] .tm-glow { animation: stin .8s 1.2s both; } html[data-motion="on"] .tm-me { animation: tmin .4s 1.3s both; } html[data-motion="on"] .tm-ping { animation: tmping 2.4s 1.8s ease-out infinite; }
 @keyframes tmdraw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } } @keyframes tmin { from { opacity: 0; } } @keyframes tmping { from { opacity: .55; transform: scale(1); } to { opacity: 0; transform: scale(3.2); } }
+
+/* ---------- Insights ---------- */
+.badge-ic.night { background: rgba(143, 157, 255, .16); color: #a9b6ff; } .badge-ic.hr { background: rgba(255, 107, 107, .15); color: var(--bad); }
+.minibars.tall { height: 34px; } .minibars rect.sl, .allsvg .sl { fill: #8f9dff; } .minibars rect.mid, .allsvg .sl.mid { fill: #59619c; } .minibars rect.low, .allsvg .sl.low { fill: var(--warn); }
+.allsvg .sl.dim { opacity: .35; } .allsvg .sl.pt { opacity: .6; } .allsvg .grid { stroke: var(--line); stroke-width: 1; } .allsvg .grid.zero { stroke: var(--faint); }
+.insline { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; min-height: 22px; margin-top: 8px; font-size: 13px; color: var(--muted); } .insline strong { color: var(--text); font-variant-numeric: tabular-nums; }
+.allsvg .norm { fill: rgba(255, 255, 255, .06); } .allsvg.rec.hr .ln { stroke: var(--bad); } .allsvg.rec.hr .adot { fill: var(--bad); } .allsvg.rec.night .ln { stroke: #8f9dff; } .allsvg.rec.night .adot { fill: #8f9dff; }
+.meta.okc { color: var(--accent); } .okt { color: var(--accent); } .effrow .warnt { color: var(--warn); }
+.allsvg .b-str { fill: var(--accent); } .allsvg .b-oth { fill: var(--faint); } .allsvg.load g.off { opacity: .35; } .allhead strong.word { font-size: 16px; letter-spacing: 0; }
+.hmleg i.oth { background: var(--faint); } .hmleg i.str, .hmleg i.z1 { background: var(--accent); } .hmleg i.z2 { background: var(--warn); } .hmleg i.z3 { background: var(--bad); } .mixbar .z1 { fill: var(--accent); } .mixbar .z2 { fill: var(--warn); } .mixbar .z3 { fill: var(--bad); } .hmleg strong { margin-left: 3px; }
+.insbig { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 10px; color: var(--muted); font-size: 14px; line-height: 1.25; } .insbig strong { font-size: 30px; letter-spacing: -0.02em; color: var(--text); white-space: nowrap; }
+.allsvg .fitl { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.effrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 6px 0; background: none; color: var(--text); text-align: left; font-size: 15px; } .effrow + .effrow { border-top: 1px solid var(--line); }
+.whisk { width: 112px; height: 26px; flex: none; color: var(--muted); } .whisk.schlechter { color: var(--warn); } .whisk.besser { color: var(--accent); }
+.whisk .zero { stroke: var(--faint); stroke-width: 1; } .whisk .rng { stroke: currentColor; stroke-width: 4; stroke-linecap: round; opacity: .4; } .whisk .dot { fill: currentColor; }
+.insnote { background: var(--card); border-radius: 26px; padding: 14px 18px 12px; margin: 14px 0 16px; } .insnote p { margin: 6px 0; font-size: 15px; line-height: 1.45; }

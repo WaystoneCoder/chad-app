@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.38.0';
+const APP_VERSION = '0.39.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -3218,7 +3218,7 @@ function navDepth() {
   const sh = document.getElementById('sheet'), d = sh && !sh.hidden ? 1 : 0;
   if (!cfg || view === 'connect') return d;
   if (view === 'home') return d + (homeOff || (homeDay && homeDay !== today()) ? 1 : 0);
-  if (view === 'exercises') return d + 1 + ({ all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, medals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
+  if (view === 'exercises') return d + 1 + ({ ins: 1, all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, medals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
   if (view === 'exercise') return d + 4;
   if (view === 'finish') return d + 3 + ((fin || (active && active.finish) || {}).step || 0);
   if (view === 'session' || view === 'done') return d + 2;
@@ -3751,6 +3751,7 @@ function progHub() {
     vals.some(v => v > 0) ? miniBars(vals) : null, icon('right', 'faint'));
   const bests = recentBests();
   return h('div', { class: 'page' }, h('h1', {}, 'Fortschritt'),
+    insHubTile(),
     allHubTile(),
     goalsTile(),
     medalTile(),
@@ -4517,7 +4518,115 @@ function progAll() {
     allCard('Muskeln', ['Arbeitssätze je Woche im Vergleich zur unteren Grenze des Ziels bei vier Einheiten pro Woche. Nebenmuskeln zählen halb, Urlaub und Krankheit sind herausgerechnet.', 'Gezählt sind alle Arbeitssätze, auch ohne RIR. Bis zum Sommer 2026 fehlt das RIR oft, die Monate davor können deshalb zu gut aussehen.', 'Bei den Beinen kommt die Last durch Rad und Lauf dazu, sie steckt hier nicht drin.'], redrawable(d => allMuscles(a, d))),
     a.routes ? allCard('Strecken', ['Alle aufgezeichneten Läufe und Ausfahrten übereinander. Wo du oft unterwegs bist, leuchtet die Linie heller.', 'Strecken außerhalb von Hamburg und Umgebung fehlen hier; du findest sie in der jeweiligen Einheit.'], allRoutes(a)) : null);
 }
-function viewExercises() { return prog.lvl === 'all' ? progAll() : prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
+// ---------- Insights ----------
+/* Schlaf, Erholung, Belastung und was bei John wirkt. Alle Werte und Urteile rechnet das Repo (scripts/insights.py, `ins` in
+   data/app.json); die App zeichnet nur. Aufgenommen ist, was eine Entscheidung ändert, keine Noten (John 25.12.). */
+let insR = 28, insPick = null, insWeek = null;
+function insDoc() { const n = appdata && appdata.ins; return n && n.h && n.h.length >= 14 ? n : null; }
+function openIns() { insPick = insWeek = null; prog = { lvl: 'ins', g: '', sport: prog.sport }; nav('prog:ins'); }
+function insNights(n) { return n.h.map((v, i) => v == null ? null : { d: addDays(n.from, i), s: n.s[i], e: n.e[i], h: v, hr: n.hr[i], hrv: n.hrv[i] }); }
+function insMed(a) { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; }
+function insAvg(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; }
+function insClock(min) { const m = ((Math.round(min) % 1440) + 1440) % 1440; return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); }
+function insBars(n) {                 // je Strich eine Nacht, im Jahr eine Woche
+  const all = insNights(n); if (insR < 300) return all.slice(-insR).map((x, i, a) => x || { d: addDays(n.from, all.length - a.length + i), gap: true });
+  const out = []; for (let i = all.length; i > 0; i -= 7) { const w = all.slice(Math.max(0, i - 7), i).filter(Boolean); if (w.length < 3) continue; const o = { d: w[0].d, to: w[w.length - 1].d, wk: true }; ['s', 'e', 'h'].forEach(k => { o[k] = insAvg(w.map(x => x[k])); }); ['hr', 'hrv'].forEach(k => { o[k] = insMed(w.map(x => x[k])); }); out.unshift(o); }
+  return out;
+}
+function insName(x) { return x.wk ? shortDate(x.d) + '–' + shortDate(x.to) : weekday(x.d) + ' ' + shortDate(x.d); }
+function insTap(el, W, L, R, n, redraw, key) {
+  el.addEventListener('click', (ev) => { const b = el.getBoundingClientRect(), i = Math.max(0, Math.min(n - 1, Math.floor(((ev.clientX - b.left) / b.width * W - L) / ((W - L - R) / n)))); if (key === 'week') insWeek = insWeek === i ? null : i; else insPick = insPick === i ? null : i; redraw(); }); return el;
+}
+function insHubTile() {
+  const n = insDoc(); if (!n) return null; const w = insNights(n).slice(-7).filter(Boolean); if (!w.length) return null;
+  const lo = Math.min(...w.map(x => x.s)), hi = Math.max(...w.map(x => x.e)), k = 34 / Math.max(1, hi - lo);
+  return h('button', { class: 'ptile', 'data-vt': 'prog:ins', 'aria-label': 'Insights: Schlaf, Erholung, Belastung', onclick: openIns }, h('span', { class: 'badge-ic night' }, icon('moon')),
+    h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, 'Insights'), h('div', { class: 'pt-v' }, hm(insAvg(w.map(x => x.h)) * 60), h('span', { class: 'tc-u' }, 'h Schlaf'))),
+    svg('svg', { viewBox: '0 0 64 34', class: 'minibars tall', 'aria-hidden': 'true' }, w.map((x, i) => svg('rect', { x: i * 9.2 + 1, y: ((x.s - lo) * k).toFixed(1), width: 5.6, height: ((x.e - x.s) * k).toFixed(1), rx: 2.8, class: insCls(x.h) }))), icon('right', 'faint'));
+}
+function insCls(v) { return v >= 7 ? 'sl ok' : v >= 6 ? 'sl mid' : 'sl low'; }
+function insSleep(n, bars, redraw) {
+  const W = 340, H = 158, L = 24, R = 2, T = 6, B = 16, on = bars.filter(x => !x.gap), cw = (W - L - R) / bars.length, lo = Math.min(-120, ...on.map(x => Math.max(-240, x.s))), hi = Math.max(540, ...on.map(x => Math.min(690, x.e))), y = (m) => T + (Math.max(lo, Math.min(hi, m)) - lo) / (hi - lo) * (H - T - B);
+  const p = insPick != null && bars[insPick] && !bars[insPick].gap ? bars[insPick] : null, bw = Math.min(8, cw * 0.66), src = insNights(n).slice(-insR).filter(Boolean), ms = insAvg(src.map(x => x.s)), sd = Math.sqrt(insAvg(src.map(x => (x.s - ms) ** 2))), low = src.filter(x => x.h < 6).length;
+  const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'allsvg sleep', role: 'img', 'aria-label': 'Schlafzeiten, im Schnitt ' + hm(insAvg(src.map(x => x.h)) * 60) + ' Stunden' },
+    [-120, 0, 120, 240, 360, 480, 600].filter(m => m >= lo && m <= hi).map(m => [svg('line', { x1: L, x2: W - R, y1: y(m), y2: y(m), class: 'grid' + (m === 0 ? ' zero' : '') }), svg('text', { x: 0, y: y(m) + 3, class: 'ax' }, insClock(m).replace(':00', ' Uhr').replace(/ Uhr$/, ''))]),
+    p ? svg('rect', { x: L + insPick * cw, y: 0, width: cw, height: H - B, rx: 3, class: 'selcol' }) : null,
+    bars.map((x, i) => x.gap ? null : svg('rect', { x: (L + (i + 0.5) * cw - bw / 2).toFixed(1), y: y(x.s).toFixed(1), width: bw.toFixed(1), height: Math.max(2, y(x.e) - y(x.s)).toFixed(1), rx: (bw / 2).toFixed(1), class: insCls(x.h) + (p && p !== x ? ' dim' : '') })),
+    svg('text', { x: L, y: H - 2, class: 'ax' }, shortDate(bars[0].d)), svg('text', { x: W - R, y: H - 2, class: 'ax end' }, shortDate(bars[bars.length - 1].to || bars[bars.length - 1].d)));
+  return [h('div', { class: 'insbig' }, h('strong', {}, hm(insAvg(src.map(x => x.h)) * 60) + ' h'), h('span', {}, 'im Schnitt')),
+    insTap(el, W, L, R, bars.length, redraw),
+    h('div', { class: 'insline', 'aria-live': 'polite' }, p ? [h('span', {}, insName(p)), h('strong', {}, insClock(p.s) + '–' + insClock(p.e)), h('span', {}, hm(p.h * 60) + ' h')] : [h('span', {}, 'Einschlafen ', h('strong', {}, insClock(ms) + ' ± ' + Math.round(sd) + ' min')), h('span', {}, h('strong', {}, String(low)), low === 1 ? ' Nacht unter 6 h' : ' Nächte unter 6 h')])];
+}
+function insLine(n, bars, key, title, unit, cls, redraw) {
+  const W = 340, H = 88, L = 24, R = 2, T = 6, B = 6, year = insR >= 300, b = n.base && n.base[key], vals = bars.filter(x => !x.gap).map(x => x[key]), cw = (W - L - R) / bars.length;
+  const span = b && !year ? [b[0] - 3.2 * b[1], b[0] + 3.2 * b[1]] : [-1e9, 1e9], lo = Math.max(span[0], Math.min(...vals, b && !year ? b[0] - 1.4 * b[1] : 1e9)), hi = Math.min(span[1], Math.max(...vals, b && !year ? b[0] + 1.4 * b[1] : -1e9)), y = (v) => T + (1 - (Math.max(lo, Math.min(hi, v)) - lo) / Math.max(1, hi - lo)) * (H - T - B), x = (i) => L + (i + 0.5) * cw;
+  const mean = bars.map((q, i) => { const w = bars.slice(Math.max(0, i - (year ? 3 : 6)), i + 1).filter(z => !z.gap).map(z => z[key]); return w.length >= 3 ? insMed(w) : null; }), p = insPick != null && bars[insPick] && !bars[insPick].gap ? bars[insPick] : null;
+  const src = insNights(n).filter(Boolean).map(q => q[key]), now = insMed(src.slice(year ? -28 : -7)), diff = year && src.length > 300 ? Math.round(now - insMed(src.slice(0, 28))) : null;
+  const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'allsvg rec ' + cls, role: 'img', 'aria-label': title + ', zuletzt ' + Math.round(now) + ' ' + unit },
+    b && !year ? svg('rect', { x: L, y: y(b[0] + b[1]).toFixed(1), width: W - L - R, height: (y(b[0] - b[1]) - y(b[0] + b[1])).toFixed(1), rx: 6, class: 'norm' }) : null,
+    (b && !year ? [b[0] - b[1], b[0] + b[1]] : [lo, hi]).map(v => svg('text', { x: 0, y: y(v) + 3, class: 'ax' }, Math.round(v))),
+    p ? svg('rect', { x: L + insPick * cw, y: 0, width: cw, height: H, rx: 3, class: 'selcol' }) : null,
+    bars.map((q, i) => q.gap ? null : svg('circle', { cx: x(i).toFixed(1), cy: y(q[key]).toFixed(1), r: p === q ? 4 : insR > 60 ? 1.7 : 2.6, class: 'adot' + (p === q ? ' on' : ' dim') })),
+    svg('polyline', { points: mean.map((v, i) => v == null ? '' : x(i).toFixed(1) + ',' + y(v).toFixed(1)).filter(Boolean).join(' '), class: 'ln' }));
+  return [h('div', { class: 'allhead' }, h('span', { class: 'badge-ic sm ' + cls }, icon(key === 'hr' ? 'heart' : 'pulse')), h('span', { class: 'grow' }, title), h('strong', {}, String(Math.round(p ? p[key] : now)), h('small', {}, unit + (p ? '' : diff == null ? '' : ', ' + (diff > 0 ? '+' : diff < 0 ? '−' : '±') + Math.abs(diff) + ' im Jahr')))), insTap(el, W, L, R, bars.length, redraw)];
+}
+function insNightCards(n) {
+  return redrawable(redraw => { const bars = insBars(n), flag = appdata.night && appdata.night.flag, pick = (v) => () => { insR = v; insPick = null; redraw(); };
+    return [h('div', { class: 'seg' }, [[28, '4 Wochen'], [91, '3 Monate'], [365, '1 Jahr']].map(([v, l]) => h('button', { class: 'segb' + (insR === v ? ' on' : ''), 'aria-pressed': insR === v ? 'true' : 'false', onclick: pick(v) }, l))),
+      allCard('Schlaf', ['Jeder Strich ist eine Nacht vom Einschlafen bis zum Aufwachen, in der Jahresansicht der Schnitt einer Woche. Violett: 7 Stunden oder mehr, dunkel: 6 bis 7, gelb: unter 6.', 'Empfohlen sind mindestens 7 Stunden. Regelmäßige Zeiten hingen in einer Studie mit 60.000 Menschen sogar enger mit der Gesundheit zusammen als die Dauer. Deshalb steht die Streuung deiner Einschlafzeit dabei.', 'Ein Tipp auf einen Strich zeigt die Nacht.'], insSleep(n, bars, redraw)),
+      allCard('Erholung', ['Puls im Schlaf und HRV sagen erst im Vergleich mit dir selbst etwas aus. Die Fläche ist dein üblicher Bereich aus den letzten zwei Monaten, die Linie der mittlere Wert über sieben Nächte.', 'Ein einzelner Ausreißer bedeutet wenig, meist war die Nacht kurz. Liegen drei Nächte hintereinander deutlich daneben, fragt die App auf der Startseite nach.', 'Eine Tagesnote gibt es absichtlich nicht: Dafür fehlen Belege.'],
+        h('div', { class: 'metas' }, chip(flag ? 'info' : 'check', flag ? 'Drei Nächte auffällig' : 'Nichts Auffälliges', flag ? 'warnc' : 'okc')),
+        insLine(n, bars, 'hr', 'Puls im Schlaf', 'bpm', 'hr', redraw), insLine(n, bars, 'hrv', 'HRV', 'ms', 'night', redraw))]; });
+}
+function insLoad(n, redraw) {
+  const l = n.load, W = 340, H = 150, L = 2, R = 2, T = 14, B = 16, wk = l.weeks, cw = (W - L - R) / Math.max(8, wk.length), sum = (x) => x.s.reduce((a, b) => a + b, 0), top = Math.max(...wk.map(sum), l.band ? l.band[1] * 1.15 : 0, 1), y = (v) => H - B - v / top * (H - T - B), i = insWeek == null || !wk[insWeek] ? null : insWeek, cur = wk[wk.length - 1], sel = i == null ? cur : wk[i], bw = Math.min(18, cw * 0.66), C = ['b-str', 'b-run', 'b-ride', 'b-oth'], v = sum(sel);
+  const words = sel.off >= 3 ? 'reduziert oder weg' : sel === cur && new Date(today() + 'T12:00').getDay() !== 0 ? 'läuft noch' : !l.band ? '' : v > l.band[1] ? 'mehr als üblich' : v < l.band[0] ? 'weniger als üblich' : 'wie üblich';
+  const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'allsvg load', role: 'img', 'aria-label': 'Belastung je Woche' },
+    l.band ? [svg('rect', { x: L, y: y(l.band[1]).toFixed(1), width: W - L - R, height: (y(l.band[0]) - y(l.band[1])).toFixed(1), rx: 6, class: 'norm' }), svg('text', { x: W - R - 4, y: y(l.band[1]) - 4, class: 'ax end' }, 'üblich')] : null,
+    i != null ? svg('rect', { x: L + i * cw, y: 0, width: cw, height: H, rx: 6, class: 'selcol' }) : null,
+    wk.map((w, k) => { let at = 0; return svg('g', { class: w.off >= 3 ? 'off' : '' }, w.s.map((q, j) => { if (!q) return null; const a = y(at + q), hh = y(at) - a; at += q; return svg('rect', { x: (L + (k + 0.5) * cw - bw / 2).toFixed(1), y: (a + (at > q ? -0.8 : 0)).toFixed(1), width: bw, height: Math.max(1.5, hh - 0.8).toFixed(1), rx: Math.min(3, hh / 2).toFixed(1), class: C[j] }); }),
+      svg('text', { x: (L + (k + 0.5) * cw).toFixed(1), y: H - 3, class: 'ax mid' + (w === sel ? ' on' : '') }, w.w.slice(-2))); }));
+  const m = n.mix, mt = m ? m[0] + m[1] + m[2] : 0, pc = (q) => Math.round(q / mt * 100);
+  return [h('div', { class: 'allhead' }, h('span', { class: 'badge-ic sm' }, icon('layers')), h('span', { class: 'grow' }, 'KW ' + Number(sel.w.slice(-2))), h('strong', { class: 'word' }, words)), insTap(el, W, L, W - L - cw * wk.length, wk.length, redraw, 'week'),
+    h('div', { class: 'hmleg' }, [['str', 'Kraft'], ['run', 'Lauf'], ['ride', 'Rad'], ['oth', 'Anderes']].filter((q, j) => j < 3 || wk.some(w => w.s[3])).map(([c, t], j) => h('span', {}, h('i', { class: c }), t, i != null ? h('strong', {}, v ? Math.round(sel.s[j] / v * 100) + ' %' : '–') : null))),
+    m && mt >= 60 ? [h('div', { class: 'allhead' }, h('span', { class: 'badge-ic sm hr' }, icon('heart')), h('span', { class: 'grow' }, 'Ausdauer, 4 Wochen'), h('strong', {}, pc(m[0]) + ' %', h('small', {}, 'locker'))),
+      svg('svg', { viewBox: '0 0 ' + W + ' 12', class: 'allsvg mixbar', role: 'img', 'aria-label': 'locker ' + pc(m[0]) + ' Prozent, mittel ' + pc(m[1]) + ', hart ' + pc(m[2]) }, m.map((q, j) => q ? svg('rect', { x: (m.slice(0, j).reduce((a, z) => a + z, 0) / mt * W + (j ? 1 : 0)).toFixed(1), y: 0, width: Math.max(2, q / mt * W - 1).toFixed(1), height: 12, rx: 4, class: 'z' + (j + 1) }) : null)),
+      h('div', { class: 'hmleg' }, h('span', {}, h('i', { class: 'z1' }), 'locker'), h('span', {}, h('i', { class: 'z2' }), 'mittel ', h('strong', {}, pc(m[1]) + ' %')), h('span', {}, h('i', { class: 'z3' }), 'hart ', h('strong', {}, pc(m[2]) + ' %')))] : null];
+}
+function insBed(n) {                  // jede Nacht ein Punkt: Einschlafzeit gegen Schlafdauer
+  const b = n.bed; if (!b) return null;
+  const W = 340, H = 150, L = 20, R = 4, T = 6, B = 18, pts = insNights(n).filter(x => x && x.s <= 180 && x.s >= -210), x = (m) => L + (m + 210) / 390 * (W - L - R), y = (v) => T + (1 - (Math.max(3, Math.min(10.5, v)) - 3) / 7.5) * (H - T - B), ln = (m) => b.line[0] + b.line[1] * m / 60, x0 = Math.min(...pts.map(p => p.s)), x1 = Math.max(...pts.map(p => p.s));
+  return [h('div', { class: 'insbig' }, h('strong', {}, '−' + Math.round(Math.abs(b.h[0])) + ' min'), h('span', {}, 'Schlaf je Stunde, die du später einschläfst')),
+    svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'allsvg bed', role: 'img', 'aria-label': 'Einschlafzeit gegen Schlafdauer, ' + b.n + ' Nächte' },
+      [4, 6, 8, 10].map(v => [svg('line', { x1: L, x2: W - R, y1: y(v), y2: y(v), class: 'grid' }), svg('text', { x: 0, y: y(v) + 3, class: 'ax' }, v + ' h')]),
+      [-180, -120, -60, 0, 60, 120, 180].map(m => svg('text', { x: x(m), y: H - 3, class: 'ax mid' }, insClock(m).replace(':00', ''))),
+      pts.map(p => svg('circle', { cx: x(p.s).toFixed(1), cy: y(p.h).toFixed(1), r: 2.3, class: insCls(p.h) + ' pt' })), svg('line', { x1: x(x0), y1: y(ln(x0)), x2: x(x1), y2: y(ln(x1)), class: 'fitl' })),
+    h('div', { class: 'insline' }, h('span', {}, 'Einschlafzeit in Uhr'), h('span', {}, 'Puls ', h('strong', {}, '+' + deNum(b.hr[0])), ' · HRV ', h('strong', {}, '−' + deNum(Math.abs(b.hrv[0])))))];
+}
+const EFF_W = [{ schlechter: 'Klar höher', besser: 'Klar niedriger', offen: 'Kein klarer Effekt', wenig: 'Noch zu wenig' }, { schlechter: 'Klar schwächer', besser: 'Klar stärker', offen: 'Kein klarer Effekt', wenig: 'Noch zu wenig' }];
+function insEff(n) {
+  const sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '±') + deNum(Math.abs(v)), W = 128, H = 26;
+  const whisk = (c, v, lo, hi) => { const x = (q) => 4 + (Math.max(lo, Math.min(hi, q)) - lo) / (hi - lo) * (W - 8); return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'whisk ' + v, 'aria-hidden': 'true' }, svg('line', { x1: x(0), x2: x(0), y1: 2, y2: H - 2, class: 'zero' }), svg('line', { x1: x(c[1]), x2: x(c[2]), y1: H / 2, y2: H / 2, class: 'rng' }), svg('circle', { cx: x(c[0]), cy: H / 2, r: 5, class: 'dot' })); };
+  const rng = (c, u) => sg(c[0]) + ' ' + u + ' (' + sg(c[1]) + ' bis ' + sg(c[2]) + ')';
+  const row = (ic, cls, t, w, v, c, lo, hi, open) => h('button', { class: 'effrow', 'aria-label': t + ': ' + w[v], onclick: open }, h('span', { class: 'badge-ic sm ' + cls }, icon(ic)), h('span', { class: 'grow' }, t, h('div', { class: 'small ' + (v === 'schlechter' ? 'warnt' : v === 'besser' ? 'okt' : 'muted') }, w[v])), c ? whisk(c, v, lo, hi) : null);
+  const facts = (list, foot) => [h('div', { class: 'facts' }, list.map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))), h('p', { class: 'small muted' }, foot)];
+  const IC = { long: ['bike', 'ride'], legs: ['dumbbell', ''], upper: ['dumbbell', ''], late: ['clock', 'other'] };
+  return [h('div', { class: 'kicker sep' }, 'Puls in der Nacht danach'),
+    n.eff.map(e => row(IC[e.k][0], IC[e.k][1], e.t, EFF_W[0], e.v, e.hr, -4, 6, () => sheet(e.t,
+      e.hr ? facts([['heart', 'Puls ' + rng(e.hr, 'bpm')], ['pulse', 'HRV ' + rng(e.hrv, 'ms')], ['moon', 'Schlaf ' + rng(e.h.map(Math.round), 'min')]], e.n[0] + ' Nächte, verglichen mit ' + e.n[1] + (e.ref === 'early' ? ' nach früherem Training' : ' nach Tagen ohne Training') + '. In Klammern steht, wo der wahre Unterschied wahrscheinlich liegt.') : h('p', { class: 'muted' }, 'Bisher ' + Math.min(...e.n) + ' von 10 nötigen Nächten.')))),
+    n.str ? [h('div', { class: 'kicker sep' }, 'Kraft am Tag danach'), row('moon', 'night', 'Unter 6,5 h Schlaf', EFF_W[1], n.str.v, n.str.d, -5, 5, () => sheet('Kraft nach kurzer Nacht',
+      n.str.d ? facts([['dumbbell', 'Kraft ' + rng(n.str.d, '%')]], n.str.n[0] + ' Krafttage nach kurzen Nächten, verglichen mit ' + n.str.n[1] + ' nach mindestens 7 Stunden. In Studien kostet eine kurze Nacht im Schnitt rund 3 % Kraft; so viel kann hier noch verborgen sein.') : h('p', { class: 'muted' }, 'Bisher ' + Math.min(...n.str.n) + ' von 10 nötigen Tagen.')))] : null];
+}
+function progIns() {
+  const n = insDoc(); if (!n) { prog.lvl = 'hub'; return progHub(); }
+  return h('div', { class: 'page' }, h('div', { class: 'row', 'data-vt': 'prog:ins' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; nav('prog:ins'); }, 'bare'), h('span', { class: 'badge-ic sm night' }, icon('moon')), h('h1', { class: 'exname grow' }, 'Insights')),
+    n.note ? h('div', { class: 'insnote' }, h('div', { class: 'kicker' }, 'Chad · ' + shortDate(n.note.d)), mdBlocks(n.note.md)) : null,
+    insNightCards(n),
+    n.load && n.load.weeks.length > 1 ? allCard('Belastung', ['Härte (sRPE) mal Minuten, alle Einheiten einer Woche zusammen. Die Fläche ist die mittlere Hälfte deiner letzten acht vollen Wochen.', 'Blasse Wochen: mindestens drei Tage weg, krank oder bewusst reduziert. Sie zählen beim üblichen Bereich nicht mit.', 'Die Fläche ist keine Verletzungsgrenze. Dafür zählt der Sprung beim längsten Lauf.'], redrawable(d => insLoad(n, d))) : null,
+    n.bed ? allCard('Einschlafzeit', ['Jeder Punkt ist eine Nacht. Je später du einschläfst, desto kürzer schläfst du: Aufgestanden wird trotzdem.', 'Puls und HRV: Veränderung je Stunde, die du später einschläfst. Das ist ein Zusammenhang, kein Beweis. An späten Abenden kommt oft anderes dazu, etwa Alkohol.', 'Gerechnet aus ' + n.bed.n + ' Nächten mit Einschlafen bis 3 Uhr.'], insBed(n)) : null,
+    n.eff && n.eff.length ? allCard('Was bei dir wirkt', ['Der Punkt zeigt den Unterschied, der Strich, wo er wahrscheinlich liegt. Berührt der Strich die Mittellinie, ist der Unterschied nicht sicher. Rechts heißt höherer Puls oder mehr Kraft.', 'Verglichen werden Nächte nach dem Training mit Nächten nach freien Tagen, beim späten Training mit früherem Training. Jede Nacht zählt gegen die Wochen ringsum.', 'Ein höherer Puls nach langen Einheiten ist normal, keine Warnung. Er zeigt, dass der nächste Tag locker sein sollte. Ein Urteil gibt es erst ab zehn Fällen.'], insEff(n)) : null);
+}
+function viewExercises() { return prog.lvl === 'ins' ? progIns() : prog.lvl === 'all' ? progAll() : prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
 /* Bestwerte einer Übung aus allen Arbeitssätzen: schwerster Satz, bester Satz und beste Einheit nach Volumen, je Wiederholungszahl. */
 function exRecords(name) {
   const hst = exHistory(name), rep = Array(13).fill(null); let top = null, set = null, reps = null, day = null, e = null;
