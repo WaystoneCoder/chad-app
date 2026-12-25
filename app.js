@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.41.0';
+const APP_VERSION = '0.42.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -46,6 +46,9 @@ const ICONS = {
   clock: ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M12 7v5l3 2'],
   layers: ['M12 4l8 4-8 4-8-4z', 'M4 12l8 4 8-4', 'M4 16l8 4 8-4'],
   heart: ['M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'],
+  glass: ['M7.5 4h9l-.7 5.6a3.83 3.83 0 0 1-7.6 0z', 'M12 13v7M9 20h6'],
+  cup: ['M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z', 'M16 10.5h1.5a2.25 2.25 0 0 1 0 4.5H16', 'M8.5 3.5v2.5M12.5 3.5v2.5'],
+  battery: ['M4 8h13a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z', 'M21 11v2M6.5 11v2M10 11v2'],
   moon: ['M20 14.5A8 8 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5z'],
   bolt: ['M13 3L5 13h6l-1 8 8-10h-6z'],
   up: ['M4 16l5-5 4 3 7-8', 'M15 6h5v5'],
@@ -441,9 +444,9 @@ async function flush(manual) {
   let sent = 0;
   try {
     while (items.length) {
-      const path = items[0].path;
+      const path = items[0].path, at = items[0].queuedAt;
       if (items[0].del) await removeFile(path); else await putFile(path, items[0].text);
-      items = outbox().filter(x => x.path !== path);
+      items = outbox().filter(x => x.path !== path || x.queuedAt !== at);      // inzwischen neu geschrieben: die neue Fassung geht auch noch raus
       store.set(LS.outbox, items);
       sent++;
     }
@@ -453,7 +456,7 @@ async function flush(manual) {
     store.set(LS.err, offline ? 'Kein Netz' : e.message);
     if (manual) toast(offline ? 'Kein Netz, wartet weiter' : e.message);
   } finally { flushing = false; }
-  if (sent) { toast('Übertragen'); setTimeout(() => refresh(true), 45000); }     // das Repo rechnet nach dem Hochladen etwa eine halbe Minute
+  if (sent) { if (manual || document.getElementById('sheet').hidden) toast('Übertragen'); setTimeout(() => refresh(true), 45000); }     // das Repo rechnet nach dem Hochladen etwa eine halbe Minute
   if (['home', 'settings', 'done'].includes(view) && document.getElementById('sheet').hidden) render();
 }
 
@@ -2874,13 +2877,13 @@ function fitCard() {              // Startseite: steht oben, solange eine Krankm
 }
 /* Nachtwerte (scripts/night_check.py im Daten-Repo): Die App bekommt nur die letzte Nacht und meldet sich nur, wenn drei Nächte
    hintereinander deutlich neben Johns Basis lagen. Dann fragt sie nach dem Befinden; die Nächte allein ändern keinen Plan. */
-function nightSleep() { const n = appdata && appdata.night; return n && n.d === today() && n.h ? Math.round(n.h * 2) / 2 : null; }
+function nightSleep() { const n = appdata && appdata.night; return n && n.d === today() && n.h ? Math.round(n.h * 10) / 10 : null; }
 function nightFlag() {
   const n = appdata && appdata.night; if (!n || !n.flag || dayDiff(n.d, today()) > 1 || fitSick() || fitTired()) return null;
   const ok = store.get(LS.nightok, null); return ok && dayDiff(ok, today()) < 4 ? null : n.flag;
 }
 function nightCard() {
-  const f = nightFlag(); if (!f) return null;
+  const f = nightFlag(); if (!f || (!todayCheckin() && new Date().getHours() < 12)) return null;      // erst fragen, wie er sich fühlt, dann die Werte der Uhr zeigen
   return h('button', { class: 'recap fitcard nightcard', 'aria-label': 'Drei Nächte auffällig, wie geht es dir?', onclick: () => nightSheet(f) }, h('span', { class: 'badge-ic sm' }, icon('moon')),
     h('div', { class: 'grow' }, h('strong', {}, 'Wie geht es dir?'), h('div', { class: 'small muted' }, 'Drei Nächte mit höherem Puls und niedrigerer HRV')), icon('right', 'faint'));
 }
@@ -2904,36 +2907,100 @@ function fitDays() { return fitAll().filter(m => m.kind === 'sick').flatMap(m =>
 function fitOff(sport, date) { return fitAll().some(m => (m.drop || []).some(d => d.date === date && d.sport === sport)); }
 function fitChips() { const t = fitTired(), b = fitBusy(); return [t ? h('button', { class: 'meta', onclick: () => tiredSheet(t) }, icon('moon'), 'Heute leichter') : null, b ? h('button', { class: 'meta', onclick: () => busySheet2(b) }, icon('calendar'), 'Volle Woche') : null].filter(Boolean); }
 
-let ci = null;
+/* Fragen je Anlass (John 25.12.2026). Welche es gibt und welche Tests laufen, sagt das Repo (data/questions.json, scripts/questions.py);
+   ob heute ein Anlass vorliegt, entscheidet die App. Reihenfolge: erst Energie und Muskelkater, dann die Fragen, die Nacht erst nach dem Senden. */
+const READY_LOW = 65;             // rules/strength.md VI.4
+function readyOf(c) { return Math.round(((c.energy - 1) / 9 + Math.min(c.sleep_h / 8, 1) + (1 - c.soreness / 10)) / 3 * 100); }
+function askDoc() { return (appdata && appdata.ask) || null; }
+function askPool(when) { const a = askDoc(); return (a && (a.pool || []).find(q => q.when === when)) || null; }
+function askOff(from, until) { const off = (askDoc() || {}).off || []; return dayRange(from, until).every(d => off.some(o => o[0] <= d && o[1] >= d)); }
+function askGiven(d) { const c = store.get(LS.cis, {})[d]; if (c) return c.ask || []; return (((askDoc() || {}).a || {})[d] || []).map(x => ({ q: x[0], v: x[1], ref: x[2] })); }
+function hardDay(d) {             // die Einheit eines Tages, nach der sich die Erholung zu fragen lohnt
+  const ent = dayEntries(d), legs = ent.find(e => e.s === 'strength' && typeIcon(e.t, e.s) === 'legs'); if (legs) return { k: 'legs', w: 'von Legs' };
+  const far = ent.find(e => (e.s === 'run' || e.s === 'ride') && ((e.m >= 90 && (e.r == null || e.r >= 3)) || /\blang(e|er|es)?\b/i.test(e.t || '')));
+  if (far) return { k: 'long', w: far.s === 'run' ? 'vom langen Lauf' : 'von der langen Ausfahrt' };
+  const hard = ent.find(e => e.r >= 7 && e.m >= 20); return hard ? { k: 'hard', w: hard.s === 'run' ? 'vom harten Lauf' : hard.s === 'ride' ? 'von der harten Radeinheit' : hard.t ? 'von ' + hard.t : 'von gestern' } : null;
+}
+function askRec() {               // Tag nach einer harten Einheit; wer da nicht erholt war, wird am zweiten Tag noch einmal gefragt
+  const q = askPool('after_hard'), y = addDays(today(), -1), y2 = addDays(today(), -2); if (!q) return null;
+  const a = hardDay(y); if (a) return Object.assign({}, q, { t: q.t + ' ' + a.w + '?', ref: y + ':' + a.k });
+  const b = hardDay(y2); if (!b) return null; const ref = y2 + ':' + b.k;
+  return askGiven(y).some(x => x.q === 'rec' && x.ref === ref && x.v === 'fit') ? null : Object.assign({}, q, { t: q.t + ' ' + b.w + '?', s: 'Zweiter Tag danach', ref });
+}
+function askToday() {
+  const td = today(), wd = dayDiff(mondayOf(td), td), y = addDays(td, -1), sick = !!fitSick(), rec = sick ? null : askRec();
+  return [wd >= 5 ? askPool('weekend') : null, wd === 6 && !sick && !askOff(addDays(td, 1), addDays(td, 7)) ? askPool('sunday') : null, rec,
+    !rec && !sick && wd >= 1 && wd <= 4 && !askOff(y, y) ? askPool('test') : null].filter(Boolean);
+}
+function askState(list, qs) {     // gespeicherte Antworten zurück in die Auswahl
+  const st = {}; for (const a of list || []) { const t = qs.find(q => q.id === 'test' && q.opts.some(o => o[0] === a.q)); if (t) { st.test = st.test || []; if (a.v === '1') st.test.push(a.q); } else st[a.q] = String(a.v).split('+'); }
+  if (st.test && !st.test.length) st.test = ['none']; return st;
+}
+function askOut(st, qs) {         // laufende Tests einzeln, damit „nicht angetippt“ als Nein zählt
+  return qs.flatMap(q => { const v = st[q.id]; if (!v || !v.length) return []; return q.id === 'test' ? q.opts.filter(o => o[0] !== 'none').map(o => ({ q: o[0], v: v.includes(o[0]) ? '1' : '0', ref: '' })) : [{ q: q.id, v: v.join('+'), ref: q.ref || '' }]; });
+}
+function askField(q, st, after, skip) {
+  const box = h('div', { class: 'chips askopts', role: 'group', 'aria-label': q.t });
+  const draw = () => box.replaceChildren(...q.opts.filter(o => !(skip || []).includes(o[0])).map(([v, l]) => { const on = (st[q.id] || []).includes(v);
+    return h('button', { class: 'gchip' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick: () => { const cur = st[q.id] || []; st[q.id] = on ? cur.filter(x => x !== v) : q.multi && v !== 'none' ? cur.filter(x => x !== 'none').concat([v]) : [v]; draw(); if (after) after(); } }, l); }));
+  draw(); return h('div', { class: 'field ask' }, h('div', { class: 'slabel' }, icon(ICONS[q.ic] ? q.ic : 'info'), q.t), q.s ? h('div', { class: 'small muted' }, q.s) : null, box);
+}
+
+let ci = null, ciTimer = null;
+function saveCheckin(out) {       // auf dem Gerät merken und einreihen; gesendet wird mit flush()
+  const cis = store.get(LS.cis, {}); cis[out.date] = out; Object.keys(cis).sort().slice(0, -45).forEach(k => { delete cis[k]; }); store.set(LS.cis, cis);
+  queue('inbox/app/checkins/' + out.date + '.json', out);
+}
 function viewCheckin() {
+  const qs = askToday();
   if (!ci) { const t = todayCheckin();          // heute schon gesendet: die Werte stehen wieder da und lassen sich ändern
-    ci = t ? { energy: t.energy, sleep_h: t.sleep_h != null ? t.sleep_h : 7.5, soreness: t.soreness, pain: Object.assign({}, t.pain), weight_kg: t.weight_kg != null ? t.weight_kg : null, note: t.note || '', sent: true }
-      : { energy: null, sleep_h: 7.5, soreness: null, pain: {}, weight_kg: null, note: '', auto: true }; }
-  const ns = ci.auto ? nightSleep() : null; if (ns != null) ci.sleep_h = ns;      // Schlaf von der Uhr, bis John ihn selbst ändert
+    ci = t ? { energy: t.energy, sleep_h: t.sleep_h != null ? t.sleep_h : 7.5, soreness: t.soreness, pain: Object.assign({}, t.pain), weight_kg: t.weight_kg != null ? t.weight_kg : null, note: t.note || '', own: !!t.sleep_own, ask: askState(askGiven(today()), qs), sent: true }
+      : { energy: null, sleep_h: 7.5, soreness: null, pain: {}, weight_kg: null, note: '', own: false, ask: {} }; }
+  const ns = nightSleep(); if (ns != null && !ci.own) ci.sleep_h = ns;      // Schlaf von der Uhr; angezeigt und änderbar erst im Ergebnis
   const asks = askMorning(ci.pain), c = ci, note = h('textarea', { id: 'cnote', placeholder: 'Notiz', 'aria-label': 'Notiz' }); note.value = c.note;
   note.addEventListener('change', () => { c.note = note.value.trim(); });
-  const msg = h('p', { class: 'err' }), sl = (d) => () => { c.auto = false; c.sleep_h = Math.max(0, Math.min(14, c.sleep_h + d)); render(); };
+  const msg = h('p', { class: 'err' }), sl = (d) => () => { c.sleep_h = Math.max(0, Math.min(14, c.sleep_h + d)); render(); };
   return h('div', { class: 'page narrow' },
     h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { ci = null; show('home'); }, 'bare')),
     h('h1', {}, 'Check-in'),
     c.sent ? h('div', { class: 'metas' }, chip('check', 'Heute gesendet · änderbar')) : null,
     field('bolt', 'Energie', scale(R10, () => c.energy, v => { c.energy = v; })),
-    stepper('moon', 'Schlaf', deNum(c.sleep_h), sl(-0.5), sl(0.5), (v) => { if (v != null && v >= 0 && v <= 24 && v !== c.sleep_h) { c.auto = false; c.sleep_h = v; } render(); }, ns != null ? 'von der Uhr' : null),
     field('dumbbell', 'Muskelkater', scale(R0, () => c.soreness, v => { c.soreness = v; })),
+    ns == null ? stepper('moon', 'Schlaf', deNum(c.sleep_h), sl(-0.5), sl(0.5), (v) => { if (v != null && v >= 0 && v <= 24) c.sleep_h = v; render(); }, 'noch nicht von der Uhr') : null,
     asks.map(({ c: x, why }) => painField(x, c, [], () => {}, why)),
-    (() => { const base = () => c.weight_kg != null ? c.weight_kg : (lastWeight() || 80), kg = (d) => () => { c.weight_kg = Math.round((base() + (c.weight_kg == null ? 0 : d)) * 10) / 10; render(); };
-      return stepper('weight', 'Gewicht', c.weight_kg == null ? '–' : deNum(c.weight_kg), kg(-0.1), kg(0.1), (v) => { c.weight_kg = v != null && v >= 30 && v <= 250 ? Math.round(v * 10) / 10 : null; render(); }, 'optional'); })(),
-    note, h('p', { class: 'center' }, h('button', { class: 'link', onclick: () => { c.note = note.value.trim(); complaintWizard({ onSaved: () => render() }); } }, icon('pulse'), 'Beschwerde melden')), msg,
+    qs.map(q => askField(q, c.ask)),
+    c.kg || c.weight_kg != null ? (() => { const base = () => c.weight_kg != null ? c.weight_kg : (lastWeight() || 80), kg = (d) => () => { c.weight_kg = Math.round((base() + (c.weight_kg == null ? 0 : d)) * 10) / 10; render(); };
+      return stepper('weight', 'Gewicht', c.weight_kg == null ? '–' : deNum(c.weight_kg), kg(-0.1), kg(0.1), (v) => { c.weight_kg = v != null && v >= 30 && v <= 250 ? Math.round(v * 10) / 10 : null; render(); }, 'optional'); })() : null,
+    note, h('p', { class: 'center cilinks' }, h('button', { class: 'link', onclick: () => { c.note = note.value.trim(); complaintWizard({ onSaved: () => render() }); } }, icon('pulse'), 'Beschwerde melden'),
+      c.kg || c.weight_kg != null ? null : h('button', { class: 'link', onclick: () => { c.note = note.value.trim(); c.kg = true; render(); } }, icon('weight'), 'Gewicht')), msg,
     h('button', { class: 'primary', 'aria-label': 'Senden', onclick: () => {
       if (c.energy == null || c.soreness == null) { msg.textContent = 'Energie und Muskelkater antippen.'; return; }
       const miss = asks.find(a => c.pain[a.c.id] == null);
       if (miss && !c.skipOk) { c.skipOk = true; msg.textContent = compLabel(miss.c.id) + ' fehlt noch (0 = nichts). Nochmal tippen sendet ohne.'; return; }
-      const out = { schema: 'chad.checkin/1', date: today(), energy: c.energy, sleep_h: c.sleep_h, soreness: c.soreness, pain: c.pain, note: note.value.trim() };
-      if (c.weight_kg != null) out.weight_kg = c.weight_kg;
-      const cis = store.get(LS.cis, {}); cis[out.date] = out; Object.keys(cis).sort().slice(0, -45).forEach(k => { delete cis[k]; }); store.set(LS.cis, cis);
-      queue('inbox/app/checkins/' + out.date + '.json', out);
-      const was = c.sent; ci = null; view = 'home'; render(); toast(was ? 'Aktualisiert' : 'Gespeichert'); flush();
+      const out = { schema: 'chad.checkin/1', date: today(), energy: c.energy, sleep_h: c.sleep_h, soreness: c.soreness, pain: c.pain, note: note.value.trim() }, said = askOut(c.ask, qs).concat(c.ask.night && c.ask.night.length ? [{ q: 'night', v: c.ask.night.join('+'), ref: '' }] : []);
+      if (c.weight_kg != null) out.weight_kg = c.weight_kg; if (c.own) out.sleep_own = true; if (said.length) out.ask = said;
+      saveCheckin(out); ci = null; view = 'home'; render(); ciSheet(out); flush();
     } }, icon('check'), c.sent ? 'Aktualisieren' : null));
+}
+/* Ergebnis nach dem Senden: was das für heute heißt, und erst jetzt die Nacht gegen den eigenen Bereich. */
+function ciSheet(out) {
+  const n = appdata && appdata.night, r = (n && n.d === today() && n.r) || null, its = fitOpen(today(), today()), rd = readyOf(out), rec = (out.ask || []).find(a => a.q === 'rec'), sick = fitSick(), tired = fitTired();
+  const tough = its.some(x => ['legs', 'hard', 'run_long', 'ride_long'].includes(x.it.kind)), low = rd < READY_LOW, flat = !!rec && rec.v === 'flat' && tough, easy = its.length > 0 && !sick && !tired && (low || flat);
+  const later = () => { saveCheckin(out); clearTimeout(ciTimer); ciTimer = setTimeout(flush, 1500); };
+  const title = sick ? 'Gute Besserung' : tired ? 'Heute leichter' : easy ? 'Heute lieber leichter' : its.length ? 'Training wie geplant' : dayEntries(today()).length ? 'Heute schon trainiert' : 'Heute ist nichts geplant';
+  const bar = (l, k, unit, tap) => { const [v, lo, hi] = r[k], x = Math.max(0.03, Math.min(0.97, 0.5 + (v - (lo + hi) / 2) / (hi - lo) * 0.4));
+    const inner = [h('div', { class: 'row spread' }, h('span', {}, l, tap ? icon('sliders', 'faint') : null), h('strong', {}, k === 'h' ? hm(Math.round((out.sleep_own ? out.sleep_h : v) * 60)) + ' h' : Math.round(v) + ' ' + unit)),
+      svg('svg', { viewBox: '0 0 300 14', class: 'nbar' + (r.odd && k !== 'h' ? ' odd' : ''), 'aria-hidden': 'true' }, svg('rect', { x: 0, y: 4, width: 300, height: 6, rx: 3, class: 'trk' }), svg('rect', { x: 90, y: 4, width: 120, height: 6, rx: 3, class: 'usual' }), svg('circle', { cx: (x * 300).toFixed(1), cy: 7, r: 6, class: 'dot' }))];
+    return tap ? h('button', { class: 'nrow', 'aria-label': l + ' ändern', onclick: tap }, inner) : h('div', { class: 'nrow' }, inner); };
+  const fix = h('div', {}), fixSleep = () => { const set = (v) => { out.sleep_h = Math.max(0, Math.min(14, Math.round(v * 10) / 10)); out.sleep_own = true; later(); ciSheet(out); };
+    fix.replaceChildren(stepper('moon', 'Schlaf stimmt nicht?', deNum(out.sleep_h), () => set(out.sleep_h - 0.5), () => set(out.sleep_h + 0.5), (v) => { if (v != null && v >= 0 && v <= 14) set(v); })); };
+  const oq = r && r.odd && !sick ? askPool('odd_night') : null, st = { night: ((out.ask || []).find(a => a.q === 'night') || { v: '' }).v.split('+').filter(Boolean) }, ill = h('div', {}), illDraw = () => ill.replaceChildren(...(st.night.includes('sick') ? [h('button', { class: 'pill wide move', onclick: () => sickPick() }, icon('thermo'), 'Krank melden')] : []));
+  if (oq) illDraw();
+  sheet(title, easy ? h('p', { class: 'muted' }, low ? 'Deine Readiness ist ' + rd + '. Unter ' + READY_LOW + ' gilt sie bei dir als niedrig.' : 'Du bist noch platt, und heute steht eine harte Einheit an.') : null,
+    its.length && !sick ? h('div', { class: 'metas' }, its.map(x => chip(typeIcon(x.label, x.sport), x.label))) : null,
+    r ? h('div', { class: 'nbox' }, h('div', { class: 'kicker' }, 'Letzte Nacht'), bar('Schlaf', 'h', 'h', fixSleep), fix, bar('Puls', 'hr', 'bpm'), bar('HRV', 'hrv', 'ms'), h('div', { class: 'small muted' }, 'Die Fläche ist dein üblicher Bereich.')) : null,
+    oq ? [askField(Object.assign({}, oq, { t: 'Ungewöhnlich für dich. ' + oq.t }), st, () => { out.ask = (out.ask || []).filter(a => a.q !== 'night').concat(st.night.length ? [{ q: 'night', v: st.night.join('+'), ref: '' }] : []); illDraw(); later(); }, (out.ask || []).some(a => a.q === 'alc') ? ['alc'] : []), ill] : null,
+    easy ? h('div', { class: 'cfoot' }, h('button', { class: 'pill', onclick: closeSheet }, 'Wie geplant'), h('button', { class: 'primary', onclick: () => tiredStart() }, icon('moon'), 'Heute leichter')) : h('button', { class: 'primary', 'aria-label': 'Fertig', onclick: closeSheet }, icon('check')));
 }
 function todayCheckin() {           // Check-in von heute: vom Gerät (mit Notiz) oder, von einem anderen Gerät gesendet, aus dem Repo
   const td = today(), loc = store.get(LS.cis, {})[td]; if (loc) return Object.assign({}, loc, { pain: ciPain(loc) });
@@ -3065,7 +3132,7 @@ function dailyData() {
   for (const d of Object.keys(rd)) { const a = rd[d]; by.set(d, { d, energy: a[0], sleep: a[1], sore: a[2], ready: a[4], kg: a[6] }); }
   const loc = store.get(LS.cis, {});
   for (const d of Object.keys(loc)) { const c = loc[d]; by.set(d, { d, energy: c.energy, sleep: c.sleep_h, sore: c.soreness, kg: c.weight_kg == null ? null : c.weight_kg,
-    ready: Math.round(((c.energy - 1) / 9 + Math.min(c.sleep_h / 8, 1) + (1 - c.soreness / 10)) / 3 * 100) }); }
+    ready: readyOf(c) }); }
   return [...by.values()].sort((a, b) => a.d < b.d ? -1 : 1);
 }
 function lastWeight() { const a = dailyData().filter(x => x.kg != null); return a.length ? a[a.length - 1].kg : null; }
@@ -4696,18 +4763,37 @@ function insBed(n) {                  // jede Nacht ein Punkt: Einschlafzeit geg
     h('div', { class: 'insline' }, h('span', {}, 'Einschlafzeit in Uhr'), h('span', {}, 'Puls ', h('strong', {}, '+' + deNum(b.hr[0])), ' · HRV ', h('strong', {}, '−' + deNum(Math.abs(b.hrv[0])))))];
 }
 const EFF_W = [{ schlechter: 'Klar höher', besser: 'Klar niedriger', offen: 'Kein klarer Effekt', wenig: 'Noch zu wenig' }, { schlechter: 'Klar schwächer', besser: 'Klar stärker', offen: 'Kein klarer Effekt', wenig: 'Noch zu wenig' }];
+const EFF_H = { schlechter: 'Klar kürzer', besser: 'Klar länger', offen: 'Kein klarer Effekt', wenig: 'Noch zu wenig' };
+function effSg(v) { return (v > 0 ? '+' : v < 0 ? '−' : '±') + deNum(Math.abs(v)); }
+function effRng(c, u) { return effSg(c[0]) + ' ' + u + ' (' + effSg(c[1]) + ' bis ' + effSg(c[2]) + ')'; }
+function effWhisk(c, v, lo, hi) { const W = 128, H = 26, x = (q) => 4 + (Math.max(lo, Math.min(hi, q)) - lo) / (hi - lo) * (W - 8); return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'whisk ' + v, 'aria-hidden': 'true' }, svg('line', { x1: x(0), x2: x(0), y1: 2, y2: H - 2, class: 'zero' }), svg('line', { x1: x(c[1]), x2: x(c[2]), y1: H / 2, y2: H / 2, class: 'rng' }), svg('circle', { cx: x(c[0]), cy: H / 2, r: 5, class: 'dot' })); }
+function effRow(ic, cls, t, w, v, c, lo, hi, open) { return h('button', { class: 'effrow', 'aria-label': t + ': ' + w[v], onclick: open }, h('span', { class: 'badge-ic sm ' + cls }, icon(ic)), h('span', { class: 'grow' }, t, h('div', { class: 'small ' + (v === 'schlechter' ? 'warnt' : v === 'besser' ? 'okt' : 'muted') }, w[v])), c ? effWhisk(c, v, lo, hi) : null); }
+function effFacts(list, foot) { return [h('div', { class: 'facts' }, list.map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))), h('p', { class: 'small muted' }, foot)]; }
+/* Antworten aus dem Check-in (scripts/questions.py): laufende Tests nur mit Fortschritt, Ergebnis erst am Ende; Erholung nach harten Einheiten. */
+function insTests() {
+  const a = askDoc(); if (!a || !((a.res || []).length + (a.rec || []).length)) return null;
+  const IC = { alc: 'glass', caf: 'cup', str: 'bolt' }, nn = (x) => x === 1 ? '1 Nacht' : x + ' Nächte';
+  const tests = (a.res || []).map(e => {
+    const sides = nn(e.n[0]) + ' ' + e.w[0] + ', ' + nn(e.n[1]) + ' ' + e.w[1];
+    if (e.hr) return effRow(IC[e.id] || 'chart', 'other', e.t, e.m === 'h' ? EFF_H : EFF_W[0], e.v, e.m === 'h' ? e.h : e.hr, e.m === 'h' ? -90 : -4, e.m === 'h' ? 60 : 8, () => sheet(e.t,
+      effFacts([['moon', 'Schlaf ' + effRng(e.h.map(Math.round), 'min')], ['heart', 'Puls ' + effRng(e.hr, 'bpm')], ['pulse', 'HRV ' + effRng(e.hrv, 'ms')]], sides + '. In Klammern steht, wo der wahre Unterschied wahrscheinlich liegt.' + (e.v === 'offen' ? ' „Kein klarer Effekt“ heißt nicht, dass es nichts ausmacht: Kleine Unterschiede gehen im normalen Auf und Ab unter.' : ''))));
+    const lo = Math.min(...e.n), end = e.end === 'selten' ? 'Kommt bei dir kaum vor, Test beendet' : e.end ? 'Zu wenige Nächte, Test beendet' : lo + ' von ' + e.need + ' Nächten je Seite';
+    return h('button', { class: 'effrow', 'aria-label': e.t + ': ' + end, onclick: () => sheet(e.t, h('p', {}, sides + '.'), e.end ? null : h('p', { class: 'muted' }, 'Das Ergebnis steht hier, wenn beide Seiten ' + e.need + ' Nächte haben. Wer vorher nachsieht, hält leicht einen Zufall für eine Wirkung.')) },
+      h('span', { class: 'badge-ic sm other' }, icon(IC[e.id] || 'chart')), h('span', { class: 'grow' }, e.t, h('div', { class: 'small muted' }, end), e.end ? null : h('div', { class: 'tbar' }, pbar('', lo / e.need * 100))));
+  });
+  const W = 200, rec = (a.rec || []).map(e => { const line = (l, c) => { const n = c[0] + c[1] + c[2]; if (!n) return null; let x = 0; return h('div', { class: 'recd' }, h('span', { class: 'small muted' }, l), svg('svg', { viewBox: '0 0 ' + W + ' 12', class: 'mixbar', role: 'img', 'aria-label': l + ': erholt ' + c[2] + ', geht so ' + c[1] + ', platt ' + c[0] },
+      [[c[2], 'z1'], [c[1], 'z2'], [c[0], 'z3']].map(([v, k]) => { if (!v) return null; const w = v / n * W, r = svg('rect', { x: (x + (x ? 1 : 0)).toFixed(1), y: 0, width: Math.max(2, w - 1).toFixed(1), height: 12, rx: 4, class: k }); x += w; return r; })), h('span', { class: 'small muted' }, c[2] + '/' + n)); };
+    return h('div', { class: 'recb' }, h('div', { class: 'row spread' }, h('span', {}, e.t)), line('Tag 1', e.d1), line('Tag 2', e.d2)); });
+  return allCard('Deine Tests', ['Hier landen deine Antworten aus dem Check-in, jeweils verglichen mit der Nacht danach. Alkohol fragt die App nur samstags und sonntags, die anderen Tests von Dienstag bis Freitag.', 'Bei der Erholung zählt, wie du dich am ersten und zweiten Tag nach Legs, langen und harten Einheiten fühlst. Daraus ergibt sich, wie viel Abstand du brauchst.', 'Alles Zusammenhänge bei dir, kein Beweis.'],
+    tests, rec.length ? [h('div', { class: 'kicker sep' }, 'Erholt nach harten Einheiten'), rec, h('div', { class: 'hmleg' }, [['z1', 'erholt'], ['z2', 'geht so'], ['z3', 'platt']].map(([k, l]) => h('span', {}, h('i', { class: k }), l)))] : null);
+}
 function insEff(n) {
-  const sg = (v) => (v > 0 ? '+' : v < 0 ? '−' : '±') + deNum(Math.abs(v)), W = 128, H = 26;
-  const whisk = (c, v, lo, hi) => { const x = (q) => 4 + (Math.max(lo, Math.min(hi, q)) - lo) / (hi - lo) * (W - 8); return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'whisk ' + v, 'aria-hidden': 'true' }, svg('line', { x1: x(0), x2: x(0), y1: 2, y2: H - 2, class: 'zero' }), svg('line', { x1: x(c[1]), x2: x(c[2]), y1: H / 2, y2: H / 2, class: 'rng' }), svg('circle', { cx: x(c[0]), cy: H / 2, r: 5, class: 'dot' })); };
-  const rng = (c, u) => sg(c[0]) + ' ' + u + ' (' + sg(c[1]) + ' bis ' + sg(c[2]) + ')';
-  const row = (ic, cls, t, w, v, c, lo, hi, open) => h('button', { class: 'effrow', 'aria-label': t + ': ' + w[v], onclick: open }, h('span', { class: 'badge-ic sm ' + cls }, icon(ic)), h('span', { class: 'grow' }, t, h('div', { class: 'small ' + (v === 'schlechter' ? 'warnt' : v === 'besser' ? 'okt' : 'muted') }, w[v])), c ? whisk(c, v, lo, hi) : null);
-  const facts = (list, foot) => [h('div', { class: 'facts' }, list.map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))), h('p', { class: 'small muted' }, foot)];
   const IC = { long: ['bike', 'ride'], legs: ['dumbbell', ''], upper: ['dumbbell', ''], late: ['clock', 'other'] };
   return [h('div', { class: 'kicker sep' }, 'Puls in der Nacht danach'),
-    n.eff.map(e => row(IC[e.k][0], IC[e.k][1], e.t, EFF_W[0], e.v, e.hr, -4, 6, () => sheet(e.t,
-      e.hr ? facts([['heart', 'Puls ' + rng(e.hr, 'bpm')], ['pulse', 'HRV ' + rng(e.hrv, 'ms')], ['moon', 'Schlaf ' + rng(e.h.map(Math.round), 'min')]], e.n[0] + ' Nächte, verglichen mit ' + e.n[1] + (e.ref === 'early' ? ' nach früherem Training' : ' nach Tagen ohne Training') + '. In Klammern steht, wo der wahre Unterschied wahrscheinlich liegt.') : h('p', { class: 'muted' }, 'Bisher ' + Math.min(...e.n) + ' von 10 nötigen Nächten.')))),
-    n.str ? [h('div', { class: 'kicker sep' }, 'Kraft am Tag danach'), row('moon', 'night', 'Unter 6,5 h Schlaf', EFF_W[1], n.str.v, n.str.d, -5, 5, () => sheet('Kraft nach kurzer Nacht',
-      n.str.d ? facts([['dumbbell', 'Kraft ' + rng(n.str.d, '%')]], n.str.n[0] + ' Krafttage nach kurzen Nächten, verglichen mit ' + n.str.n[1] + ' nach mindestens 7 Stunden. In Studien kostet eine kurze Nacht im Schnitt rund 3 % Kraft; so viel kann hier noch verborgen sein.') : h('p', { class: 'muted' }, 'Bisher ' + Math.min(...n.str.n) + ' von 10 nötigen Tagen.')))] : null];
+    n.eff.map(e => effRow(IC[e.k][0], IC[e.k][1], e.t, EFF_W[0], e.v, e.hr, -4, 6, () => sheet(e.t,
+      e.hr ? effFacts([['heart', 'Puls ' + effRng(e.hr, 'bpm')], ['pulse', 'HRV ' + effRng(e.hrv, 'ms')], ['moon', 'Schlaf ' + effRng(e.h.map(Math.round), 'min')]], e.n[0] + ' Nächte, verglichen mit ' + e.n[1] + (e.ref === 'early' ? ' nach früherem Training' : ' nach Tagen ohne Training') + '. In Klammern steht, wo der wahre Unterschied wahrscheinlich liegt.') : h('p', { class: 'muted' }, 'Bisher ' + Math.min(...e.n) + ' von 10 nötigen Nächten.')))),
+    n.str ? [h('div', { class: 'kicker sep' }, 'Kraft am Tag danach'), effRow('moon', 'night', 'Unter 6,5 h Schlaf', EFF_W[1], n.str.v, n.str.d, -5, 5, () => sheet('Kraft nach kurzer Nacht',
+      n.str.d ? effFacts([['dumbbell', 'Kraft ' + effRng(n.str.d, '%')]], n.str.n[0] + ' Krafttage nach kurzen Nächten, verglichen mit ' + n.str.n[1] + ' nach mindestens 7 Stunden. In Studien kostet eine kurze Nacht im Schnitt rund 3 % Kraft; so viel kann hier noch verborgen sein.') : h('p', { class: 'muted' }, 'Bisher ' + Math.min(...n.str.n) + ' von 10 nötigen Tagen.')))] : null];
 }
 function progIns() {
   const n = insDoc(); if (!n) { prog.lvl = 'hub'; return progHub(); }
@@ -4716,7 +4802,7 @@ function progIns() {
     insNightCards(n),
     n.load && n.load.weeks.length > 1 ? allCard('Belastung', ['Härte (sRPE) mal Minuten, alle Einheiten einer Woche zusammen. Die Fläche ist die mittlere Hälfte deiner letzten acht vollen Wochen.', 'Blasse Wochen: mindestens drei Tage weg, krank oder bewusst reduziert. Sie zählen beim üblichen Bereich nicht mit.', 'Die Fläche ist keine Verletzungsgrenze. Dafür zählt der Sprung beim längsten Lauf.'], redrawable(d => insLoad(n, d))) : null,
     n.bed ? allCard('Einschlafzeit', ['Jeder Punkt ist eine Nacht. Je später du einschläfst, desto kürzer schläfst du: Aufgestanden wird trotzdem.', 'Puls und HRV: Veränderung je Stunde, die du später einschläfst. Das ist ein Zusammenhang, kein Beweis. An späten Abenden kommt oft anderes dazu, etwa Alkohol.', 'Gerechnet aus ' + n.bed.n + ' Nächten mit Einschlafen bis 3 Uhr.'], insBed(n)) : null,
-    n.eff && n.eff.length ? allCard('Was bei dir wirkt', ['Der Punkt zeigt den Unterschied, der Strich, wo er wahrscheinlich liegt. Berührt der Strich die Mittellinie, ist der Unterschied nicht sicher. Rechts heißt höherer Puls oder mehr Kraft.', 'Verglichen werden Nächte nach dem Training mit Nächten nach freien Tagen, beim späten Training mit früherem Training. Jede Nacht zählt gegen die Wochen ringsum.', 'Ein höherer Puls nach langen Einheiten ist normal, keine Warnung. Er zeigt, dass der nächste Tag locker sein sollte. Ein Urteil gibt es erst ab zehn Fällen.'], insEff(n)) : null);
+    n.eff && n.eff.length ? allCard('Was bei dir wirkt', ['Der Punkt zeigt den Unterschied, der Strich, wo er wahrscheinlich liegt. Berührt der Strich die Mittellinie, ist der Unterschied nicht sicher. Rechts heißt höherer Puls oder mehr Kraft.', 'Verglichen werden Nächte nach dem Training mit Nächten nach freien Tagen, beim späten Training mit früherem Training. Jede Nacht zählt gegen die Wochen ringsum.', 'Ein höherer Puls nach langen Einheiten ist normal, keine Warnung. Er zeigt, dass der nächste Tag locker sein sollte. Ein Urteil gibt es erst ab zehn Fällen.'], insEff(n)) : null, insTests());
 }
 function viewExercises() { return prog.lvl === 'ins' ? progIns() : prog.lvl === 'all' ? progAll() : prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
 /* Bestwerte einer Übung aus allen Arbeitssätzen: schwerster Satz, bester Satz und beste Einheit nach Volumen, je Wiederholungszahl. */
