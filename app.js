@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.37.2';
+const APP_VERSION = '0.37.3';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -865,7 +865,17 @@ const TABS = [['home', 'home', 'Heute'], ['calendar', 'calendar', 'Kalender'], [
 function tabbar() {
   const cur = view === 'exercise' ? (backTo === 'calendar' ? 'calendar' : backTo === 'preview' || backTo === 'done' ? 'home' : 'exercises') : view === 'preview' ? 'home' : view;
   return h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(([v, ic, label]) =>
-    h('button', { class: 'tab' + (cur === v ? ' on' : ''), 'aria-label': label, 'aria-current': cur === v ? 'page' : null, onclick: () => { if (v === 'home') { homeOff = 0; homeDay = null; } show(v, null); } }, cur === v ? h('i', { class: 'tabpill' }) : null, icon(ic))));
+    h('button', { class: 'tab' + (cur === v ? ' on' : ''), 'aria-label': label, 'aria-current': cur === v ? 'page' : null, onclick: () => tabTap(v) }, cur === v ? h('i', { class: 'tabpill' }) : null, icon(ic))));
+}
+/* Ein Symbol der Leiste führt immer auf die Übersicht seines Reiters, auch von einer Unterseite oder aus einem anderen Reiter.
+   Wer schon dort ist, kommt an den Seitenanfang. */
+function tabTap(v) {
+  const root = view === v && (v === 'home' ? !homeOff && (!homeDay || homeDay === today()) : v === 'calendar' ? !calYM || calYM === today().slice(0, 7) : v === 'exercises' ? prog.lvl === 'hub' : true);
+  if (root && window.scrollY > 4) { window.scrollTo({ top: 0, behavior: motionOn() ? 'smooth' : 'auto' }); return; }
+  if (v === 'home') { homeOff = 0; homeDay = null; }
+  if (v === 'calendar') calYM = null;
+  if (v === 'exercises') { prog = { lvl: 'hub', g: '', sport: prog.sport, goal: '' }; exQuery = ''; medalMore = false; }
+  show(v, null);
 }
 let ringDraw = null, revealTimer = null, slideDir = '';
 function render() {
@@ -3174,7 +3184,7 @@ function navDepth() {
   const sh = document.getElementById('sheet'), d = sh && !sh.hidden ? 1 : 0;
   if (!cfg || view === 'connect') return d;
   if (view === 'home') return d + (homeOff || (homeDay && homeDay !== today()) ? 1 : 0);
-  if (view === 'exercises') return d + 1 + ({ all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
+  if (view === 'exercises') return d + 1 + ({ all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, medals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
   if (view === 'exercise') return d + 4;
   if (view === 'finish') return d + 3 + ((fin || (active && active.finish) || {}).step || 0);
   if (view === 'session' || view === 'done') return d + 2;

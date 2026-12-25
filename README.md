@@ -6,7 +6,7 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.37.2 (Phase 6, Stufe 1):
+Version 0.37.3 (Phase 6, Stufe 1):
 
 - Pause läuft weiter, wenn man einen offenen Satz antippt: Der Satz geht nur auf, die Restzeit steht oben und führt zurück zum Ring. Erst wer den Satz abhakt, beginnt eine neue Pause. Eingaben während der Pause gelten als Vorbereitung und verkürzen die nächste Pause nicht. Eine Zahl, die man gerade eintippt, bleibt stehen, auch wenn die Pause abläuft oder die Wiederholungszahl erscheint
 - Vibration abschaltbar (Einstellungen, unter dem Ton): gilt für Pausenende, Halteübungen, Abschluss und Medaillen, auch in der Android-Hülle; ohne die Hülle kommt die Mitteilung am Pausenende dann still
