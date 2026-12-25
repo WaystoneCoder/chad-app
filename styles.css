@@ -1158,3 +1158,4 @@ html[data-motion="on"] .tm-done { stroke-dasharray: 1; animation: tmdraw 1.3s .2
 .allsvg g.off { opacity: .35; } .monrun .b-run.dim { opacity: .4; } .monrun .b-next { fill: none; stroke: var(--run); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .monsl { display: flex; gap: 10px; margin: 12px 0 4px; } .monsl > div { flex: 1; } .monsl strong { font-size: 21px; letter-spacing: -0.02em; white-space: nowrap; margin-right: 5px; font-variant-numeric: tabular-nums; } .monsl > div > span:last-child { display: block; } .c-strength { color: var(--accent); } .c-run { color: var(--run); } .c-ride { color: var(--ride); }
 .allcard .gsteps { margin-top: 10px; }
+.moncal { margin-top: 18px; } .tag.new { background: var(--accent); color: var(--accent-ink); }

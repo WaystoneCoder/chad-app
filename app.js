@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.40.0';
+const APP_VERSION = '0.41.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -268,8 +268,8 @@ function calShift(d) { const [y, m] = (calYM || today().slice(0, 7)).split('-').
 function canMonth(d) { const [lo, hi] = calRange(), cur = calYM || today().slice(0, 7); return d > 0 ? cur < hi : cur > lo; }
 function pageSwipe() {
   const on = () => view === 'home' || view === 'year' || view === 'calendar' || (view === 'session' && !!active);
-  const can = (d) => view === 'year' ? yearCan(d) : view === 'home' ? canDay(d) : view === 'calendar' ? canMonth(d) : view === 'session' && active ? (d > 0 ? active.step < steps().length - 1 : active.step > 0) : false;
-  const step = (d) => { if (view === 'year') yearGo(d); else if (view === 'home') dayStep(d); else if (view === 'calendar') calShift(d); else if (view === 'session' && active) { slideDir = d > 0 ? 'l' : 'r'; go(active.step + d); } };
+  const can = (d) => view === 'year' ? yearCan(d) : view === 'home' ? canDay(d) : view === 'calendar' ? (monKey ? monCan(d) : canMonth(d)) : view === 'session' && active ? (d > 0 ? active.step < steps().length - 1 : active.step > 0) : false;
+  const step = (d) => { if (view === 'year') yearGo(d); else if (view === 'home') dayStep(d); else if (view === 'calendar') { if (monKey) monGo(d); else calShift(d); } else if (view === 'session' && active) { slideDir = d > 0 ? 'l' : 'r'; go(active.step + d); } };
   swipeX(document, (ev) => {
     const t = ev.target;
     if (!on() || !document.getElementById('sheet').hidden) return null;
@@ -881,9 +881,10 @@ function tabbar() {
 /* Ein Symbol der Leiste führt immer auf die Übersicht seines Reiters, auch von einer Unterseite oder aus einem anderen Reiter.
    Wer schon dort ist, kommt an den Seitenanfang. */
 function tabTap(v) {
-  const root = view === v && (v === 'home' ? !homeOff && (!homeDay || homeDay === today()) : v === 'calendar' ? !calYM || calYM === today().slice(0, 7) : v === 'exercises' ? prog.lvl === 'hub' : true);
+  const root = view === v && (v === 'home' ? !homeOff && (!homeDay || homeDay === today()) : v === 'calendar' ? !monKey && (!calYM || calYM === today().slice(0, 7)) : v === 'exercises' ? prog.lvl === 'hub' : true);
   if (root && window.scrollY > 4) { window.scrollTo({ top: 0, behavior: motionOn() ? 'smooth' : 'auto' }); return; }
   if (v === 'home') { homeOff = 0; homeDay = null; }
+  monKey = null; monFrom = 'calendar';
   if (v === 'calendar') calYM = null;
   if (v === 'exercises') { prog = { lvl: 'hub', g: '', sport: prog.sport, goal: '' }; exQuery = ''; medalMore = false; }
   show(v, null);
@@ -3219,7 +3220,8 @@ function navDepth() {
   const sh = document.getElementById('sheet'), d = sh && !sh.hidden ? 1 : 0;
   if (!cfg || view === 'connect') return d;
   if (view === 'home') return d + (homeOff || (homeDay && homeDay !== today()) ? 1 : 0);
-  if (view === 'exercises') return d + 1 + ({ mon: 1, ins: 1, all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, medals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
+  if (view === 'exercises') return d + 1 + ({ ins: 1, all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, medals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
+  if (view === 'calendar') return d + 1 + (monKey ? 1 : 0);
   if (view === 'exercise') return d + 4;
   if (view === 'finish') return d + 3 + ((fin || (active && active.finish) || {}).step || 0);
   if (view === 'session' || view === 'done') return d + 2;
@@ -3692,6 +3694,7 @@ function partSheet(id, pid) {      // Wartung eintragen: Tag, vor oder nach der 
 
 // ---------- Kalender ----------
 function viewCalendar() {
+  if (monKey && appdata && appdata.mon && appdata.mon[monKey]) return progMon();
   if (!calYM) calYM = today().slice(0, 7);
   const [y, m] = calYM.split('-').map(Number), first = new Date(y, m - 1, 1), n = new Date(y, m, 0).getDate();
   const lead = (first.getDay() + 6) % 7, td = today();
@@ -3708,7 +3711,7 @@ function viewCalendar() {
     h('div', { class: 'row spread' }, iconBtn('left', 'Monat zurück', () => shift(-1), 'bare'), h('h1', { class: 'month' }, first.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })), iconBtn('right', 'Monat vor', () => shift(1), 'bare')),
     h('div', { class: 'metas center' }, Object.keys(SPORT).filter(k => count[k]).map(k => h('span', { class: 'meta ' + k, 'aria-label': SPORT[k][1] + ': ' + count[k] }, icon(SPORT[k][0]), String(count[k])))),
     h('div', { class: 'cal head' }, ['M', 'D', 'M', 'D', 'F', 'S', 'S'].map(x => h('span', {}, x))),
-    h('div', { class: 'cal swipebox' + sl }, cells));
+    h('div', { class: 'cal swipebox' + sl }, cells), monCalTile(calYM));
 }
 function showDay(iso) {
   const ent = dayEntries(iso), exs = exercisesOn(iso), wk = weekItems();
@@ -3762,8 +3765,7 @@ function progHub() {
     tile('bike', 'ride', 'Rad', deNum(Math.round(sum4(b4) / 6) / 10), 'h', b4, () => { prog = { lvl: 'sport', g: '', sport: 'ride' }; spMetric = ''; spPick = null; nav('prog:ride'); }, 'prog:ride'),
     (() => { const dd = dailyData().filter(x => x.ready != null), l = dd[dd.length - 1]; return dd.length ? tile('heart', 'well', 'Befinden', String(l.ready), 'Readiness', dd.slice(-8).map(x => x.ready), () => { prog = { lvl: 'well', g: '', sport: prog.sport }; wellPick = null; nav('prog:well'); }, 'prog:well') : null; })(),
     gearHubTile(),
-    monAll().length || yearDoc() ? h('div', { class: 'kicker sep' }, 'Rückblick') : null,
-    monHubTile(),
+    yearDoc() ? h('div', { class: 'kicker sep' }, 'Rückblick') : null,
     yearHubTile(),
     bests.length ? [h('div', { class: 'kicker sep' }, 'Neue Bestwerte'), h('div', { class: 'plist' }, bests.map(x => h('button', { class: 'prow', 'aria-label': 'Bestwert ' + x.n, onclick: () => { exName = x.n; backTo = 'exercises'; exPick = x.d; exMetric = 'e1rm'; exRange = 0; show('exercise'); } },
       h('span', { class: 'hl-ic sm' }, icon('trophy')), h('span', { class: 'grow' }, x.n), h('span', { class: 'nowrap' }, h('strong', {}, deNum(x.v)), h('span', { class: 'small muted' }, ' kg · ' + shortDate(x.d))))))] : null);
@@ -4523,23 +4525,30 @@ function progAll() {
 }
 // ---------- Monatsrückblick ----------
 /* Jede Karte stellt eine Frage und endet mit einem Satz für den nächsten Monat. Zahlen, Urteile und Sätze rechnet das Repo
-   (scripts/month_review.py, `mon` in data/app.json); Chads Text kommt aus dem Monatsreview. Auf der Startseite steht der
-   abgeschlossene Monat vom 1. bis 14., bis er einmal offen war; danach unter Fortschritt (John 25.12.). */
-let monKey = null, monFrom = 'exercises';
+   (scripts/month_review.py, `mon` in data/app.json); Chads Text kommt aus dem Monatsreview. Zu Hause sind die Rückblicke im
+   Kalender, unter ihrem Monat, und bleiben dort. Auf der Startseite steht der fertige Monat nur vom 1. bis 4. oder bis er
+   einmal offen war (John 25.12.). */
+let monKey = null, monFrom = 'calendar';                  // monKey gesetzt: Der Kalender zeigt den Rückblick dieses Monats
 function monAll() { const m = appdata && appdata.mon; return m ? Object.keys(m).sort() : []; }
 function monTitle(k) { return monthName(Number(k.slice(5))); }
-function openMon(k, from) { monKey = k; monFrom = from; const d = appdata.mon[k]; if (d.final) { opts.monSeen = k; store.set(LS.opts, opts); } prog = { lvl: 'mon', g: '', sport: prog.sport }; if (from === 'home') show('exercises', 'mon'); else nav('mon'); window.scrollTo(0, 0); }
-function closeMon() { prog.lvl = 'hub'; if (monFrom === 'home') { monFrom = 'exercises'; show('home', 'mon'); } else nav('mon'); }
+function monLast() { return monAll().filter(x => appdata.mon[x].final).pop(); }
+function monNew(k) { return k === monLast() && !(opts.monSeen >= k) && addDays(today().slice(0, 7) + '-01', -1).slice(0, 7) === k; }
+function monPick(k) { monKey = calYM = k; insPick = null; if (appdata.mon[k].final && !(opts.monSeen >= k)) { opts.monSeen = k; store.set(LS.opts, opts); } }
+function openMon(k, from) { monPick(k); monFrom = from; show('calendar', 'mon'); window.scrollTo(0, 0); }
+function closeMon() { monKey = null; const v = monFrom; monFrom = 'calendar'; if (v === 'home') calYM = null; show(v, 'mon'); window.scrollTo(0, 0); }
+function monCan(d) { const all = monAll(), i = all.indexOf(monKey) + d; return i >= 0 && i < all.length; }
+function monGo(d) { const all = monAll(); monPick(all[all.indexOf(monKey) + d]); calSlide = d > 0 ? 'l' : 'r'; render(); window.scrollTo(0, 0); }
 function monHomeTile() {
-  const td = today(), k = monAll().filter(x => appdata.mon[x].final).pop(); if (!k || opts.monSeen === k || Number(td.slice(8)) > 14 || addDays(td.slice(0, 7) + '-01', -1).slice(0, 7) !== k) return null;
-  const d = appdata.mon[k], top = (d.hi || [])[0];
+  const k = monLast(); if (!k || !monNew(k) || Number(today().slice(8)) > 4) return null;
+  const d = appdata.mon[k];
   return h('button', { class: 'recap fitcard moncard', 'data-vt': 'mon', 'aria-label': 'Monatsrückblick ' + monTitle(k) + ' ansehen', onclick: () => openMon(k, 'home') }, monMap(k, d, true),
-    h('div', { class: 'grow' }, h('div', { class: 'kicker' }, 'Rückblick'), h('strong', { class: 'mon-t' }, 'Dein ' + monTitle(k)), top ? h('div', { class: 'small muted' }, /^\d+$/.test(top.v) ? top.v + ' ' + top.t : top.t + ' ' + top.v) : null), icon('right', 'faint'));
+    h('div', { class: 'grow' }, h('div', { class: 'kicker' }, 'Rückblick'), h('strong', { class: 'mon-t' }, 'Dein ' + monTitle(k)), monTop(d) ? h('div', { class: 'small muted' }, monTop(d)) : null), icon('right', 'faint'));
 }
-function monHubTile() {
-  const k = monAll().pop(); if (!k) return null; const d = appdata.mon[k], n = monCount(k, d);
-  return h('button', { class: 'ptile', 'data-vt': 'mon', 'aria-label': 'Monatsrückblick ' + monTitle(k) + ' ansehen', onclick: () => openMon(k, 'exercises') }, h('span', { class: 'badge-ic' }, icon('calendar')),
-    h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, monTitle(k) + (d.final ? '' : ' bisher')), h('div', { class: 'pt-v' }, String(n.all), h('span', { class: 'tc-u' }, 'Einheiten'))), monMap(k, d, true), icon('right', 'faint'));
+function monTop(d) { const x = (d.hi || [])[0]; return x ? (/^\d+$/.test(x.v) ? x.v + ' ' + x.t : x.t + ' ' + x.v) : ''; }
+function monCalTile(k) {              // unter dem Kalenderblatt des Monats
+  const d = appdata && appdata.mon && appdata.mon[k]; if (!d) return null;
+  return h('button', { class: 'ptile moncal', 'data-vt': 'mon', 'aria-label': 'Monatsrückblick ' + monTitle(k) + ' ansehen', onclick: () => openMon(k, 'calendar') }, h('span', { class: 'badge-ic' }, icon('chart')),
+    h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, 'Rückblick ' + monTitle(k)), h('div', { class: 'small muted' }, d.final ? monTop(d) : 'Zwischenstand, ' + shortDate(d.asof))), monNew(k) ? h('span', { class: 'tag new' }, 'neu') : null, icon('right', 'faint'));
 }
 function monDays(k, d) { const n = new Date(Number(k.slice(0, 4)), Number(k.slice(5)), 0).getDate(), out = []; for (let i = 1; i <= n; i++) { const iso = k + '-' + String(i).padStart(2, '0'); out.push({ iso, i, sp: iso > d.asof ? [] : [...new Set(dayEntries(iso).map(x => SPORT[x.s] ? x.s : 'other'))].sort((a, b) => ['strength', 'run', 'ride', 'other'].indexOf(a) - ['strength', 'run', 'ride', 'other'].indexOf(b)) }); } return out; }
 function monCount(k, d) { const c = { strength: 0, run: 0, ride: 0, other: 0, all: 0 }; monDays(k, d).forEach(x => { if (x.iso <= d.asof) dayEntries(x.iso).forEach(e => { c[SPORT[e.s] ? e.s : 'other']++; c.all++; }); }); return c; }
@@ -4580,12 +4589,12 @@ function monRun(k, d) {               // längster Lauf je Monat, dahinter die n
   return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'allsvg monrun', role: 'img', 'aria-label': 'Längster Lauf je Monat' + (nx ? ', nächste Etappe ' + nx[0] : '') }, v.map((q, i) => bar(i, q, i === 5 ? 'b-run' : 'b-run dim', MONS[(m0 + i + 12) % 12], deNum(q))), nx ? bar(6, nx[1], 'b-next', shortDate(nx[2]), nx[0]) : null);
 }
 function progMon() {
-  const all = monAll(), k = all.includes(monKey) ? monKey : all[all.length - 1]; if (!k) { prog.lvl = 'hub'; return progHub(); }
-  const d = appdata.mon[k], c = monCount(k, d), nx = monthName(Number(k.slice(5)) % 12 + 1), nk = addDays(k + '-28', 7).slice(0, 7), i = all.indexOf(k), go = (j) => () => { monKey = all[j]; render(); window.scrollTo(0, 0); };
+  const all = monAll(), k = monKey, sl0 = calSlide && motionOn() ? ' slide-' + calSlide : ''; calSlide = '';
+  const d = appdata.mon[k], c = monCount(k, d), nx = monthName(Number(k.slice(5)) % 12 + 1), nk = addDays(k + '-28', 7).slice(0, 7), i = all.indexOf(k);
   const med = (d.med || []).map(m => { const p = allPaths().find(q => q.id === m.p), s = p && p.ms.find(q => q.l === m.m); return p && s ? h('button', { class: 'monmed', 'aria-label': 'Medaille ' + medalName(p) + ' ' + s.l, onclick: () => medalSheet(p, s) }, medalPic(p, s, 64), h('span', { class: 'small muted' }, s.l)) : null; }).filter(Boolean);
   const steps = (d.next || []).map(x => { try { return stepRow(x, nk + '-01', today().slice(0, 7) >= nk ? today() : nk + '-00'); } catch (e) { return null; } }).filter(Boolean), sl = d.sl, diff = (a, b, u, min) => { const q = Math.round(a - b); return Math.abs(q) >= min ? h('span', { class: 'small muted' }, (q > 0 ? '+' : '−') + Math.abs(q) + u) : null; };
-  return h('div', { class: 'page' }, h('div', { class: 'row', 'data-vt': 'mon' }, iconBtn('left', 'Zurück', closeMon, 'bare'), h('h1', { class: 'exname grow' }, monTitle(k)),
-      i > 0 ? h('button', { class: 'pill monsw', onclick: go(i - 1) }, icon('left'), monTitle(all[i - 1])) : null, i < all.length - 1 ? h('button', { class: 'pill monsw', onclick: go(i + 1) }, monTitle(all[i + 1]), icon('right')) : null),
+  return h('div', { class: 'page' + sl0 }, h('div', { class: 'row', 'data-vt': 'mon' }, iconBtn('left', 'Zurück', closeMon, 'bare'), h('h1', { class: 'exname grow' }, monTitle(k)),
+      i > 0 ? h('button', { class: 'pill monsw', 'aria-label': 'Rückblick ' + monTitle(all[i - 1]), onclick: () => monGo(-1) }, icon('left'), MONS[Number(all[i - 1].slice(5)) - 1]) : null, i < all.length - 1 ? h('button', { class: 'pill monsw', 'aria-label': 'Rückblick ' + monTitle(all[i + 1]), onclick: () => monGo(1) }, MONS[Number(all[i + 1].slice(5)) - 1], icon('right')) : null),
     d.final ? null : h('div', { class: 'metas' }, chip('clock', 'Zwischenstand, ' + shortDate(d.asof))),
     d.note ? h('div', { class: 'insnote' }, h('div', { class: 'kicker' }, 'Chad'), mdBlocks(d.note)) : null,
     h('section', { class: 'allcard' }, monMap(k, d), h('div', { class: 'hmleg' }, [['str', 'Kraft', c.strength], ['run', 'Lauf', c.run], ['ride', 'Rad', c.ride]].map(([x, l, n]) => h('span', {}, h('i', { class: x }), l, h('strong', {}, String(n)))), (d.away || []).length ? h('span', {}, h('i', { class: 'away' }), 'weg') : null)),
@@ -4595,7 +4604,7 @@ function progMon() {
     (d.mus || []).length ? allCard('Welcher Muskel kam zu kurz?', ['Harte Sätze je voller Woche gegen die untere Grenze deines Ziels, der Strich steht bei 100 %. Nebenmuskeln zählen halb.', 'Gelb: unter 75 %. Bei den Beinen kommt die Last durch Rad und Lauf dazu, sie steckt hier nicht drin.'], monMus(d), monDo(d.must)) : null,
     allCard('Reicht die Ausdauer?', ['Stunden Lauf und Rad je Woche. Die Linie bei 3 h ist dein Sockel. Blasse Wochen zählen im Schnitt nicht mit.'], monEnd(d), h('div', { class: 'hmleg' }, h('span', {}, h('i', { class: 'run' }), 'Lauf'), h('span', {}, h('i', { class: 'ride' }), 'Rad')), monDo(d.endt)),
     d.run ? allCard('Wie weit trägt der lange Lauf?', ['Längster Lauf je Monat, rechts die nächste Etappe zum Halbmarathon. Jeder lange Lauf darf höchstens 10 % länger sein als der längste der letzten 30 Tage.', 'Tempo bei gleichem Puls: Vergleich der letzten sechs Wochen mit den sechs davor.'], monRun(k, d), d.run.form ? h('div', { class: 'insline' }, h('span', {}, 'Tempo bei gleichem Puls'), h('strong', {}, { up: 'schneller', down: 'langsamer', same: 'unverändert' }[d.run.form])) : null, monDo(d.run.t)) : null,
-    sl ? h('section', { class: 'allcard' }, h('div', { class: 'row spread' }, h('h2', {}, 'Schlaf'), h('button', { class: 'link', onclick: openIns }, 'Insights', icon('right'))), h('div', { class: 'monsl' }, [[hm(sl.h * 60) + ' h', 'im Schnitt', sl.was && diff(sl.h * 60, sl.was.h * 60, '′', 10)], ['± ' + sl.sd, 'min Einschlafen', sl.was && diff(sl.sd, sl.was.sd, '', 10)], [String(sl.low), 'unter 6 h', sl.was && diff(sl.low, sl.was.low, '', 1)]].map(([v, l, x]) => h('div', {}, h('strong', {}, v), x, h('span', { class: 'small muted' }, l)))), monDo(sl.t)) : null,
+    sl ? h('section', { class: 'allcard' }, h('h2', {}, 'Schlaf'), sl.nights ? redrawable(redraw => { const bars = sl.nights.map((x, q) => { const dd = addDays(k + '-01', q); return x ? { d: dd, s: x[0], e: x[1], h: x[2] } : { d: dd, gap: true }; }), pk = insPick != null && bars[insPick] && !bars[insPick].gap ? bars[insPick] : null; return [insSleepSvg(bars, pk, sl.h, redraw), pk ? insNight(pk) : null]; }) : null, h('div', { class: 'monsl' }, [[hm(sl.h * 60) + ' h', 'im Schnitt', sl.was && diff(sl.h * 60, sl.was.h * 60, '′', 10)], ['± ' + sl.sd, 'min Einschlafen', sl.was && diff(sl.sd, sl.was.sd, '', 10)], [String(sl.low), 'unter 6 h', sl.was && diff(sl.low, sl.was.low, '', 1)]].map(([v, l, x]) => h('div', {}, h('strong', {}, v), x, h('span', { class: 'small muted' }, l)))), monDo(sl.t)) : null,
     steps.length || d.goal ? h('section', { class: 'allcard' }, h('h2', {}, 'Im ' + nx), d.goal ? h('div', { class: 'monsl' }, [['strength', d.goal[0], 'Krafteinheiten'], ['run', d.goal[1], 'Läufe'], ['ride', d.goal[2], 'Radeinheiten']].filter(x => x[1]).map(([s, v, l]) => h('div', {}, h('strong', { class: 'c-' + s }, String(v)), h('span', { class: 'small muted' }, l)))) : null, steps.length ? h('div', { class: 'gsteps' }, steps) : null) : null);
 }
 // ---------- Insights ----------
@@ -4625,17 +4634,20 @@ function insHubTile() {
     svg('svg', { viewBox: '0 0 64 34', class: 'minibars tall', 'aria-hidden': 'true' }, w.map((x, i) => svg('rect', { x: i * 9.2 + 1, y: ((x.s - lo) * k).toFixed(1), width: 5.6, height: ((x.e - x.s) * k).toFixed(1), rx: 2.8, class: insCls(x.h) }))), icon('right', 'faint'));
 }
 function insCls(v) { return v >= 7 ? 'sl ok' : v >= 6 ? 'sl mid' : 'sl low'; }
-function insSleep(n, bars, redraw) {
+function insNight(p) { return h('div', { class: 'insline', 'aria-live': 'polite' }, h('span', {}, insName(p)), h('strong', {}, insClock(p.s) + '–' + insClock(p.e)), h('span', {}, hm(p.h * 60) + ' h')); }
+function insSleepSvg(bars, p, avg, redraw) {
   const W = 340, H = 158, L = 24, R = 2, T = 6, B = 16, on = bars.filter(x => !x.gap), cw = (W - L - R) / bars.length, lo = Math.min(-120, ...on.map(x => Math.max(-240, x.s))), hi = Math.max(540, ...on.map(x => Math.min(690, x.e))), y = (m) => T + (Math.max(lo, Math.min(hi, m)) - lo) / (hi - lo) * (H - T - B);
-  const p = insPick != null && bars[insPick] && !bars[insPick].gap ? bars[insPick] : null, bw = Math.min(8, cw * 0.66), src = insNights(n).slice(-insR).filter(Boolean), ms = insAvg(src.map(x => x.s)), sd = Math.sqrt(insAvg(src.map(x => (x.s - ms) ** 2))), low = src.filter(x => x.h < 6).length;
-  const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'allsvg sleep', role: 'img', 'aria-label': 'Schlafzeiten, im Schnitt ' + hm(insAvg(src.map(x => x.h)) * 60) + ' Stunden' },
+  const bw = Math.min(8, cw * 0.66), el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'allsvg sleep', role: 'img', 'aria-label': 'Schlafzeiten, im Schnitt ' + hm(avg * 60) + ' Stunden' },
     [-120, 0, 120, 240, 360, 480, 600].filter(m => m >= lo && m <= hi).map(m => [svg('line', { x1: L, x2: W - R, y1: y(m), y2: y(m), class: 'grid' + (m === 0 ? ' zero' : '') }), svg('text', { x: 0, y: y(m) + 3, class: 'ax' }, insClock(m).replace(':00', ' Uhr').replace(/ Uhr$/, ''))]),
     p ? svg('rect', { x: L + insPick * cw, y: 0, width: cw, height: H - B, rx: 3, class: 'selcol' }) : null,
     bars.map((x, i) => x.gap ? null : svg('rect', { x: (L + (i + 0.5) * cw - bw / 2).toFixed(1), y: y(x.s).toFixed(1), width: bw.toFixed(1), height: Math.max(2, y(x.e) - y(x.s)).toFixed(1), rx: (bw / 2).toFixed(1), class: insCls(x.h) + (p && p !== x ? ' dim' : '') })),
     svg('text', { x: L, y: H - 2, class: 'ax' }, shortDate(bars[0].d)), svg('text', { x: W - R, y: H - 2, class: 'ax end' }, shortDate(bars[bars.length - 1].to || bars[bars.length - 1].d)));
-  return [h('div', { class: 'insbig' }, h('strong', {}, hm(insAvg(src.map(x => x.h)) * 60) + ' h'), h('span', {}, 'im Schnitt')),
-    insTap(el, W, L, R, bars.length, redraw),
-    h('div', { class: 'insline', 'aria-live': 'polite' }, p ? [h('span', {}, insName(p)), h('strong', {}, insClock(p.s) + '–' + insClock(p.e)), h('span', {}, hm(p.h * 60) + ' h')] : [h('span', {}, 'Einschlafen ', h('strong', {}, insClock(ms) + ' ± ' + Math.round(sd) + ' min')), h('span', {}, h('strong', {}, String(low)), low === 1 ? ' Nacht unter 6 h' : ' Nächte unter 6 h')])];
+  return insTap(el, W, L, R, bars.length, redraw);
+}
+function insSleep(n, bars, redraw) {
+  const p = insPick != null && bars[insPick] && !bars[insPick].gap ? bars[insPick] : null, src = insNights(n).slice(-insR).filter(Boolean), ms = insAvg(src.map(x => x.s)), sd = Math.sqrt(insAvg(src.map(x => (x.s - ms) ** 2))), low = src.filter(x => x.h < 6).length, avg = insAvg(src.map(x => x.h));
+  return [h('div', { class: 'insbig' }, h('strong', {}, hm(avg * 60) + ' h'), h('span', {}, 'im Schnitt')), insSleepSvg(bars, p, avg, redraw),
+    p ? insNight(p) : h('div', { class: 'insline', 'aria-live': 'polite' }, [h('span', {}, 'Einschlafen ', h('strong', {}, insClock(ms) + ' ± ' + Math.round(sd) + ' min')), h('span', {}, h('strong', {}, String(low)), low === 1 ? ' Nacht unter 6 h' : ' Nächte unter 6 h')])];
 }
 function insLine(n, bars, key, title, unit, cls, redraw) {
   const W = 340, H = 88, L = 24, R = 2, T = 6, B = 6, year = insR >= 300, b = n.base && n.base[key], vals = bars.filter(x => !x.gap).map(x => x[key]), cw = (W - L - R) / bars.length;
@@ -4706,7 +4718,7 @@ function progIns() {
     n.bed ? allCard('Einschlafzeit', ['Jeder Punkt ist eine Nacht. Je später du einschläfst, desto kürzer schläfst du: Aufgestanden wird trotzdem.', 'Puls und HRV: Veränderung je Stunde, die du später einschläfst. Das ist ein Zusammenhang, kein Beweis. An späten Abenden kommt oft anderes dazu, etwa Alkohol.', 'Gerechnet aus ' + n.bed.n + ' Nächten mit Einschlafen bis 3 Uhr.'], insBed(n)) : null,
     n.eff && n.eff.length ? allCard('Was bei dir wirkt', ['Der Punkt zeigt den Unterschied, der Strich, wo er wahrscheinlich liegt. Berührt der Strich die Mittellinie, ist der Unterschied nicht sicher. Rechts heißt höherer Puls oder mehr Kraft.', 'Verglichen werden Nächte nach dem Training mit Nächten nach freien Tagen, beim späten Training mit früherem Training. Jede Nacht zählt gegen die Wochen ringsum.', 'Ein höherer Puls nach langen Einheiten ist normal, keine Warnung. Er zeigt, dass der nächste Tag locker sein sollte. Ein Urteil gibt es erst ab zehn Fällen.'], insEff(n)) : null);
 }
-function viewExercises() { return prog.lvl === 'mon' ? progMon() : prog.lvl === 'ins' ? progIns() : prog.lvl === 'all' ? progAll() : prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
+function viewExercises() { return prog.lvl === 'ins' ? progIns() : prog.lvl === 'all' ? progAll() : prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
 /* Bestwerte einer Übung aus allen Arbeitssätzen: schwerster Satz, bester Satz und beste Einheit nach Volumen, je Wiederholungszahl. */
 function exRecords(name) {
   const hst = exHistory(name), rep = Array(13).fill(null); let top = null, set = null, reps = null, day = null, e = null;

@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.40.0 (Phase 6, Stufe 1):
+Version 0.41.0 (Phase 6, Stufe 1):
 
+- Monatsrückblicke bleiben: Im Kalender steht unter jedem Monat ab Oktober 2026 sein Rückblick, wischen oder die Knöpfe oben blättern zwischen den Monaten. Auf der Startseite steht der fertige Monat nur vom 1. bis 4. oder bis er einmal offen war, danach trägt die Kachel im Kalender „neu“, bis sie geöffnet wird. Unter Fortschritt steht keine Monatskachel mehr. Der Rückblick zeigt jetzt auch die Schlafzeiten des Monats. Das Daten-Repo schreibt fertige Monate nach 14 Tagen fest (`data/months/`)
 - Monatsrückblick (Fortschritt → Rückblick, vom 1. bis 14. auch auf der Startseite, bis er einmal offen war): Kalenderblatt, Highlights und fünf Fragen (Plan realistisch, stärker geworden, welcher Muskel kam zu kurz, reicht die Ausdauer, wie weit trägt der lange Lauf), jede mit Bild und einem Satz für den nächsten Monat; dazu eine Zeile Schlaf und die Ziele des Folgemonats. Ab dem 20. steht der laufende Monat als Zwischenstand da. Zahlen und Sätze rechnet das Daten-Repo (`scripts/month_review.py`, `mon` in `data/app.json`)
 - Insights (Fortschritt, ganz oben): Schlafzeiten je Nacht, Puls im Schlaf und HRV gegen den eigenen Bereich (4 Wochen, 3 Monate, 1 Jahr), Belastung je Woche gegen die üblichen Wochen, Anteil lockerer Ausdauer, Einschlafzeit gegen Schlafdauer und was die Nacht beeinflusst, mit Unsicherheit statt Note. Oben steht Chads kurze Einordnung. Alles rechnet das Daten-Repo (`scripts/insights.py`, `ins` in `data/app.json`), die App zeichnet nur
 - Nachtwerte von der Uhr: Der Check-in übernimmt die Schlafdauer der letzten Nacht (änderbar). Eine Karte auf der Startseite erscheint nur, wenn drei Nächte hintereinander deutlich neben der eigenen Basis lagen (Puls im Schlaf höher und HRV niedriger); sie fragt „Wie geht es dir?“ und führt zu „Heute leichter“ oder „Krank“. Regel und Werte rechnet das Daten-Repo (`scripts/night_check.py`, `night` in `data/app.json`)
