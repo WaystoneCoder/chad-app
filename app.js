@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.39.0';
+const APP_VERSION = '0.40.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -1081,6 +1081,7 @@ function viewHome() {
     if (new Date(td + 'T12:00').getDay() === 0 || (wk.planned && wk.items.some(x => !x.opt && !x.info) && wk.items.filter(x => !x.opt && !x.info && !x.extra).every(x => x.done))) kids.push(recapCard(wk));
     kids.push(backTile());
     kids.push(gearHomeTile());
+    kids.push(monHomeTile());
     kids.push(yearHomeTile());
     if (nx) kids.push(nextCard(nx));
     kids.push(h('div', { class: 'tiles three' },
@@ -3218,7 +3219,7 @@ function navDepth() {
   const sh = document.getElementById('sheet'), d = sh && !sh.hidden ? 1 : 0;
   if (!cfg || view === 'connect') return d;
   if (view === 'home') return d + (homeOff || (homeDay && homeDay !== today()) ? 1 : 0);
-  if (view === 'exercises') return d + 1 + ({ ins: 1, all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, medals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
+  if (view === 'exercises') return d + 1 + ({ mon: 1, ins: 1, all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, medals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
   if (view === 'exercise') return d + 4;
   if (view === 'finish') return d + 3 + ((fin || (active && active.finish) || {}).step || 0);
   if (view === 'session' || view === 'done') return d + 2;
@@ -3268,7 +3269,7 @@ function yearHomeTile() {
 }
 function yearHubTile() {
   const y = yearDoc(); if (!y) return null;
-  return [h('div', { class: 'kicker sep' }, 'Rückblick'), h('button', { class: 'ptile', 'data-vt': 'year', 'aria-label': 'Jahresrückblick ' + y.y + ' ansehen', onclick: () => openYear('exercises') },
+  return [h('button', { class: 'ptile', 'data-vt': 'year', 'aria-label': 'Jahresrückblick ' + y.y + ' ansehen', onclick: () => openYear('exercises') },
     h('span', { class: 'badge-ic' }, icon('star')), h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, 'Dein ' + y.y), h('div', { class: 'pt-v' }, String(y.act), h('span', { class: 'tc-u' }, 'aktive Tage'))), miniBars(y.kraft.mon), icon('right', 'faint'))];
 }
 function yearDots(y, mini) {        // jeder Tag ein Punkt, jeder Monat eine Zeile; Kraft und Ausdauer am selben Tag teilen sich den Punkt
@@ -3761,6 +3762,8 @@ function progHub() {
     tile('bike', 'ride', 'Rad', deNum(Math.round(sum4(b4) / 6) / 10), 'h', b4, () => { prog = { lvl: 'sport', g: '', sport: 'ride' }; spMetric = ''; spPick = null; nav('prog:ride'); }, 'prog:ride'),
     (() => { const dd = dailyData().filter(x => x.ready != null), l = dd[dd.length - 1]; return dd.length ? tile('heart', 'well', 'Befinden', String(l.ready), 'Readiness', dd.slice(-8).map(x => x.ready), () => { prog = { lvl: 'well', g: '', sport: prog.sport }; wellPick = null; nav('prog:well'); }, 'prog:well') : null; })(),
     gearHubTile(),
+    monAll().length || yearDoc() ? h('div', { class: 'kicker sep' }, 'Rückblick') : null,
+    monHubTile(),
     yearHubTile(),
     bests.length ? [h('div', { class: 'kicker sep' }, 'Neue Bestwerte'), h('div', { class: 'plist' }, bests.map(x => h('button', { class: 'prow', 'aria-label': 'Bestwert ' + x.n, onclick: () => { exName = x.n; backTo = 'exercises'; exPick = x.d; exMetric = 'e1rm'; exRange = 0; show('exercise'); } },
       h('span', { class: 'hl-ic sm' }, icon('trophy')), h('span', { class: 'grow' }, x.n), h('span', { class: 'nowrap' }, h('strong', {}, deNum(x.v)), h('span', { class: 'small muted' }, ' kg · ' + shortDate(x.d))))))] : null);
@@ -4518,6 +4521,83 @@ function progAll() {
     allCard('Muskeln', ['Arbeitssätze je Woche im Vergleich zur unteren Grenze des Ziels bei vier Einheiten pro Woche. Nebenmuskeln zählen halb, Urlaub und Krankheit sind herausgerechnet.', 'Gezählt sind alle Arbeitssätze, auch ohne RIR. Bis zum Sommer 2026 fehlt das RIR oft, die Monate davor können deshalb zu gut aussehen.', 'Bei den Beinen kommt die Last durch Rad und Lauf dazu, sie steckt hier nicht drin.'], redrawable(d => allMuscles(a, d))),
     a.routes ? allCard('Strecken', ['Alle aufgezeichneten Läufe und Ausfahrten übereinander. Wo du oft unterwegs bist, leuchtet die Linie heller.', 'Strecken außerhalb von Hamburg und Umgebung fehlen hier; du findest sie in der jeweiligen Einheit.'], allRoutes(a)) : null);
 }
+// ---------- Monatsrückblick ----------
+/* Jede Karte stellt eine Frage und endet mit einem Satz für den nächsten Monat. Zahlen, Urteile und Sätze rechnet das Repo
+   (scripts/month_review.py, `mon` in data/app.json); Chads Text kommt aus dem Monatsreview. Auf der Startseite steht der
+   abgeschlossene Monat vom 1. bis 14., bis er einmal offen war; danach unter Fortschritt (John 25.12.). */
+let monKey = null, monFrom = 'exercises';
+function monAll() { const m = appdata && appdata.mon; return m ? Object.keys(m).sort() : []; }
+function monTitle(k) { return monthName(Number(k.slice(5))); }
+function openMon(k, from) { monKey = k; monFrom = from; const d = appdata.mon[k]; if (d.final) { opts.monSeen = k; store.set(LS.opts, opts); } prog = { lvl: 'mon', g: '', sport: prog.sport }; if (from === 'home') show('exercises', 'mon'); else nav('mon'); window.scrollTo(0, 0); }
+function closeMon() { prog.lvl = 'hub'; if (monFrom === 'home') { monFrom = 'exercises'; show('home', 'mon'); } else nav('mon'); }
+function monHomeTile() {
+  const td = today(), k = monAll().filter(x => appdata.mon[x].final).pop(); if (!k || opts.monSeen === k || Number(td.slice(8)) > 14 || addDays(td.slice(0, 7) + '-01', -1).slice(0, 7) !== k) return null;
+  const d = appdata.mon[k], top = (d.hi || [])[0];
+  return h('button', { class: 'recap fitcard moncard', 'data-vt': 'mon', 'aria-label': 'Monatsrückblick ' + monTitle(k) + ' ansehen', onclick: () => openMon(k, 'home') }, monMap(k, d, true),
+    h('div', { class: 'grow' }, h('div', { class: 'kicker' }, 'Rückblick'), h('strong', { class: 'mon-t' }, 'Dein ' + monTitle(k)), top ? h('div', { class: 'small muted' }, /^\d+$/.test(top.v) ? top.v + ' ' + top.t : top.t + ' ' + top.v) : null), icon('right', 'faint'));
+}
+function monHubTile() {
+  const k = monAll().pop(); if (!k) return null; const d = appdata.mon[k], n = monCount(k, d);
+  return h('button', { class: 'ptile', 'data-vt': 'mon', 'aria-label': 'Monatsrückblick ' + monTitle(k) + ' ansehen', onclick: () => openMon(k, 'exercises') }, h('span', { class: 'badge-ic' }, icon('calendar')),
+    h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, monTitle(k) + (d.final ? '' : ' bisher')), h('div', { class: 'pt-v' }, String(n.all), h('span', { class: 'tc-u' }, 'Einheiten'))), monMap(k, d, true), icon('right', 'faint'));
+}
+function monDays(k, d) { const n = new Date(Number(k.slice(0, 4)), Number(k.slice(5)), 0).getDate(), out = []; for (let i = 1; i <= n; i++) { const iso = k + '-' + String(i).padStart(2, '0'); out.push({ iso, i, sp: iso > d.asof ? [] : [...new Set(dayEntries(iso).map(x => SPORT[x.s] ? x.s : 'other'))].sort((a, b) => ['strength', 'run', 'ride', 'other'].indexOf(a) - ['strength', 'run', 'ride', 'other'].indexOf(b)) }); } return out; }
+function monCount(k, d) { const c = { strength: 0, run: 0, ride: 0, other: 0, all: 0 }; monDays(k, d).forEach(x => { if (x.iso <= d.asof) dayEntries(x.iso).forEach(e => { c[SPORT[e.s] ? e.s : 'other']++; c.all++; }); }); return c; }
+function monMap(k, d, mini) {         // Kalenderblatt: ein Punkt je Tag in den Farben der Sportarten, umrandet: weg, krank oder reduziert
+  const off = (new Date(k + '-01T12:00').getDay() + 6) % 7, days = monDays(k, d), S = mini ? 9 : 44, Y = mini ? 9 : 33, R = mini ? 3.6 : 13, T = mini ? 0 : 14, away = new Set(d.away || []), rows = Math.ceil((off + days.length) / 7), kids = [];
+  if (!mini) ['M', 'D', 'M', 'D', 'F', 'S', 'S'].forEach((l, i) => kids.push(svg('text', { x: (i + 0.5) * S, y: 9, class: 'ax mid' }, l)));
+  days.forEach(x => { const c = off + x.i - 1, cx = (c % 7 + 0.5) * S, cy = T + (Math.floor(c / 7) + 0.5) * Y, sp = x.sp;
+    if (sp.length > 1) kids.push(svg('path', { d: 'M' + cx + ' ' + (cy - R) + 'a' + R + ' ' + R + ' 0 0 0 0 ' + 2 * R + 'z', class: 'yd ' + sp[0] }), svg('path', { d: 'M' + cx + ' ' + (cy - R) + 'a' + R + ' ' + R + ' 0 0 1 0 ' + 2 * R + 'z', class: 'yd ' + sp[1] }));
+    else kids.push(svg('circle', { cx, cy, r: sp.length ? R : mini ? 1.4 : R, class: sp.length ? 'yd ' + sp[0] : mini ? 'yd off' : 'md' + (away.has(x.iso) ? ' away' : '') }));
+    if (!mini) kids.push(svg('text', { x: cx, y: cy + 3.6, class: 'md-n' + (sp.length ? ' on' : '') }, x.i)); });
+  const W = 7 * S, H = T + rows * Y, el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: mini ? 'monmini' : 'allsvg monmap', role: mini ? null : 'img', 'aria-hidden': mini ? 'true' : null, 'aria-label': mini ? null : 'Trainingstage im ' + monTitle(k) }, kids);
+  if (!mini) el.addEventListener('click', (ev) => { const b = el.getBoundingClientRect(), i = Math.floor((ev.clientX - b.left) / b.width * 7) + 7 * Math.floor(((ev.clientY - b.top) / b.height * H - T) / Y) - off, x = days[i]; if (x && x.sp.length) showDay(x.iso); });
+  return el;
+}
+function monDo(t) { return t ? h('div', { class: 'mondo' }, icon('flag'), h('span', {}, t)) : null; }
+function monWeeks(d) {                // je Woche eine Säule: Kästchen = Krafteinheit, leer = geplant und offen geblieben
+  const top = Math.max(4, ...d.wk.map(w => Math.max(w.k, w.full ? w.a || 0 : 0)));
+  return h('div', { class: 'monwk' }, d.wk.map(w => h('div', { class: 'mw' + (w.full ? '' : ' off'), role: 'img', 'aria-label': 'KW ' + Number(w.w.slice(-2)) + ': ' + w.k + (w.a ? ' von ' + w.a : '') + ' Krafteinheiten' }, h('div', { class: 'mw-c' }, Array.from({ length: top }, (_, i) => h('i', { class: i < w.k ? 'on' : w.full && w.a && i < w.a ? 'plan' : '' }))), h('span', {}, String(Number(w.w.slice(-2)))))));
+}
+function monLift(r) {
+  const W = 92, H = 34, v = r.v, have = v.filter(x => x != null), lo = Math.min(...have), hi = Math.max(...have), x = (i) => 5 + i * (W - 10) / 5, y = (q) => H - 6 - (q - lo) / Math.max(0.1, hi - lo) * (H - 12);
+  const w = { up: ['up', 'ok'], slow: ['up', ''], even: ['flat', ''], same: ['flat', 'warnt'], down: ['dn', 'warnt'], new: ['star', ''] }[r.r] || ['flat', ''];
+  return h('div', { class: 'monlift' }, h('span', { class: 'grow' }, r.n, h('div', { class: 'small muted' }, deNum(v[5]) + ' kg e1RM')),
+    svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'monsp', 'aria-hidden': 'true' }, svg('polyline', { points: v.map((q, i) => q == null ? '' : x(i).toFixed(1) + ',' + y(q).toFixed(1)).filter(Boolean).join(' ') }), v.map((q, i) => q == null ? null : svg('circle', { cx: x(i).toFixed(1), cy: y(q).toFixed(1), r: i === 5 ? 4 : 2, class: i === 5 ? 'on' : '' }))),
+    h('span', { class: 'mon-d ' + w[1] }, icon(w[0]), r.d == null ? 'neu' : (r.d > 0 ? '+' : r.d < 0 ? '−' : '±') + deNum(Math.abs(Math.round(r.d))) + ' %'));
+}
+function monMus(d) {
+  const top = Math.max(130, ...d.mus.map(m => Math.min(m[2], 150)));
+  return h('div', { class: 'monmus' }, d.mus.map(([, l, p]) => h('div', { class: 'volrow', role: 'img', 'aria-label': l + ' ' + p + ' Prozent des Ziels' }, h('span', { class: 'vol-l' }, l), h('span', { class: 'vol-bar' }, pbar('vol-fill' + (p >= 100 ? ' ok' : p < 75 ? ' low' : ' near'), Math.min(p, top) / top * 100), pbar('mon-goal', 0, 100 / top * 100)), h('span', { class: 'vol-v' }, p + ' %'))));
+}
+function monEnd(d) {
+  const W = 340, H = 104, B = 16, T = 8, n = d.wk.length, cw = W / Math.max(4, n), top = Math.max(3.6, ...d.wk.map(w => w.run + w.ride)), y = (v) => H - B - v / top * (H - B - T);
+  return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'allsvg', role: 'img', 'aria-label': 'Ausdauerstunden je Woche gegen den Sockel von 3 Stunden' }, svg('line', { x1: 0, x2: W, y1: y(3), y2: y(3), class: 'base' }), svg('text', { x: 0, y: y(3) - 4, class: 'ax' }, '3 h'),
+    d.wk.map((w, i) => { const cx = (i + 0.5) * cw, bw = 26, r = w.run, b = w.ride; return svg('g', { class: w.full ? '' : 'off' }, b ? svg('rect', { x: cx - bw / 2, y: y(b), width: bw, height: Math.max(1, H - B - y(b)), rx: Math.min(4, (H - B - y(b)) / 2), class: 'b-ride' }) : null, r ? svg('rect', { x: cx - bw / 2, y: y(b + r) - (b ? 1.5 : 0), width: bw, height: Math.max(1, y(b) - y(b + r)), rx: Math.min(4, (y(b) - y(b + r)) / 2), class: 'b-run' }) : null, svg('text', { x: cx, y: H - 3, class: 'ax mid' }, 'KW ' + Number(w.w.slice(-2)))); }));
+}
+function monRun(k, d) {               // längster Lauf je Monat, dahinter die nächste Etappe als leerer Balken
+  const v = d.run.v, nx = d.run.next, W = 340, H = 108, B = 16, T = 16, n = nx ? 7 : 6, cw = W / n, top = Math.max(...v, nx ? nx[1] : 0, 1), y = (q) => H - B - q / top * (H - B - T), m0 = Number(k.slice(5)) - 6, bar = (i, q, cls, l, t) => [q ? svg('rect', { x: ((i + 0.5) * cw - 14).toFixed(1), y: y(q).toFixed(1), width: 28, height: (H - B - y(q)).toFixed(1), rx: 5, class: cls }) : null, svg('text', { x: (i + 0.5) * cw, y: H - 3, class: 'ax mid' + (cls === 'b-run' ? ' on' : '') }, l), q ? svg('text', { x: (i + 0.5) * cw, y: y(q) - 4, class: 'ax mid' + (cls === 'b-run dim' ? '' : ' on') }, t) : null];
+  return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'allsvg monrun', role: 'img', 'aria-label': 'Längster Lauf je Monat' + (nx ? ', nächste Etappe ' + nx[0] : '') }, v.map((q, i) => bar(i, q, i === 5 ? 'b-run' : 'b-run dim', MONS[(m0 + i + 12) % 12], deNum(q))), nx ? bar(6, nx[1], 'b-next', shortDate(nx[2]), nx[0]) : null);
+}
+function progMon() {
+  const all = monAll(), k = all.includes(monKey) ? monKey : all[all.length - 1]; if (!k) { prog.lvl = 'hub'; return progHub(); }
+  const d = appdata.mon[k], c = monCount(k, d), nx = monthName(Number(k.slice(5)) % 12 + 1), nk = addDays(k + '-28', 7).slice(0, 7), i = all.indexOf(k), go = (j) => () => { monKey = all[j]; render(); window.scrollTo(0, 0); };
+  const med = (d.med || []).map(m => { const p = allPaths().find(q => q.id === m.p), s = p && p.ms.find(q => q.l === m.m); return p && s ? h('button', { class: 'monmed', 'aria-label': 'Medaille ' + medalName(p) + ' ' + s.l, onclick: () => medalSheet(p, s) }, medalPic(p, s, 64), h('span', { class: 'small muted' }, s.l)) : null; }).filter(Boolean);
+  const steps = (d.next || []).map(x => { try { return stepRow(x, nk + '-01', today().slice(0, 7) >= nk ? today() : nk + '-00'); } catch (e) { return null; } }).filter(Boolean), sl = d.sl, diff = (a, b, u, min) => { const q = Math.round(a - b); return Math.abs(q) >= min ? h('span', { class: 'small muted' }, (q > 0 ? '+' : '−') + Math.abs(q) + u) : null; };
+  return h('div', { class: 'page' }, h('div', { class: 'row', 'data-vt': 'mon' }, iconBtn('left', 'Zurück', closeMon, 'bare'), h('h1', { class: 'exname grow' }, monTitle(k)),
+      i > 0 ? h('button', { class: 'pill monsw', onclick: go(i - 1) }, icon('left'), monTitle(all[i - 1])) : null, i < all.length - 1 ? h('button', { class: 'pill monsw', onclick: go(i + 1) }, monTitle(all[i + 1]), icon('right')) : null),
+    d.final ? null : h('div', { class: 'metas' }, chip('clock', 'Zwischenstand, ' + shortDate(d.asof))),
+    d.note ? h('div', { class: 'insnote' }, h('div', { class: 'kicker' }, 'Chad'), mdBlocks(d.note)) : null,
+    h('section', { class: 'allcard' }, monMap(k, d), h('div', { class: 'hmleg' }, [['str', 'Kraft', c.strength], ['run', 'Lauf', c.run], ['ride', 'Rad', c.ride]].map(([x, l, n]) => h('span', {}, h('i', { class: x }), l, h('strong', {}, String(n)))), (d.away || []).length ? h('span', {}, h('i', { class: 'away' }), 'weg') : null)),
+    (d.hi || []).length || med.length ? h('section', { class: 'allcard' }, h('h2', {}, 'Highlights'), (d.hi || []).map(x => h('div', { class: 'monhi' }, h('span', { class: 'hl-ic sm ' + (x.c === 'run' ? 'run' : '') }, icon(x.ic)), h('span', { class: 'grow' }, x.t, h('div', { class: 'small muted' }, x.s)), h('strong', {}, x.v))), med.length ? h('div', { class: 'monmeds' }, med) : null) : null,
+    allCard('War der Plan realistisch?', ['Je Woche eine Säule, jedes Kästchen eine Krafteinheit. Umrandet: geplant, aber nicht gemacht.', 'Blass: Wochen mit mindestens drei Tagen weg, krank oder reduziert, und Wochen ohne festen Plan. Sie zählen nicht mit.'], monWeeks(d), monDo(d.wkt)),
+    (d.lift || []).length ? allCard('Bist du stärker geworden?', ['Bestes e1RM des Monats in den Übungen, für die du ein Ziel hast. Die Linie zeigt sechs Monate, die Zahl den Vergleich mit dem Vormonat.', 'Klar stärker oder schwächer heißt: mindestens 4 %. Selbst ein echter Maximalkrafttest streut in Studien um rund 4 %.'], d.lift.map(monLift), monDo(d.liftt)) : null,
+    (d.mus || []).length ? allCard('Welcher Muskel kam zu kurz?', ['Harte Sätze je voller Woche gegen die untere Grenze deines Ziels, der Strich steht bei 100 %. Nebenmuskeln zählen halb.', 'Gelb: unter 75 %. Bei den Beinen kommt die Last durch Rad und Lauf dazu, sie steckt hier nicht drin.'], monMus(d), monDo(d.must)) : null,
+    allCard('Reicht die Ausdauer?', ['Stunden Lauf und Rad je Woche. Die Linie bei 3 h ist dein Sockel. Blasse Wochen zählen im Schnitt nicht mit.'], monEnd(d), h('div', { class: 'hmleg' }, h('span', {}, h('i', { class: 'run' }), 'Lauf'), h('span', {}, h('i', { class: 'ride' }), 'Rad')), monDo(d.endt)),
+    d.run ? allCard('Wie weit trägt der lange Lauf?', ['Längster Lauf je Monat, rechts die nächste Etappe zum Halbmarathon. Jeder lange Lauf darf höchstens 10 % länger sein als der längste der letzten 30 Tage.', 'Tempo bei gleichem Puls: Vergleich der letzten sechs Wochen mit den sechs davor.'], monRun(k, d), d.run.form ? h('div', { class: 'insline' }, h('span', {}, 'Tempo bei gleichem Puls'), h('strong', {}, { up: 'schneller', down: 'langsamer', same: 'unverändert' }[d.run.form])) : null, monDo(d.run.t)) : null,
+    sl ? h('section', { class: 'allcard' }, h('div', { class: 'row spread' }, h('h2', {}, 'Schlaf'), h('button', { class: 'link', onclick: openIns }, 'Insights', icon('right'))), h('div', { class: 'monsl' }, [[hm(sl.h * 60) + ' h', 'im Schnitt', sl.was && diff(sl.h * 60, sl.was.h * 60, '′', 10)], ['± ' + sl.sd, 'min Einschlafen', sl.was && diff(sl.sd, sl.was.sd, '', 10)], [String(sl.low), 'unter 6 h', sl.was && diff(sl.low, sl.was.low, '', 1)]].map(([v, l, x]) => h('div', {}, h('strong', {}, v), x, h('span', { class: 'small muted' }, l)))), monDo(sl.t)) : null,
+    steps.length || d.goal ? h('section', { class: 'allcard' }, h('h2', {}, 'Im ' + nx), d.goal ? h('div', { class: 'monsl' }, [['strength', d.goal[0], 'Krafteinheiten'], ['run', d.goal[1], 'Läufe'], ['ride', d.goal[2], 'Radeinheiten']].filter(x => x[1]).map(([s, v, l]) => h('div', {}, h('strong', { class: 'c-' + s }, String(v)), h('span', { class: 'small muted' }, l)))) : null, steps.length ? h('div', { class: 'gsteps' }, steps) : null) : null);
+}
 // ---------- Insights ----------
 /* Schlaf, Erholung, Belastung und was bei John wirkt. Alle Werte und Urteile rechnet das Repo (scripts/insights.py, `ins` in
    data/app.json); die App zeichnet nur. Aufgenommen ist, was eine Entscheidung ändert, keine Noten (John 25.12.). */
@@ -4626,7 +4706,7 @@ function progIns() {
     n.bed ? allCard('Einschlafzeit', ['Jeder Punkt ist eine Nacht. Je später du einschläfst, desto kürzer schläfst du: Aufgestanden wird trotzdem.', 'Puls und HRV: Veränderung je Stunde, die du später einschläfst. Das ist ein Zusammenhang, kein Beweis. An späten Abenden kommt oft anderes dazu, etwa Alkohol.', 'Gerechnet aus ' + n.bed.n + ' Nächten mit Einschlafen bis 3 Uhr.'], insBed(n)) : null,
     n.eff && n.eff.length ? allCard('Was bei dir wirkt', ['Der Punkt zeigt den Unterschied, der Strich, wo er wahrscheinlich liegt. Berührt der Strich die Mittellinie, ist der Unterschied nicht sicher. Rechts heißt höherer Puls oder mehr Kraft.', 'Verglichen werden Nächte nach dem Training mit Nächten nach freien Tagen, beim späten Training mit früherem Training. Jede Nacht zählt gegen die Wochen ringsum.', 'Ein höherer Puls nach langen Einheiten ist normal, keine Warnung. Er zeigt, dass der nächste Tag locker sein sollte. Ein Urteil gibt es erst ab zehn Fällen.'], insEff(n)) : null);
 }
-function viewExercises() { return prog.lvl === 'ins' ? progIns() : prog.lvl === 'all' ? progAll() : prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
+function viewExercises() { return prog.lvl === 'mon' ? progMon() : prog.lvl === 'ins' ? progIns() : prog.lvl === 'all' ? progAll() : prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
 /* Bestwerte einer Übung aus allen Arbeitssätzen: schwerster Satz, bester Satz und beste Einheit nach Volumen, je Wiederholungszahl. */
 function exRecords(name) {
   const hst = exHistory(name), rep = Array(13).fill(null); let top = null, set = null, reps = null, day = null, e = null;

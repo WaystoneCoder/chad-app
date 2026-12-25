@@ -1142,3 +1142,19 @@ html[data-motion="on"] .tm-done { stroke-dasharray: 1; animation: tmdraw 1.3s .2
 .whisk { width: 112px; height: 26px; flex: none; color: var(--muted); } .whisk.schlechter { color: var(--warn); } .whisk.besser { color: var(--accent); }
 .whisk .zero { stroke: var(--faint); stroke-width: 1; } .whisk .rng { stroke: currentColor; stroke-width: 4; stroke-linecap: round; opacity: .4; } .whisk .dot { fill: currentColor; }
 .insnote { background: var(--card); border-radius: 26px; padding: 14px 18px 12px; margin: 14px 0 16px; } .insnote p { margin: 6px 0; font-size: 15px; line-height: 1.45; }
+
+/* ---------- Monatsrückblick ---------- */
+.monmini { width: 58px; height: auto; flex: none; } .recap.moncard .monmini { width: 54px; } .mon-t { display: block; font-size: 18px; letter-spacing: -0.01em; }
+.monmap .md { fill: var(--card2); } .monmap .md.away { fill: none; stroke: #56606a; stroke-width: 1; } .md-n { font-size: 10px; text-anchor: middle; fill: var(--muted); font-variant-numeric: tabular-nums; } .md-n.on { fill: var(--accent-ink); font-weight: 700; }
+.pill.monsw { width: auto; height: 36px; padding: 0 12px; font-size: 13px; margin: 0; } .pill.monsw .ic { width: 14px; height: 14px; }
+.mondo { display: flex; gap: 10px; align-items: flex-start; margin: 14px -16px -16px; padding: 13px 16px 14px; background: rgba(25, 224, 163, .08); font-size: 14.5px; line-height: 1.4; } .mondo .ic { width: 18px; height: 18px; flex: none; margin-top: 1px; color: var(--accent); }
+.monhi { display: flex; align-items: center; gap: 12px; min-height: 52px; } .monhi + .monhi { border-top: 1px solid var(--line); } .monhi strong { font-size: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; } .hl-ic.run { background: rgba(255, 157, 77, .16); color: var(--run); }
+.monmeds { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; } .monmed { display: flex; flex-direction: column; align-items: center; gap: 4px; background: none; padding: 0; }
+.monwk { display: flex; gap: 10px; margin-top: 12px; } .mw { flex: 1; text-align: center; font-size: 12px; color: var(--muted); } .mw.off { opacity: .4; } .mw-c { display: flex; flex-direction: column-reverse; gap: 4px; margin-bottom: 6px; }
+.mw-c i { height: 16px; border-radius: 5px; background: transparent; } .mw-c i.on { background: var(--accent); } .mw-c i.plan { border: 1.5px dashed var(--faint); }
+.monlift { display: flex; align-items: center; gap: 10px; min-height: 54px; } .monlift + .monlift { border-top: 1px solid var(--line); } .monsp { width: 92px; height: 34px; flex: none; } .monsp polyline { fill: none; stroke: var(--faint); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; } .monsp circle { fill: var(--faint); } .monsp circle.on { fill: var(--accent); }
+.mon-d { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; width: 68px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; } .mon-d .ic { width: 15px; height: 15px; } .mon-d.ok { color: var(--accent); } .mon-d.warnt { color: var(--warn); }
+.monmus { margin-top: 8px; } .monmus .volrow { grid-template-columns: 92px 1fr 46px; } .vol-fill.near { background: #14845f; } .mon-goal { position: absolute; top: -4px; bottom: -4px; min-width: 2px; background: var(--text); border-radius: 1px; }
+.allsvg g.off { opacity: .35; } .monrun .b-run.dim { opacity: .4; } .monrun .b-next { fill: none; stroke: var(--run); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.monsl { display: flex; gap: 10px; margin: 12px 0 4px; } .monsl > div { flex: 1; } .monsl strong { font-size: 21px; letter-spacing: -0.02em; white-space: nowrap; margin-right: 5px; font-variant-numeric: tabular-nums; } .monsl > div > span:last-child { display: block; } .c-strength { color: var(--accent); } .c-run { color: var(--run); } .c-ride { color: var(--ride); }
+.allcard .gsteps { margin-top: 10px; }
