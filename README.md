@@ -6,8 +6,10 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.37.3 (Phase 6, Stufe 1):
+Version 0.38.0 (Phase 6, Stufe 1):
 
+- Nachtwerte von der Uhr: Der Check-in übernimmt die Schlafdauer der letzten Nacht (änderbar). Eine Karte auf der Startseite erscheint nur, wenn drei Nächte hintereinander deutlich neben der eigenen Basis lagen (Puls im Schlaf höher und HRV niedriger); sie fragt „Wie geht es dir?“ und führt zu „Heute leichter“ oder „Krank“. Regel und Werte rechnet das Daten-Repo (`scripts/night_check.py`, `night` in `data/app.json`)
+- Beim Öffnen stößt die App den Abruf im Daten-Repo an (`repository_dispatch`, `refresh`): morgens, solange die letzte Nacht fehlt, sonst höchstens alle drei Stunden. Neue Läufe und Fahrten von Garmin kommen damit auch dann an, wenn GitHub den Zeitplan auslässt
 - Pause läuft weiter, wenn man einen offenen Satz antippt: Der Satz geht nur auf, die Restzeit steht oben und führt zurück zum Ring. Erst wer den Satz abhakt, beginnt eine neue Pause. Eingaben während der Pause gelten als Vorbereitung und verkürzen die nächste Pause nicht. Eine Zahl, die man gerade eintippt, bleibt stehen, auch wenn die Pause abläuft oder die Wiederholungszahl erscheint
 - Vibration abschaltbar (Einstellungen, unter dem Ton): gilt für Pausenende, Halteübungen, Abschluss und Medaillen, auch in der Android-Hülle; ohne die Hülle kommt die Mitteilung am Pausenende dann still
 - Vorbereitet für die Android-Hülle (`android/`): Läuft die App darin, stellt die Hülle den Wecker für die Pause und macht Ton, Vibration und Mitteilung; „Weiter“ in der Mitteilung beendet die Pause. Bleibt die Hülle stumm, klingelt die App selbst. Im Browser ändert sich nichts

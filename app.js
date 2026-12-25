@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.37.3';
+const APP_VERSION = '0.38.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
 const SPORT = { strength: ['dumbbell', 'Kraft'], run: ['run', 'Lauf'], ride: ['bike', 'Rad'], other: ['pulse', 'Aktivität'] };
 const GROUPS = { chest: 'Brust', back: 'Rücken', shoulders: 'Schultern', arms: 'Arme', legs: 'Beine', calves: 'Waden', core: 'Core', other: 'Sonstiges' };
@@ -389,8 +389,19 @@ async function refresh(force, loud) {     // Plan und Verlauf nachziehen, ohne e
   if ((refreshing && Date.now() - refreshing < 60000) || !cfg || navigator.onLine === false) return;
   if (!force && !planStale() && cockpit && Date.now() - Date.parse(cockpit.fetchedAt) < 5 * 60000) return;
   refreshing = Date.now();
-  try { await fetchData(); if (loud) toast('Aktualisiert'); if (['home', 'calendar', 'exercises', 'preview', 'done'].includes(view) && document.getElementById('sheet').hidden) render(); }
+  try { await fetchData(); if (loud) toast('Aktualisiert'); if ((['home', 'calendar', 'exercises', 'preview', 'done'].includes(view) || (view === 'checkin' && ci && ci.auto && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName))) && document.getElementById('sheet').hidden) render(); }
   catch (e) { if (loud) toast('Aktualisieren fehlgeschlagen: ' + (e.name === 'AbortError' ? 'keine Antwort' : e.message)); } finally { refreshing = 0; }
+}
+/* Die Action im Daten-Repo holt Läufe und Nachtwerte von Garmin. Ihr Zeitplan fällt bei GitHub oft aus, deshalb stößt die App
+   sie beim Öffnen an: morgens, solange die letzte Nacht fehlt (alle 45 Minuten), sonst wenn der letzte Anstoß drei Stunden her ist. */
+async function nudge() {
+  if (!cfg || !appdata || navigator.onLine === false) return;
+  const d = today(), hr = new Date().getHours(), n = store.get(LS.nudge, {}), cnt = n.d === d ? n.n : 0, miss = !!appdata.night && appdata.night.d < d && hr >= 5 && hr < 14;
+  if (cnt >= 8 || Date.now() - (n.t || 0) < (miss ? 45 : 180) * 60000) return;
+  store.set(LS.nudge, { d, t: Date.now(), n: cnt + 1 });
+  try { const res = await gh('/dispatches', { method: 'POST', body: JSON.stringify({ event_type: 'refresh' }) }); if (!res.ok) return; } catch (e) { return; }
+  setTimeout(() => refresh(true), 45000);                       // ein Lauf dauert rund 20 Sekunden
+  if (miss) setTimeout(() => { if (appdata.night.d < d) refresh(true); }, 120000);
 }
 async function removeFile(path) {
   const cur = await gh('/contents/' + encPath(path));
@@ -1057,7 +1068,7 @@ function viewHome() {
         : h('button', { class: 'link back hsub', 'aria-label': 'Zurück zu heute', onclick: () => { const d = homeSel(), back = d && d > today() ? 'r' : 'l'; homeOff = 0; homeDay = null; daySlide = d ? back : ''; vt(render, null); } }, icon('undo'), 'Heute')), h('div', { class: 'row' }, onToday ? serieChip() : null, syncDot())),
     weekStrip(wk, sel)];
   const top = kids.splice(0);
-  if (onToday) kids.push(fitCard(), backCard(wk));
+  if (onToday) kids.push(fitCard(), nightCard(), backCard(wk));
   if (homeOff < 0 && !homeDay) kids.push(recapCard(wk));
   if (sel) kids.push(dayBlocks(sel, wk, false));
   else {                           // andere Woche ohne gewählten Tag: alle Tage untereinander
@@ -2859,6 +2870,28 @@ function fitCard() {              // Startseite: steht oben, solange eine Krankm
   return h('button', { class: 'recap fitcard', 'aria-label': over ? 'Wieder fit?' : 'Krankmeldung ansehen', onclick: () => sickSheet(m) }, h('span', { class: 'badge-ic sm' }, icon('thermo')),
     h('div', { class: 'grow' }, h('strong', {}, over ? 'Wieder fit?' : 'Gute Besserung'), h('div', { class: 'small muted' }, over ? 'Krank gemeldet bis ' + weekday(m.until) + ' ' + shortDate(m.until) : 'Krank bis ' + weekday(m.until) + ' ' + shortDate(m.until) + (n ? ' · ' + fitWord(n) + ' abgesagt' : ''))), icon('right', 'faint'));
 }
+/* Nachtwerte (scripts/night_check.py im Daten-Repo): Die App bekommt nur die letzte Nacht und meldet sich nur, wenn drei Nächte
+   hintereinander deutlich neben Johns Basis lagen. Dann fragt sie nach dem Befinden; die Nächte allein ändern keinen Plan. */
+function nightSleep() { const n = appdata && appdata.night; return n && n.d === today() && n.h ? Math.round(n.h * 2) / 2 : null; }
+function nightFlag() {
+  const n = appdata && appdata.night; if (!n || !n.flag || dayDiff(n.d, today()) > 1 || fitSick() || fitTired()) return null;
+  const ok = store.get(LS.nightok, null); return ok && dayDiff(ok, today()) < 4 ? null : n.flag;
+}
+function nightCard() {
+  const f = nightFlag(); if (!f) return null;
+  return h('button', { class: 'recap fitcard nightcard', 'aria-label': 'Drei Nächte auffällig, wie geht es dir?', onclick: () => nightSheet(f) }, h('span', { class: 'badge-ic sm' }, icon('moon')),
+    h('div', { class: 'grow' }, h('strong', {}, 'Wie geht es dir?'), h('div', { class: 'small muted' }, 'Drei Nächte mit höherem Puls und niedrigerer HRV')), icon('right', 'faint'));
+}
+function nightSheet(f) {
+  const done = () => store.set(LS.nightok, today()), val = (ic, cls, v, unit, l) => h('div', { class: 'tcard ' + cls }, h('span', { class: 'tc-ic' }, icon(ic)), h('div', { class: 'tc-v' }, String(v[0]), h('span', { class: 'tc-u' }, unit)), h('div', { class: 'tc-max calm' }, l + ' · sonst ' + v[1]));
+  const row = (ic, label, sub, fn) => h('button', { class: 'checkrow fitrow', 'aria-label': label, onclick: fn }, h('span', { class: 'badge-ic sm' }, icon(ic)), h('span', { class: 'grow' }, h('strong', {}, label), h('div', { class: 'small muted' }, sub)), icon('right', 'faint'));
+  sheet('Wie geht es dir?', h('div', { class: 'tcards n2' }, val('heart', 'hr', f.hr, 'bpm', 'Puls'), val('pulse', 'other', f.hrv, 'ms', 'HRV')),
+    h('div', { class: 'checks' },
+      row('check', 'Gut', 'Alles bleibt wie geplant', () => { done(); closeSheet(); render(); toast('Alles klar'); }),
+      row('moon', 'Müde', 'Heute leichter, Lasten bleiben', () => { done(); tiredStart(); }),
+      row('thermo', 'Krank', 'Einheiten absagen, bis du wieder fit bist', () => sickPick())),
+    h('div', { class: 'fact soft' }, icon('info'), h('span', {}, 'Schnitt der letzten drei Nächte im Schlaf, sehr kurze zählen nicht. Häufige Gründe: Infekt, Alkohol, viel Training, Hitze.')));
+}
 /* Erste Krafteinheit nach einer Krankheit: zwei Sätze je Übung, wenn Chad den Plan seitdem noch nicht angepasst hat. */
 function fitFirstBack(plan) {
   const m = fitComeback(); if (!m || !plan) return false;
@@ -2873,16 +2906,17 @@ let ci = null;
 function viewCheckin() {
   if (!ci) { const t = todayCheckin();          // heute schon gesendet: die Werte stehen wieder da und lassen sich ändern
     ci = t ? { energy: t.energy, sleep_h: t.sleep_h != null ? t.sleep_h : 7.5, soreness: t.soreness, pain: Object.assign({}, t.pain), weight_kg: t.weight_kg != null ? t.weight_kg : null, note: t.note || '', sent: true }
-      : { energy: null, sleep_h: 7.5, soreness: null, pain: {}, weight_kg: null, note: '' }; }
+      : { energy: null, sleep_h: 7.5, soreness: null, pain: {}, weight_kg: null, note: '', auto: true }; }
+  const ns = ci.auto ? nightSleep() : null; if (ns != null) ci.sleep_h = ns;      // Schlaf von der Uhr, bis John ihn selbst ändert
   const asks = askMorning(ci.pain), c = ci, note = h('textarea', { id: 'cnote', placeholder: 'Notiz', 'aria-label': 'Notiz' }); note.value = c.note;
   note.addEventListener('change', () => { c.note = note.value.trim(); });
-  const msg = h('p', { class: 'err' }), sl = (d) => () => { c.sleep_h = Math.max(0, Math.min(14, c.sleep_h + d)); render(); };
+  const msg = h('p', { class: 'err' }), sl = (d) => () => { c.auto = false; c.sleep_h = Math.max(0, Math.min(14, c.sleep_h + d)); render(); };
   return h('div', { class: 'page narrow' },
     h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => { ci = null; show('home'); }, 'bare')),
     h('h1', {}, 'Check-in'),
     c.sent ? h('div', { class: 'metas' }, chip('check', 'Heute gesendet · änderbar')) : null,
     field('bolt', 'Energie', scale(R10, () => c.energy, v => { c.energy = v; })),
-    stepper('moon', 'Schlaf', deNum(c.sleep_h), sl(-0.5), sl(0.5), (v) => { if (v != null && v >= 0 && v <= 24) c.sleep_h = v; render(); }),
+    stepper('moon', 'Schlaf', deNum(c.sleep_h), sl(-0.5), sl(0.5), (v) => { if (v != null && v >= 0 && v <= 24 && v !== c.sleep_h) { c.auto = false; c.sleep_h = v; } render(); }, ns != null ? 'von der Uhr' : null),
     field('dumbbell', 'Muskelkater', scale(R0, () => c.soreness, v => { c.soreness = v; })),
     asks.map(({ c: x, why }) => painField(x, c, [], () => {}, why)),
     (() => { const base = () => c.weight_kg != null ? c.weight_kg : (lastWeight() || 80), kg = (d) => () => { c.weight_kg = Math.round((base() + (c.weight_kg == null ? 0 : d)) * 10) / 10; render(); };
@@ -4606,7 +4640,7 @@ function viewSettings() {
 pageSwipe();
 applyMotion(); if (mqReduce && mqReduce.addEventListener) mqReduce.addEventListener('change', applyMotion);
 window.addEventListener('online', () => flush());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { shellHello(); flush(); refresh(false); keepAwake(); if (!active || !active.rest) clearNotify(); if (view === 'session') render(); } else if (active && active.rest) { lastSec = null; tickRest(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { shellHello(); flush(); refresh(false).then(nudge); keepAwake(); if (!active || !active.rest) clearNotify(); if (view === 'session') render(); } else if (active && active.rest) { lastSec = null; tickRest(); } });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller; let reloaded = false;
@@ -4619,5 +4653,5 @@ if (active && active.hold) { if (!active.hold.wait && Date.now() - active.hold.t
 if (active && active.rest) { if (restLeft() > 0) { clearInterval(restTick); restTick = setInterval(tickRest, 250); } else active.rest = null; }
 if (window.chadShell) { window.chadShell.onmessage = shellMessage; shellHello(); }
 render();
-if (cfg) refresh(!appdata || !appdata.places);
+if (cfg) refresh(!appdata || !appdata.places).then(nudge);
 flush();

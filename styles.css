@@ -363,6 +363,8 @@ button.dayrow { cursor: pointer; }
 .tc-u { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 4px; }
 .tc-max { display: flex; align-items: center; gap: 5px; margin-top: 6px; font-size: 13px; color: var(--warn); font-variant-numeric: tabular-nums; }
 .tc-max .ic { width: 15px; height: 15px; }
+.tc-max.calm { color: var(--muted); } .checks + .fact { margin-top: 14px; }
+.recap.fitcard.nightcard .badge-ic { background: rgba(140, 160, 255, .16); color: #a9b6ff; }
 .facts { display: grid; gap: 2px; margin-top: 14px; }
 .fact { display: flex; align-items: center; gap: 12px; min-height: 36px; font-size: 15px; }
 .fact .ic { width: 20px; height: 20px; color: var(--muted); flex: none; }
