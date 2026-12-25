@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.42.0';
+const APP_VERSION = '0.42.1';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -4784,7 +4784,7 @@ function insTests() {
   const W = 200, rec = (a.rec || []).map(e => { const line = (l, c) => { const n = c[0] + c[1] + c[2]; if (!n) return null; let x = 0; return h('div', { class: 'recd' }, h('span', { class: 'small muted' }, l), svg('svg', { viewBox: '0 0 ' + W + ' 12', class: 'mixbar', role: 'img', 'aria-label': l + ': erholt ' + c[2] + ', geht so ' + c[1] + ', platt ' + c[0] },
       [[c[2], 'z1'], [c[1], 'z2'], [c[0], 'z3']].map(([v, k]) => { if (!v) return null; const w = v / n * W, r = svg('rect', { x: (x + (x ? 1 : 0)).toFixed(1), y: 0, width: Math.max(2, w - 1).toFixed(1), height: 12, rx: 4, class: k }); x += w; return r; })), h('span', { class: 'small muted' }, c[2] + '/' + n)); };
     return h('div', { class: 'recb' }, h('div', { class: 'row spread' }, h('span', {}, e.t)), line('Tag 1', e.d1), line('Tag 2', e.d2)); });
-  return allCard('Deine Tests', ['Hier landen deine Antworten aus dem Check-in, jeweils verglichen mit der Nacht danach. Alkohol fragt die App nur samstags und sonntags, die anderen Tests von Dienstag bis Freitag.', 'Bei der Erholung zählt, wie du dich am ersten und zweiten Tag nach Legs, langen und harten Einheiten fühlst. Daraus ergibt sich, wie viel Abstand du brauchst.', 'Alles Zusammenhänge bei dir, kein Beweis.'],
+  return allCard('Deine Tests', ['Hier landen deine Antworten aus dem Check-in, jeweils verglichen mit der Nacht danach. Gefragt wird von Dienstag bis Freitag, wenn sonst nichts ansteht.', 'Bei der Erholung zählt, wie du dich am ersten und zweiten Tag nach Legs, langen und harten Einheiten fühlst. Daraus ergibt sich, wie viel Abstand du brauchst.', 'Alles Zusammenhänge bei dir, kein Beweis.'],
     tests, rec.length ? [h('div', { class: 'kicker sep' }, 'Erholt nach harten Einheiten'), rec, h('div', { class: 'hmleg' }, [['z1', 'erholt'], ['z2', 'geht so'], ['z3', 'platt']].map(([k, l]) => h('span', {}, h('i', { class: k }), l)))] : null);
 }
 function insEff(n) {
