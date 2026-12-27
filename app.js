@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.42.1';
+const APP_VERSION = '0.43.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -270,9 +270,9 @@ function calRange() { const first = (allDates()[0] || today()).slice(0, 7), x = 
 function calShift(d) { const [y, m] = (calYM || today().slice(0, 7)).split('-').map(Number), x = new Date(y, m - 1 + d, 1); calYM = x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); calSlide = d > 0 ? 'l' : 'r'; render(); }
 function canMonth(d) { const [lo, hi] = calRange(), cur = calYM || today().slice(0, 7); return d > 0 ? cur < hi : cur > lo; }
 function pageSwipe() {
-  const on = () => view === 'home' || view === 'year' || view === 'calendar' || (view === 'session' && !!active);
-  const can = (d) => view === 'year' ? yearCan(d) : view === 'home' ? canDay(d) : view === 'calendar' ? (monKey ? monCan(d) : canMonth(d)) : view === 'session' && active ? (d > 0 ? active.step < steps().length - 1 : active.step > 0) : false;
-  const step = (d) => { if (view === 'year') yearGo(d); else if (view === 'home') dayStep(d); else if (view === 'calendar') { if (monKey) monGo(d); else calShift(d); } else if (view === 'session' && active) { slideDir = d > 0 ? 'l' : 'r'; go(active.step + d); } };
+  const on = () => view === 'home' || view === 'year' || view === 'calendar' || view === 'day' || (view === 'session' && !!active);
+  const can = (d) => view === 'year' ? yearCan(d) : view === 'home' ? canDay(d) : view === 'day' ? dayCan(d) : view === 'calendar' ? (monKey ? monCan(d) : canMonth(d)) : view === 'session' && active ? (d > 0 ? active.step < steps().length - 1 : active.step > 0) : false;
+  const step = (d) => { if (view === 'year') yearGo(d); else if (view === 'home') dayStep(d); else if (view === 'day') dayGo(d); else if (view === 'calendar') { if (monKey) monGo(d); else calShift(d); } else if (view === 'session' && active) { slideDir = d > 0 ? 'l' : 'r'; go(active.step + d); } };
   swipeX(document, (ev) => {
     const t = ev.target;
     if (!on() || !document.getElementById('sheet').hidden) return null;
@@ -392,7 +392,7 @@ async function refresh(force, loud) {     // Plan und Verlauf nachziehen, ohne e
   if ((refreshing && Date.now() - refreshing < 60000) || !cfg || navigator.onLine === false) return;
   if (!force && !planStale() && cockpit && Date.now() - Date.parse(cockpit.fetchedAt) < 5 * 60000) return;
   refreshing = Date.now();
-  try { await fetchData(); if (loud) toast('Aktualisiert'); if ((['home', 'calendar', 'exercises', 'preview', 'done'].includes(view) || (view === 'checkin' && ci && ci.auto && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName))) && document.getElementById('sheet').hidden) render(); }
+  try { await fetchData(); if (loud) toast('Aktualisiert'); if ((['home', 'calendar', 'day', 'exercises', 'preview', 'done'].includes(view) || (view === 'checkin' && ci && ci.auto && !/^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName))) && document.getElementById('sheet').hidden) render(); }
   catch (e) { if (loud) toast('Aktualisieren fehlgeschlagen: ' + (e.name === 'AbortError' ? 'keine Antwort' : e.message)); } finally { refreshing = 0; }
 }
 /* Die Action im Daten-Repo holt Läufe und Nachtwerte von Garmin. Ihr Zeitplan fällt bei GitHub oft aus, deshalb stößt die App
@@ -877,7 +877,7 @@ async function keepAwake() {
 // ---------- Rahmen ----------
 const TABS = [['home', 'home', 'Heute'], ['calendar', 'calendar', 'Kalender'], ['exercises', 'chart', 'Fortschritt'], ['settings', 'sliders', 'Einstellungen']];
 function tabbar() {
-  const cur = view === 'exercise' ? (backTo === 'calendar' ? 'calendar' : backTo === 'preview' || backTo === 'done' ? 'home' : 'exercises') : view === 'preview' ? 'home' : view;
+  const cur = view === 'exercise' ? (backTo === 'calendar' ? 'calendar' : backTo === 'preview' || backTo === 'done' ? 'home' : 'exercises') : view === 'preview' ? 'home' : view === 'day' ? dayFrom : view;
   return h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(([v, ic, label]) =>
     h('button', { class: 'tab' + (cur === v ? ' on' : ''), 'aria-label': label, 'aria-current': cur === v ? 'page' : null, onclick: () => tabTap(v) }, cur === v ? h('i', { class: 'tabpill' }) : null, icon(ic))));
 }
@@ -887,7 +887,7 @@ function tabTap(v) {
   const root = view === v && (v === 'home' ? !homeOff && (!homeDay || homeDay === today()) : v === 'calendar' ? !monKey && (!calYM || calYM === today().slice(0, 7)) : v === 'exercises' ? prog.lvl === 'hub' : true);
   if (root && window.scrollY > 4) { window.scrollTo({ top: 0, behavior: motionOn() ? 'smooth' : 'auto' }); return; }
   if (v === 'home') { homeOff = 0; homeDay = null; }
-  monKey = null; monFrom = 'calendar';
+  monKey = null; monFrom = 'calendar'; dayKey = null; dayFrom = 'home'; insFrom = null;
   if (v === 'calendar') calYM = null;
   if (v === 'exercises') { prog = { lvl: 'hub', g: '', sport: prog.sport, goal: '' }; exQuery = ''; medalMore = false; }
   show(v, null);
@@ -905,7 +905,8 @@ function render() {
   shellAwake(); shellSync();
   const ctx = [view, prog.lvl, prog.g, prog.sport, prog.goal, prog.gear, exName, homeOff].join('|'); if (ctx !== fxCtx) { fxCtx = ctx; seenFx.clear(); }
   if (view === 'year' && !yearDoc()) view = 'home';
-  const views = { year: viewYear, home: viewHome, preview: viewPreview, session: viewSession, finish: viewFinish, cheer: viewCheer, done: viewDone, checkin: viewCheckin, calendar: viewCalendar, exercises: viewExercises, exercise: viewExercise, settings: viewSettings, connect: viewConnect };
+  if (view === 'day' && (!dayKey || !dayKeys().concat(today()).includes(dayKey))) view = 'home';
+  const views = { year: viewYear, home: viewHome, preview: viewPreview, session: viewSession, finish: viewFinish, cheer: viewCheer, done: viewDone, checkin: viewCheckin, calendar: viewCalendar, day: viewDay, exercises: viewExercises, exercise: viewExercise, settings: viewSettings, connect: viewConnect };
   root.replaceChildren((views[view] || viewHome)());
   if (view === 'session') foot.replaceChildren(sessionNav());
   else if (view === 'preview') foot.replaceChildren(previewNav());
@@ -1072,7 +1073,7 @@ function viewHome() {
         : h('button', { class: 'link back hsub', 'aria-label': 'Zurück zu heute', onclick: () => { const d = homeSel(), back = d && d > today() ? 'r' : 'l'; homeOff = 0; homeDay = null; daySlide = d ? back : ''; vt(render, null); } }, icon('undo'), 'Heute')), h('div', { class: 'row' }, onToday ? serieChip() : null, syncDot())),
     weekStrip(wk, sel)];
   const top = kids.splice(0);
-  if (onToday) kids.push(fitCard(), nightCard(), backCard(wk));
+  if (onToday) kids.push(fitCard(), nightCard(), dayCard(), backCard(wk));
   if (homeOff < 0 && !homeDay) kids.push(recapCard(wk));
   if (sel) kids.push(dayBlocks(sel, wk, false));
   else {                           // andere Woche ohne gewählten Tag: alle Tage untereinander
@@ -2979,28 +2980,91 @@ function viewCheckin() {
       if (miss && !c.skipOk) { c.skipOk = true; msg.textContent = compLabel(miss.c.id) + ' fehlt noch (0 = nichts). Nochmal tippen sendet ohne.'; return; }
       const out = { schema: 'chad.checkin/1', date: today(), energy: c.energy, sleep_h: c.sleep_h, soreness: c.soreness, pain: c.pain, note: note.value.trim() }, said = askOut(c.ask, qs).concat(c.ask.night && c.ask.night.length ? [{ q: 'night', v: c.ask.night.join('+'), ref: '' }] : []);
       if (c.weight_kg != null) out.weight_kg = c.weight_kg; if (c.own) out.sleep_own = true; if (said.length) out.ask = said;
-      saveCheckin(out); ci = null; view = 'home'; render(); ciSheet(out); flush();
+      saveCheckin(out); ci = null; openDay(today(), 'home'); flush();
     } }, icon('check'), c.sent ? 'Aktualisieren' : null));
 }
-/* Ergebnis nach dem Senden: was das für heute heißt, und erst jetzt die Nacht gegen den eigenen Bereich. */
-function ciSheet(out) {
-  const n = appdata && appdata.night, r = (n && n.d === today() && n.r) || null, its = fitOpen(today(), today()), rd = readyOf(out), rec = (out.ask || []).find(a => a.q === 'rec'), sick = fitSick(), tired = fitTired();
-  const tough = its.some(x => ['legs', 'hard', 'run_long', 'ride_long'].includes(x.it.kind)), low = rd < READY_LOW, flat = !!rec && rec.v === 'flat' && tough, easy = its.length > 0 && !sick && !tired && (low || flat);
-  const later = () => { saveCheckin(out); clearTimeout(ciTimer); ciTimer = setTimeout(flush, 1500); };
-  const title = sick ? 'Gute Besserung' : tired ? 'Heute leichter' : easy ? 'Heute lieber leichter' : its.length ? 'Training wie geplant' : dayEntries(today()).length ? 'Heute schon trainiert' : 'Heute ist nichts geplant';
-  const bar = (l, k, unit, tap) => { const [v, lo, hi] = r[k], x = Math.max(0.03, Math.min(0.97, 0.5 + (v - (lo + hi) / 2) / (hi - lo) * 0.4));
-    const inner = [h('div', { class: 'row spread' }, h('span', {}, l, tap ? icon('sliders', 'faint') : null), h('strong', {}, k === 'h' ? hm(Math.round((out.sleep_own ? out.sleep_h : v) * 60)) + ' h' : Math.round(v) + ' ' + unit)),
-      svg('svg', { viewBox: '0 0 300 14', class: 'nbar' + (r.odd && k !== 'h' ? ' odd' : ''), 'aria-hidden': 'true' }, svg('rect', { x: 0, y: 4, width: 300, height: 6, rx: 3, class: 'trk' }), svg('rect', { x: 90, y: 4, width: 120, height: 6, rx: 3, class: 'usual' }), svg('circle', { cx: (x * 300).toFixed(1), cy: 7, r: 6, class: 'dot' }))];
+/* Dein Tag (John 27.12.2026): die Nacht gegen den eigenen Bereich, was dahintersteckt, und was das für heute heißt.
+   Messwerte und Funde rechnet das Repo (scripts/day_insights.py). Die Empfehlung rechnet die App, weil sie Plan und Check-in sofort kennt.
+   Heute zeigt die Seite die Werte erst nach dem Check-in (oder ab zwölf Uhr): erst fragen, wie er sich fühlt, dann messen. */
+let dayKey = null, dayFrom = 'home', dayFix = false, insFrom = null;
+function dayDoc(d) { return ((appdata && appdata.day) || {})[d] || null; }
+function dayLocked(d) { return d === today() && !todayCheckin() && new Date().getHours() < 12; }
+function dayKeys() { const k = Object.keys((appdata && appdata.day) || {}), td = today(); if (!k.includes(td) && todayCheckin()) k.push(td); return k.sort(); }
+function openDay(d, from) { dayKey = d; dayFrom = from; dayFix = false; show('day', 'day'); }
+function closeDay() { const v = dayFrom; dayKey = null; dayFrom = 'home'; show(v, 'day'); }
+function dayCan(n) { const k = dayKeys(), i = k.indexOf(dayKey) + n; return i >= 0 && i < k.length; }
+function dayGo(n) { if (!dayCan(n)) return; const k = dayKeys(); dayKey = k[k.indexOf(dayKey) + n]; dayFix = false; daySlide = n > 0 ? 'l' : 'r'; render(); window.scrollTo(0, 0); }
+function dayTone(d) { const g = (d && d.sig) || []; return g.includes('flag') || g.includes('odd') ? 'warnb' : g.includes('calm') ? '' : 'night'; }
+function nbar(v, lo, hi, odd, old) {      // Punkt: letzte Nacht, blass: die Nächte davor, Fläche: üblicher Bereich
+  const at = (q) => Math.max(0.03, Math.min(0.97, 0.5 + (q - (lo + hi) / 2) / (hi - lo) * 0.4)), x = at(v);
+  return svg('svg', { viewBox: '0 0 300 14', class: 'nbar' + (odd ? ' odd' : ''), 'aria-hidden': 'true' }, svg('rect', { x: 0, y: 4, width: 300, height: 6, rx: 3, class: 'trk' }), svg('rect', { x: 90, y: 4, width: 120, height: 6, rx: 3, class: 'usual' }), (old || []).map(q => svg('circle', { cx: (at(q) * 300).toFixed(1), cy: 7, r: 4, class: 'was' })), svg('circle', { cx: (x * 300).toFixed(1), cy: 7, r: 6, class: 'dot' }));
+}
+function nightMini(r) {           // drei kleine Balken für die Karte: Schlaf, Puls, HRV
+  const row = (k, i) => { const [v, lo, hi] = r[k], x = Math.max(0.07, Math.min(0.93, 0.5 + (v - (lo + hi) / 2) / (hi - lo) * 0.4)); return [svg('rect', { x: 0, y: 4 + i * 13, width: 46, height: 4, rx: 2, class: 'trk' }), svg('rect', { x: 13.8, y: 4 + i * 13, width: 18.4, height: 4, rx: 2, class: 'usual' }), svg('circle', { cx: (x * 46).toFixed(1), cy: 6 + i * 13, r: 4, class: 'dot' + (r.odd && k !== 'h' ? ' odd' : '') })]; };
+  return svg('svg', { viewBox: '0 0 46 38', class: 'nmini', 'aria-hidden': 'true' }, ['h', 'hr', 'hrv'].map(row));
+}
+function clk(m) { const q = ((Math.round(m) % 1440) + 1440) % 1440; return Math.floor(q / 60) + ':' + String(q % 60).padStart(2, '0'); }
+function dayBed(d) {              // bis wann einschlafen, damit der übliche Schlaf zusammenkommt
+  return d && d.bed ? 'Für deine üblichen ' + hm(Math.round((d.r.h[1] + d.r.h[2]) * 30)) + ' h Schlaf bis ' + clk(d.bed[0]) + ' Uhr einschlafen, wenn du gegen ' + clk(d.bed[1]) + ' Uhr aufstehst.' : null;
+}
+const DAY_TOUGH = ['legs', 'hard', 'run_long', 'ride_long'];
+function dayName(x) { return x.label + (x.it.km ? ', ' + deNum(x.it.km[0]) + '–' + deNum(x.it.km[1]) + ' km' : ''); }
+function dayAdvice(d, c) {        // [{ic, t, s, easy, ask}] für heute; das erste ist das Wichtigste
+  const td = today(), tm = addDays(td, 1), sig = (d && d.sig) || [], has = (...k) => k.some(x => sig.includes(x)), all = fitOpen(td, td), its = all.filter(x => !x.it.opt), opt = all.filter(x => x.it.opt), out = [];
+  const sick = fitSick(), tired = fitTired(), rec = c && (c.ask || askGiven(td)).find(a => a.q === 'rec'), tough = its.some(x => DAY_TOUGH.includes(x.it.kind)), rd = c && c.energy != null && c.soreness != null ? readyOf(c) : null;
+  const low = rd != null && rd < READY_LOW, flat = !!rec && rec.v === 'flat' && tough, short = has('short', 'debt'), high = has('odd', 'up');
+  if (sick) out.push({ ic: 'thermo', t: 'Schonen', s: 'Die Einheiten sind abgesagt, bis du wieder fit bist.' });
+  else if (tired) out.push({ ic: 'moon', t: 'Heute leichter', s: 'Letzter Satz je Übung optional, die Gewichte bleiben.' });
+  else if (its.length && (low || flat)) out.push({ ic: 'moon', t: 'Heute lieber leichter', s: low ? 'Deine Readiness ist ' + rd + '. Unter ' + READY_LOW + ' gilt sie bei dir als niedrig.' : 'Du bist noch platt, und heute steht eine harte Einheit an.', easy: true });
+  else if (its.length) {
+    const kraft = its.some(x => x.sport === 'strength'), n = its.map(dayName).join(' und ');
+    out.push({ ic: typeIcon(its[0].label, its[0].sport), t: n + ' wie geplant', s: kraft ? (has('short') ? (new Date().getHours() < 12 ? 'Wenn es passt, eher vormittags: Kurze Nächte kosteten in Studien vor allem abends Leistung.' : 'Halt dich an den Ziel-RIR, nicht an das Gewicht.') : high ? 'Eine einzelne Nacht ändert den Plan nicht. Beim Aufwärmen merkst du, ob das Gewicht heute passt.' : d ? 'Aus der Nacht spricht nichts dagegen.' : '')
+      : (high ? (its[0].sport === 'ride' ? 'Fahr' : 'Lauf') + ' nach Puls, nicht nach Tempo: Er kann heute etwas höher liegen.' : has('short') ? 'Halt es locker, der Puls gibt die Grenze vor.' : d ? 'Aus der Nacht spricht nichts dagegen.' : '') });
+  } else if (dayEntries(td).length) out.push({ ic: 'check', t: 'Training erledigt', s: '' });
+  else if (opt.length) out.push({ ic: typeIcon(opt[0].label, opt[0].sport), t: 'Optional: ' + dayName(opt[0]), s: short || high ? 'Auslassen kostet heute nichts.' : '' });
+  else out.push({ ic: 'home', t: 'Heute ist frei', s: short ? 'Passt gut: Schlaf bringt dir heute mehr als Training.' : has('long') ? 'Passt gut nach der langen Einheit gestern.' : '' });
+  const easyOut = !!out[0].easy || !!tired;
+  if (nightFlag()) out.push({ ic: 'pulse', t: 'Wie geht es dir?', s: 'Davon hängt ab, ob der Plan bleibt.', ask: true });
+  if (d && c && !sick && !easyOut && its.length + opt.length && c.energy != null && c.energy <= 4 && !high && !short) out.push({ ic: 'bolt', t: 'Dein Gefühl zählt mehr als die Uhr', s: 'Energie ' + c.energy + ' trotz unauffälliger Nacht. Wird es zäh, ist weniger in Ordnung.' });
+  const next = fitOpen(tm, tm).filter(x => !x.it.opt), hot = next.some(x => DAY_TOUGH.includes(x.it.kind)), bed = dayBed(d);
+  if (next.length && !sick) out.push({ ic: 'calendar', t: 'Morgen: ' + next.map(dayName).join(' und '), s: hot || short ? bed || '' : '' });
+  else if (short && bed) out.push({ ic: 'moon', t: 'Heute Abend', s: bed });
+  return out;
+}
+function dayCard() {
+  const td = today(), d = dayDoc(td), c = todayCheckin(), hr = new Date().getHours();
+  if (dayLocked(td)) return h('button', { class: 'recap fitcard daycard', 'aria-label': 'Check-in, danach dein Tag', onclick: () => show('checkin') }, h('span', { class: 'badge-ic sm night' }, icon('heart')), h('div', { class: 'grow' }, h('strong', {}, 'Dein Tag'), h('div', { class: 'small muted' }, 'Kurz einchecken, dann siehst du ihn')), icon('right', 'faint'));
+  if (!d && (!c || hr >= 15)) return null;
+  const ad = dayAdvice(d, c)[0], f = d && d.f[0];
+  return h('button', { class: 'recap fitcard daycard', 'data-vt': 'day', 'aria-label': 'Dein Tag: ' + (d ? d.t : ad.t), onclick: () => openDay(td, 'home') }, d ? nightMini(d.r) : h('span', { class: 'badge-ic sm night' }, icon('moon')),
+    h('div', { class: 'grow' }, h('div', { class: 'kicker' }, 'Dein Tag'), h('strong', { class: 'day-t' }, d ? d.t : ad.t), h('div', { class: 'small muted clamp2' }, f ? f[3] : d ? ad.t : 'Die Nacht kommt noch von der Uhr')), icon('right', 'faint'));
+}
+function dayRow(ic, cls, t, s, foot) { return h('div', { class: 'dayf ' + (cls || '') }, h('span', { class: 'dayf-i' }, icon(ICONS[ic] || SPORT[ic] ? ic : 'info')), h('div', { class: 'grow' }, t ? h('strong', {}, t) : null, s ? h('div', {}, s) : null, foot ? h('div', { class: 'small muted src' }, foot) : null)); }
+function viewDay() {
+  const k = dayKey, td = today(), isT = k === td, d = dayDoc(k), c = isT ? todayCheckin() : null, own = isT ? store.get(LS.cis, {})[td] : null, past = !isT ? ((appdata && appdata.daily) || {})[k] : null;
+  const sl = daySlide && motionOn() ? ' slide-' + daySlide : ''; daySlide = '';
+  const top = h('div', { class: 'row spread' }, iconBtn('left', 'Zurück', closeDay, 'bare'), h('div', { class: 'row daynav' }, h('button', { class: 'ib bare', 'aria-label': 'Tag zurück', disabled: !dayCan(-1), onclick: () => dayGo(-1) }, icon('left')),
+    h('span', { class: 'small muted' }, isT ? 'Heute' : weekday(k) + ' ' + shortDate(k)), h('button', { class: 'ib bare', 'aria-label': 'Tag vor', disabled: !dayCan(1), onclick: () => dayGo(1) }, icon('right'))));
+  if (dayLocked(k)) return h('div', { class: 'page', 'data-vt': 'day' }, top, h('div', { class: 'swipebox' + sl }, h('h1', {}, 'Dein Tag'), h('p', { class: 'muted' }, 'Erst sagst du, wie du dich fühlst, dann kommt die Uhr dazu.'), h('button', { class: 'primary', onclick: () => show('checkin') }, icon('heart'), 'Check-in')));
+  const en = c ? c.energy : past && past[0], so = c ? c.soreness : past && past[2], r = d ? d.r : null, ad = isT ? dayAdvice(d, c) : [], easy = ad.find(x => x.easy);
+  const prev = [6, 5, 4, 3, 2, 1].map(i => dayDoc(addDays(k, -i))).filter(Boolean).map(q => q.r), later = () => { saveCheckin(own); clearTimeout(ciTimer); ciTimer = setTimeout(flush, 1500); };
+  const bar = (l, key, unit, tap) => { const [v, lo, hi] = r[key], val = key === 'h' ? hm(Math.round((own && own.sleep_own ? own.sleep_h : v) * 60)) + ' h' : Math.round(v) + ' ' + unit;
+    const inner = [h('div', { class: 'row spread' }, h('span', {}, l, tap ? icon('sliders', 'faint') : null), h('strong', {}, val)), nbar(v, lo, hi, r.odd && key !== 'h', prev.map(q => q[key][0]))];
     return tap ? h('button', { class: 'nrow', 'aria-label': l + ' ändern', onclick: tap }, inner) : h('div', { class: 'nrow' }, inner); };
-  const fix = h('div', {}), fixSleep = () => { const set = (v) => { out.sleep_h = Math.max(0, Math.min(14, Math.round(v * 10) / 10)); out.sleep_own = true; later(); ciSheet(out); };
-    fix.replaceChildren(stepper('moon', 'Schlaf stimmt nicht?', deNum(out.sleep_h), () => set(out.sleep_h - 0.5), () => set(out.sleep_h + 0.5), (v) => { if (v != null && v >= 0 && v <= 14) set(v); })); };
-  const oq = r && r.odd && !sick ? askPool('odd_night') : null, st = { night: ((out.ask || []).find(a => a.q === 'night') || { v: '' }).v.split('+').filter(Boolean) }, ill = h('div', {}), illDraw = () => ill.replaceChildren(...(st.night.includes('sick') ? [h('button', { class: 'pill wide move', onclick: () => sickPick() }, icon('thermo'), 'Krank melden')] : []));
-  if (oq) illDraw();
-  sheet(title, easy ? h('p', { class: 'muted' }, low ? 'Deine Readiness ist ' + rd + '. Unter ' + READY_LOW + ' gilt sie bei dir als niedrig.' : 'Du bist noch platt, und heute steht eine harte Einheit an.') : null,
-    its.length && !sick ? h('div', { class: 'metas' }, its.map(x => chip(typeIcon(x.label, x.sport), x.label))) : null,
-    r ? h('div', { class: 'nbox' }, h('div', { class: 'kicker' }, 'Letzte Nacht'), bar('Schlaf', 'h', 'h', fixSleep), fix, bar('Puls', 'hr', 'bpm'), bar('HRV', 'hrv', 'ms'), h('div', { class: 'small muted' }, 'Die Fläche ist dein üblicher Bereich.')) : null,
-    oq ? [askField(Object.assign({}, oq, { t: 'Ungewöhnlich für dich. ' + oq.t }), st, () => { out.ask = (out.ask || []).filter(a => a.q !== 'night').concat(st.night.length ? [{ q: 'night', v: st.night.join('+'), ref: '' }] : []); illDraw(); later(); }, (out.ask || []).some(a => a.q === 'alc') ? ['alc'] : []), ill] : null,
-    easy ? h('div', { class: 'cfoot' }, h('button', { class: 'pill', onclick: closeSheet }, 'Wie geplant'), h('button', { class: 'primary', onclick: () => tiredStart() }, icon('moon'), 'Heute leichter')) : h('button', { class: 'primary', 'aria-label': 'Fertig', onclick: closeSheet }, icon('check')));
+  const set = (v) => { own.sleep_h = Math.max(0, Math.min(14, Math.round(v * 10) / 10)); own.sleep_own = true; later(); render(); };
+  const oq = own && r && r.odd && !fitSick() ? askPool('odd_night') : null, st = { night: (((own && own.ask) || []).find(a => a.q === 'night') || { v: '' }).v.split('+').filter(Boolean) };
+  const ill = h('div', {}), illDraw = () => ill.replaceChildren(...(st.night.includes('sick') ? [h('button', { class: 'pill wide move', onclick: () => sickPick() }, icon('thermo'), 'Krank melden')] : [])); if (oq) illDraw();
+  const now = ad.length ? h('section', { class: 'daynow' }, h('div', { class: 'kicker' }, 'Heute'), ad.map(x => [dayRow(x.ic, '', x.t, x.s), x.easy ? h('button', { class: 'primary', onclick: () => tiredStart() }, icon('moon'), 'Heute leichter') : null, x.ask ? h('button', { class: 'pill wide', onclick: () => nightSheet(nightFlag()) }, icon('heart'), 'Antworten') : null])) : null;
+  return h('div', { class: 'page', 'data-vt': 'day' }, top, h('div', { class: 'swipebox' + sl },
+    h('div', { class: 'dayhead' }, h('span', { class: 'badge-ic ' + dayTone(d) }, icon('moon')), h('div', { class: 'grow' }, h('h1', {}, d ? d.t : 'Die Nacht fehlt noch'))),
+    h('div', { class: 'metas' }, d ? chip('moon', clk(d.s) + '–' + clk(d.e)) : null, en != null ? chip('bolt', 'Energie ' + en) : null, so != null ? chip('dumbbell', 'Muskelkater ' + so) : null, isT && !d ? null : dayEntries(k).map(e => chip(typeIcon(e.t, e.s), (e.s === 'strength' && e.t ? e.t.split(/ [(+]/)[0] : (SPORT[e.s] || SPORT.other)[1]) + (e.m != null ? ' ' + Math.round(e.m) + '′' : '')))),
+    d ? null : h('p', { class: 'muted' }, 'Sie kommt von selbst, sobald deine Uhr sich mit Garmin Connect abgeglichen hat.'),
+    easy ? now : null,
+    r ? h('div', { class: 'nbox' }, bar('Schlaf', 'h', 'h', own ? () => { dayFix = !dayFix; render(); } : null), dayFix && own ? stepper('moon', 'Schlaf stimmt nicht?', deNum(own.sleep_h), () => set(own.sleep_h - 0.5), () => set(own.sleep_h + 0.5), (v) => { if (v != null && v >= 0 && v <= 14) set(v); }) : null, bar('Puls', 'hr', 'bpm'), bar('HRV', 'hrv', 'ms'), h('div', { class: 'small muted' }, 'Fläche: üblicher Bereich' + (prev.length ? ' · blass: Nächte davor' : ''))) : null,
+    oq ? [askField(Object.assign({}, oq, { t: 'Ungewöhnlich für dich. ' + oq.t }), st, () => { own.ask = (own.ask || []).filter(a => a.q !== 'night').concat(st.night.length ? [{ q: 'night', v: st.night.join('+'), ref: '' }] : []); illDraw(); later(); }, (own.ask || []).some(a => a.q === 'alc') ? ['alc'] : []), ill] : null,
+    d && d.f.length ? h('section', { class: 'dayfs' }, d.f.map(f => dayRow(f[1], f[2], null, f[3], f[4]))) : null,
+    easy ? null : now,
+    insDoc() ? h('button', { class: 'pill wide dayall', onclick: () => { view = 'exercises'; openIns(); insFrom = 'day'; } }, icon('chart'), 'Verläufe') : null));
 }
 function todayCheckin() {           // Check-in von heute: vom Gerät (mit Notiz) oder, von einem anderen Gerät gesendet, aus dem Repo
   const td = today(), loc = store.get(LS.cis, {})[td]; if (loc) return Object.assign({}, loc, { pain: ciPain(loc) });
@@ -3289,6 +3353,7 @@ function navDepth() {
   if (view === 'home') return d + (homeOff || (homeDay && homeDay !== today()) ? 1 : 0);
   if (view === 'exercises') return d + 1 + ({ ins: 1, all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, medals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
   if (view === 'calendar') return d + 1 + (monKey ? 1 : 0);
+  if (view === 'day') return d + (dayFrom === 'calendar' ? 2 : 1);
   if (view === 'exercise') return d + 4;
   if (view === 'finish') return d + 3 + ((fin || (active && active.finish) || {}).step || 0);
   if (view === 'session' || view === 'done') return d + 2;
@@ -3769,10 +3834,10 @@ function viewCalendar() {
   const cells = [], count = {};
   for (let i = 0; i < lead; i++) cells.push(h('span', { class: 'cell off' }));
   for (let d = 1; d <= n; d++) {
-    const iso = calYM + '-' + String(d).padStart(2, '0'), ent = dayEntries(iso);
+    const iso = calYM + '-' + String(d).padStart(2, '0'), ent = dayEntries(iso), nd = dayLocked(iso) ? null : dayDoc(iso), oddN = nd && (nd.sig || []).some(x => x === 'odd' || x === 'flag');
     ent.forEach(x => { const k = SPORT[x.s] ? x.s : 'other'; count[k] = (count[k] || 0) + 1; });
-    cells.push(h('button', { class: 'cell' + (iso === td ? ' today' : '') + (ent.length ? ' has' : ''), 'aria-label': iso + (ent.length ? ', ' + ent.length + ' Einheiten' : ''), disabled: !ent.length, onclick: () => showDay(iso) },
-      h('span', { class: 'dn' }, String(d)), h('span', { class: 'marks' }, ent.slice(0, 3).map(x => h('i', { class: 'm ' + x.s })))));
+    cells.push(h('button', { class: 'cell' + (iso === td ? ' today' : '') + (ent.length ? ' has' : ''), 'aria-label': iso + (ent.length ? ', ' + ent.length + ' Einheiten' : ''), disabled: !ent.length && !nd, onclick: () => showDay(iso) },
+      h('span', { class: 'dn' }, String(d)), h('span', { class: 'marks' }, ent.slice(0, 3).map(x => h('i', { class: 'm ' + x.s })), oddN ? h('i', { class: 'm night' }) : null)));
   }
   return h('div', { class: 'page' },
     h('div', { class: 'row spread' }, iconBtn('left', 'Monat zurück', () => shift(-1), 'bare'), h('h1', { class: 'month' }, first.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })), iconBtn('right', 'Monat vor', () => shift(1), 'bare')),
@@ -3781,13 +3846,14 @@ function viewCalendar() {
     h('div', { class: 'cal swipebox' + sl }, cells), monCalTile(calYM));
 }
 function showDay(iso) {
-  const ent = dayEntries(iso), exs = exercisesOn(iso), wk = weekItems();
+  const ent = dayEntries(iso), exs = exercisesOn(iso), wk = weekItems(), nd = dayLocked(iso) ? null : dayDoc(iso);
   const planned = wk && iso >= wk.w.from && iso <= wk.w.to ? wk.items.filter(x => !x.done && placeDay(x, wk.today) === dayDiff(wk.w.from, iso)) : [];
   sheet(new Date(iso + 'T12:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' }),
+    nd ? h('button', { class: 'dayrow', 'aria-label': 'Nacht: ' + nd.t, onclick: () => openDay(iso, 'calendar') }, h('span', { class: 'badge-ic sm ' + dayTone(nd) }, icon('moon')), h('div', { class: 'grow' }, nd.t), h('div', { class: 'metas tight' }, chip('clock', hm(Math.round(nd.r.h[0] * 60)) + ' h')), icon('right', 'faint')) : null,
     ent.map(x => { const sp = SPORT[x.s] || SPORT.other; return h(x.id || x.tr ? 'button' : 'div', { class: 'dayrow', 'aria-label': x.id ? (x.t || sp[1]) + ' ansehen' : x.tr ? (x.t || sp[1]) + ': Route ansehen' : null, onclick: x.id ? () => openDone(x.id) : x.tr ? () => routeSheet(x, iso) : null }, h('span', { class: 'badge-ic sm ' + (SPORT[x.s] ? x.s : 'other') }, icon(typeIcon(x.t, x.s))), h('div', { class: 'grow' }, x.t || sp[1]), routeLine(x.tl, x.s),
       h('div', { class: 'metas tight' }, x.m != null ? chip('clock', Math.round(x.m) + '′') : null, x.k != null ? chip(null, deNum(x.k) + ' km') : null, x.r != null ? chip('bolt', deNum(x.r)) : null, x.local ? chip('cloud', '', 'warnc') : null), x.id ? icon('note', 'faint') : null); }),
     planned.map(x => h('div', { class: 'dayrow open' }, h('span', { class: 'badge-ic sm other' }, icon(typeIcon(x.label, x.sport))), h('div', { class: 'grow' }, h('div', {}, x.label), x.text && x.text !== x.label ? h('div', { class: 'small muted' }, x.text) : null), x.opt ? h('span', { class: 'tag' }, 'optional') : iso < today() ? h('span', { class: 'tag' }, 'offen') : null)),
-    !ent.length && !planned.length ? h('p', { class: 'muted' }, 'Nichts geplant.') : null,
+    !ent.length && !planned.length && !nd ? h('p', { class: 'muted' }, 'Nichts geplant.') : null,
     ((appdata && appdata.feedback) || []).filter(f => f.d === iso && !(f.id && findLocal(f.id))).map(feedbackCard),
     exs.length && !ent.some(x => x.id && x.s === 'strength') ? h('div', { class: 'plist' }, exs.map(n => h('button', { class: 'prow', onclick: () => { exName = n; backTo = 'calendar'; show('exercise'); } }, gIcon(groupOf(n), 'xs c-' + groupOf(n)), h('span', { class: 'grow' }, n), icon('right', 'faint')))) : null);
 }
@@ -4679,7 +4745,7 @@ function progMon() {
    data/app.json); die App zeichnet nur. Aufgenommen ist, was eine Entscheidung ändert, keine Noten (John 25.12.). */
 let insR = 28, insPick = null, insWeek = null;
 function insDoc() { const n = appdata && appdata.ins; return n && n.h && n.h.length >= 14 ? n : null; }
-function openIns() { insPick = insWeek = null; prog = { lvl: 'ins', g: '', sport: prog.sport }; nav('prog:ins'); }
+function openIns() { insFrom = null; insPick = insWeek = null; prog = { lvl: 'ins', g: '', sport: prog.sport }; nav('prog:ins'); }
 function insNights(n) { return n.h.map((v, i) => v == null ? null : { d: addDays(n.from, i), s: n.s[i], e: n.e[i], h: v, hr: n.hr[i], hrv: n.hrv[i] }); }
 function insMed(a) { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; }
 function insAvg(a) { return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; }
@@ -4797,7 +4863,7 @@ function insEff(n) {
 }
 function progIns() {
   const n = insDoc(); if (!n) { prog.lvl = 'hub'; return progHub(); }
-  return h('div', { class: 'page' }, h('div', { class: 'row', 'data-vt': 'prog:ins' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; nav('prog:ins'); }, 'bare'), h('span', { class: 'badge-ic sm night' }, icon('moon')), h('h1', { class: 'exname grow' }, 'Insights')),
+  return h('div', { class: 'page' }, h('div', { class: 'row', 'data-vt': 'prog:ins' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; if (insFrom === 'day' && dayKey) { insFrom = null; show('day', 'day'); } else nav('prog:ins'); }, 'bare'), h('span', { class: 'badge-ic sm night' }, icon('moon')), h('h1', { class: 'exname grow' }, 'Insights')),
     n.note ? h('div', { class: 'insnote' }, h('div', { class: 'kicker' }, 'Chad · ' + shortDate(n.note.d)), mdBlocks(n.note.md)) : null,
     insNightCards(n),
     n.load && n.load.weeks.length > 1 ? allCard('Belastung', ['Härte (sRPE) mal Minuten, alle Einheiten einer Woche zusammen. Die Fläche ist die mittlere Hälfte deiner letzten acht vollen Wochen.', 'Blasse Wochen: mindestens drei Tage weg, krank oder bewusst reduziert. Sie zählen beim üblichen Bereich nicht mit.', 'Die Fläche ist keine Verletzungsgrenze. Dafür zählt der Sprung beim längsten Lauf.'], redrawable(d => insLoad(n, d))) : null,
