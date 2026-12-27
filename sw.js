@@ -2,7 +2,7 @@
  * Anfragen an GitHub laufen nie über den Cache.
  * Kartendaten (map/) haben eigene Caches, die ein Update der App überleben: Kacheln und Ortsnamen je Kartenstand (?v=),
  * einmal geladen bleiben sie am Gerät; map/index.json kommt aus dem Cache und wird im Hintergrund erneuert. */
-const CACHE = 'chad-app-v62';
+const CACHE = 'chad-app-v63';
 const MAP = 'chad-map-';
 const ASSETS = ['./', 'index.html', 'styles.css', 'medal.js', 'land.json', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/badge-96.png', 'sounds/ding.wav', 'body/front.webp', 'body/back.webp', 'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css'];
 let mapSeen = null;
@@ -40,12 +40,25 @@ self.addEventListener('fetch', (e) => {
   }));
 });
 
-/* Mitteilung zur Pause: Antippen holt die App nach vorn, "Weiter" beendet die Pause. */
+/* Mitteilungen von Chad (Web-Push, verschickt von der Action im Daten-Repo). Ist die App gerade offen, holt sie nur die neuen Daten. */
+self.addEventListener('push', (e) => {
+  let m = {}; try { m = e.data.json(); } catch (err) { /* leer */ }
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = cs.find((x) => x.visibilityState === 'visible');
+    if (c && m.k !== 'hello') { c.postMessage({ type: 'fresh' }); return null; }
+    return self.registration.showNotification(m.t || 'Chad', { body: m.b || '', tag: 'chad-' + (m.k || 'push'), icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', lang: 'de', data: { u: m.u || '' } });
+  }));
+});
+
+/* Antippen holt die App nach vorn. Mitteilung zur Pause: „Weiter“ beendet die Pause. Mitteilung von Chad: öffnet die passende Seite. */
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
+  const u = (e.notification.data || {}).u || '';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
     const c = cs[0];
     if (e.action === 'skip') { if (c) c.postMessage({ type: 'skip-rest' }); return null; }
-    return c ? c.focus() : self.clients.openWindow('./');
+    if (!c) return self.clients.openWindow('./' + (u ? '#' + encodeURIComponent(u) : ''));
+    if (u) c.postMessage({ type: 'open', u });
+    return c.focus();
   }));
 });

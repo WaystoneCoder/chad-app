@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.44.0 (Phase 6, Stufe 1):
+Version 0.45.0 (Phase 6, Stufe 1):
 
+- Mitteilungen aufs Handy (Einstellungen → Mitteilungen, einmal einschalten): Dein Tag, sobald die Nacht da ist, Monatsrückblick am 20. als Zwischenstand und am 1. fertig, Medaillen, die allein über die Uhr kamen. Chads Auswertung und neuer Wochenplan sind wählbar und zunächst aus. Antippen öffnet die passende Seite; ist die App offen, kommt keine Mitteilung. Verschickt werden sie von der Action im Daten-Repo als verschlüsselter Web-Push. In der Android-Hülle geht das nicht, weil eine WebView keinen Push-Dienst hat. Der Schalter für das Pausenende ist mit auf die neue Seite gezogen
 - Kalender: Ein Tipp wählt den Tag, darunter stehen Nacht, Einheiten mit Karte und Chads Auswertung, Geplantes und der Monatsrückblick; jede Zeile führt hinein. Hohle Punkte sind geplante Einheiten. Die Zahlen über dem Kalender öffnen den Monat einer Sportart: Summen, ein Balken je Einheit und die Liste; ist der Monat vorbei, dazu Vergleich mit dem Vormonat, Highlights, Erkenntnisse und bei Kraft die Veränderung je Übung. Einheiten von vor der App zeigen ihre Sätze. Die Auswertung kommt aus dem Daten-Repo (`msp`)
 - Dein Tag: Nach dem Check-in öffnet sich die Tagesseite, danach steht sie als Karte auf der Startseite. Schlaf, Puls und HRV gegen den üblichen Bereich mit den Nächten davor, was dahintersteckt (nur bei Anlass, höchstens drei Funde), Empfehlung für heute und Ausblick auf morgen. Vor dem Check-in bleibt sie bis mittags zu. Vergangene Tage über die Pfeile, durch Wischen oder im Kalender (violetter Punkt: ungewöhnliche Nacht); „Verläufe“ führt zu den Insights. Messwerte und Funde kommen aus dem Daten-Repo (`day`), die Empfehlung rechnet die App aus Plan und Check-in
 - Check-in mit Fragen je Anlass: Täglich nur noch Energie und Muskelkater, der Schlaf kommt von der Uhr. Dazu fragt die App, was an dem Tag passt: Erholung am ersten und zweiten Tag nach Legs, langen und harten Einheiten, die nächste Woche am Sonntag, laufende Tests von Dienstag bis Freitag. Nach dem Senden steht da, was das für heute heißt („Heute leichter“ bei Readiness unter 65 oder „Noch platt“ vor einer harten Einheit), und erst dann die Nacht gegen den üblichen Bereich; nach einer sehr auffälligen Nacht folgt „Was war gestern?“ (Alkohol, Stress, kränklich). Ergebnisse in Insights unter „Deine Tests“. Fragen und Auswertung kommen aus dem Daten-Repo (`ask`)
@@ -96,7 +97,7 @@ Gestaltungsregel: ein Thema je Bildschirm, Symbole und Kreise statt Text, keine 
 | `index.html`, `styles.css`, `app.js` | die App |
 | `medal.js` | zeichnet die Medaillen |
 | `land.json` | Küsten und Grenzen für die Reisekarten (Natural Earth, gemeinfrei) |
-| `sw.js` | Offline-Hülle: App-Dateien aus dem Cache |
+| `sw.js` | Offline-Hülle: App-Dateien aus dem Cache; zeigt Mitteilungen an und öffnet das Ziel |
 | `manifest.webmanifest`, `icons/` | Installation auf dem Startbildschirm |
 | `android/BAUAUFTRAG.md` | Auftrag für eine Android-Hülle mit zuverlässigem Pausen-Timer (noch nicht gebaut) |
 | `map/` | Kartendaten für Hamburg und Umgebung (53,10–53,85° N, 9,40–10,85° O) als eigene Kacheln in zwei Stufen, dazu Ortsnamen. © OpenStreetMap-Mitwirkende, ODbL (`map/LICENSE.txt`) |

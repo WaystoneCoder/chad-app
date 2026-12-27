@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.44.0';
+const APP_VERSION = '0.45.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -34,6 +34,7 @@ const ICONS = {
   undo: ['M9 7L4 12l5 5', 'M4 12h10a5 5 0 0 1 0 10h-2'],
   swap: ['M4 8h14l-3-3', 'M20 16H6l3 3'],
   note: ['M4 20h4L19 9l-4-4L4 16z', 'M13 7l4 4'],
+  bell: ['M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z', 'M10 20.5h4', 'M12 5.5V3.5'],
   info: ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M12 11v5', 'M12 7.6v.4'],
   play: ['M8 5l11 7-11 7z'],
   stop: ['M7 7h10v10H7z'],
@@ -877,7 +878,7 @@ async function keepAwake() {
 // ---------- Rahmen ----------
 const TABS = [['home', 'home', 'Heute'], ['calendar', 'calendar', 'Kalender'], ['exercises', 'chart', 'Fortschritt'], ['settings', 'sliders', 'Einstellungen']];
 function tabbar() {
-  const cur = view === 'exercise' ? (backTo === 'calendar' ? 'calendar' : backTo === 'preview' || backTo === 'done' ? 'home' : 'exercises') : view === 'preview' ? 'home' : view === 'day' ? dayFrom : view;
+  const cur = view === 'exercise' ? (backTo === 'calendar' ? 'calendar' : backTo === 'preview' || backTo === 'done' ? 'home' : 'exercises') : view === 'preview' ? 'home' : view === 'day' ? dayFrom : view === 'push' ? 'settings' : view;
   return h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(([v, ic, label]) =>
     h('button', { class: 'tab' + (cur === v ? ' on' : ''), 'aria-label': label, 'aria-current': cur === v ? 'page' : null, onclick: () => tabTap(v) }, cur === v ? h('i', { class: 'tabpill' }) : null, icon(ic))));
 }
@@ -907,7 +908,7 @@ function render() {
   const ctx = [view, prog.lvl, prog.g, prog.sport, prog.goal, prog.gear, exName, homeOff].join('|'); if (ctx !== fxCtx) { fxCtx = ctx; seenFx.clear(); }
   if (view === 'year' && !yearDoc()) view = 'home';
   if (view === 'day' && (!dayKey || !dayKeys().concat(today()).includes(dayKey))) view = 'home';
-  const views = { year: viewYear, home: viewHome, preview: viewPreview, session: viewSession, finish: viewFinish, cheer: viewCheer, done: viewDone, checkin: viewCheckin, calendar: viewCalendar, day: viewDay, exercises: viewExercises, exercise: viewExercise, settings: viewSettings, connect: viewConnect };
+  const views = { year: viewYear, home: viewHome, preview: viewPreview, session: viewSession, finish: viewFinish, cheer: viewCheer, done: viewDone, checkin: viewCheckin, calendar: viewCalendar, day: viewDay, exercises: viewExercises, exercise: viewExercise, settings: viewSettings, push: viewPush, connect: viewConnect };
   root.replaceChildren((views[view] || viewHome)());
   if (view === 'session') foot.replaceChildren(sessionNav());
   else if (view === 'preview') foot.replaceChildren(previewNav());
@@ -3357,7 +3358,7 @@ function navDepth() {
   if (view === 'day') return d + (dayFrom === 'calendar' ? 2 : 1);
   if (view === 'exercise') return d + 4;
   if (view === 'finish') return d + 3 + ((fin || (active && active.finish) || {}).step || 0);
-  if (view === 'session' || view === 'done') return d + 2;
+  if (view === 'session' || view === 'done' || view === 'push') return d + 2;
   return d + 1;
 }
 function trimHistory() { const want = navDepth(); if (want < hDepth) { const n = hDepth - want; hDepth = want; hSkip++; history.go(-n); } return want; }
@@ -5044,13 +5045,7 @@ function viewSettings() {
     h('button', { class: 'rowbtn', 'aria-pressed': opts.motion !== false ? 'true' : 'false', onclick: () => { opts.motion = opts.motion === false; store.set(LS.opts, opts); applyMotion(); render(); } }, icon('move'), h('span', { class: 'grow' }, 'Animationen'), h('span', { class: 'toggle' + (opts.motion !== false ? ' on' : '') })),
     h('button', { class: 'rowbtn', 'aria-pressed': opts.sound !== false ? 'true' : 'false', onclick: () => { opts.sound = opts.sound === false; store.set(LS.opts, opts); if (opts.sound) playDing(); render(); } }, icon('bolt'), h('span', { class: 'grow' }, 'Ton am Pausenende'), h('span', { class: 'toggle' + (opts.sound !== false ? ' on' : '') })),
     h('button', { class: 'rowbtn', 'aria-pressed': opts.vibrate !== false ? 'true' : 'false', onclick: () => { opts.vibrate = opts.vibrate === false; store.set(LS.opts, opts); if (opts.vibrate) buzz([300, 150, 300]); render(); } }, icon('vibrate'), h('span', { class: 'grow' }, 'Vibration'), h('span', { class: 'toggle' + (opts.vibrate !== false ? ' on' : '') })),
-    h('button', { class: 'rowbtn', 'aria-pressed': canNotify() ? 'true' : 'false', onclick: async () => {
-      if (shellHas('rest')) { if (shell.perms.notify === false) { shellSend('settings.open', { what: 'notify' }); return; } opts.notify = opts.notify === false; store.set(LS.opts, opts); render(); return; }
-      if (!('Notification' in window)) { toast('Mitteilungen werden hier nicht unterstützt'); return; }
-      if (Notification.permission === 'denied') { toast('In den Android-Einstellungen der App erlauben'); return; }
-      if (Notification.permission === 'default') { await Notification.requestPermission(); opts.notify = true; } else opts.notify = opts.notify === false;
-      store.set(LS.opts, opts); render();
-    } }, icon('info'), h('span', { class: 'grow' }, 'Mitteilung vor Pausenende'), h('span', { class: 'toggle' + (canNotify() ? ' on' : '') })),
+    h('button', { class: 'rowbtn', onclick: () => show('push') }, icon('bell'), h('span', { class: 'grow' }, 'Mitteilungen'), h('span', { class: 'small muted' }, pushOn() ? 'an' : ''), icon('right', 'faint')),
     h('button', { class: 'rowbtn', onclick: () => show('connect') }, icon('sliders'), h('span', { class: 'grow' }, 'Verbindung'), h('span', { class: 'small muted' }, cfg.repo.split('/')[1])),
     h('button', { class: 'rowbtn danger', onclick: (ev) => {
       const b = ev.currentTarget;
@@ -5060,22 +5055,102 @@ function viewSettings() {
     h('p', { class: 'small muted center' }, 'Chad Training ' + APP_VERSION + (shell.v ? ' · Android-App ' + shell.v : '')));
 }
 
+// ---------- Mitteilungen aufs Handy (Web-Push) ----------
+/* Rechnen und verschicken macht die Action im Daten-Repo (scripts/push.py, docs/push.md), anzeigen macht sw.js. Hier stehen nur
+   Anmeldung, Auswahl und die Sprungziele. Die Anmeldung liegt als inbox/app/push/<gerät>.json im privaten Daten-Repo.
+   In der Android-Hülle gibt es keinen Push-Dienst: Eine WebView kann das nicht. */
+const PUSHES = [
+  ['day', 'moon', 'Dein Tag', 'morgens, sobald deine Nacht da ist', true],
+  ['mon', 'calendar', 'Monatsrückblick', 'Zwischenstand am 20., fertig am 1.', true],
+  ['medal', 'trophy', 'Medaillen', 'wenn der Lauf oder die Fahrt über die Uhr kam', true],
+  ['fb', 'note', 'Chads Auswertung', 'abends nach einer Einheit', false],
+  ['week', 'flag', 'Neuer Wochenplan', 'sonntagabends', false]];
+function pushCan() { return !window.chadShell && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+function pushOn() { return !!(opts.push && opts.push.id) && pushCan() && Notification.permission === 'granted'; }
+function pushType(k) { const t = (opts.push && opts.push.types) || {}; return k in t ? !!t[k] : PUSHES.find(x => x[0] === k)[4]; }
+function pushPath(id) { return 'inbox/app/push/' + id + '.json'; }
+async function pushSync() {         // Anmeldung holen oder erneuern; ins Repo geht sie nur, wenn sich etwas geändert hat
+  const pub = appdata && appdata.push; if (!pub) throw new Error('Noch nicht bereit, gleich nochmal versuchen');
+  const reg = await Promise.race([navigator.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('App einmal schließen und neu öffnen')), 8000))]);
+  let sub = await reg.pushManager.getSubscription();
+  if (sub && b64u(sub.options.applicationServerKey) !== pub) { await sub.unsubscribe(); sub = null; }
+  if (!sub) { try { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pub }); } catch (e) { throw new Error('Googles Push-Dienst ist nicht erreichbar'); } }
+  const j = sub.toJSON(), p = opts.push || {}, id = p.id || 'p' + rand4() + rand4(), types = Object.fromEntries(PUSHES.map(x => [x[0], pushType(x[0])]));
+  const sent = j.endpoint.slice(-24) + '|' + PUSHES.map(x => types[x[0]] ? 1 : 0).join('');
+  if (p.sent !== sent) queue(pushPath(id), { schema: 'chad.push/1', id, at: isoLocal(new Date()), app: APP_VERSION, sub: { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } }, types });
+  opts.push = { id, sent, types }; store.set(LS.opts, opts); flush();
+}
+function b64u(buf) { return btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+async function pushOff() {
+  const p = opts.push || {}; if (p.id) queueDelete(pushPath(p.id));
+  opts.push = { types: p.types }; store.set(LS.opts, opts); flush();
+  try { const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); if (sub) await sub.unsubscribe(); } catch (e) { /* die Datei ist weg, das genügt */ }
+}
+async function pushCheck() {        // beim Start: Google tauscht Adressen gelegentlich aus, Android kann die Erlaubnis entziehen
+  if (!opts.push || !opts.push.id || !pushCan() || !cfg) return;
+  if (Notification.permission !== 'granted') { pushOff(); return; }
+  try { await pushSync(); } catch (e) { /* beim nächsten Öffnen wieder */ }
+}
+function viewPush() {
+  const row = (ic, t, sub, on, tap) => h('button', { class: 'rowbtn', 'aria-pressed': on ? 'true' : 'false', onclick: tap }, icon(ic), h('span', { class: 'grow' }, t, sub ? h('span', { class: 'small muted sub' }, sub) : null), h('span', { class: 'toggle' + (on ? ' on' : '') }));
+  const on = pushOn(), master = row('bell', 'Mitteilungen von Chad', null, on, async () => {
+    if (on) { await pushOff(); render(); return; }
+    if (Notification.permission === 'denied') { toast('In den Android-Einstellungen der App erlauben'); return; }
+    master.disabled = true;
+    try { if (await Notification.requestPermission() === 'granted') { await pushSync(); toast('Gleich kommt eine Probe'); } else toast('Ohne Erlaubnis geht es nicht'); }
+    catch (e) { toast(e.message); }
+    render(); });
+  return h('div', { class: 'page' }, h('div', { class: 'row' }, iconBtn('left', 'Zurück', () => show('settings'), 'bare'), h('h1', {}, 'Mitteilungen')),
+    pushCan() ? master : h('p', { class: 'muted' }, window.chadShell ? 'In der Android-App gibt es bisher nur die Mitteilung zur Pause. Chads Mitteilungen kommen über die App in Chrome.' : 'Dieser Browser kann keine Mitteilungen empfangen.'),
+    on ? h('div', { class: 'pushes' }, PUSHES.map(([k, ic, t, sub]) => row(ic, t, sub, pushType(k), async () => {
+      const types = Object.fromEntries(PUSHES.map(x => [x[0], pushType(x[0])])); types[k] = !types[k];
+      opts.push = Object.assign({}, opts.push, { types }); store.set(LS.opts, opts); render();
+      try { await pushSync(); } catch (e) { toast(e.message); } }))) : null,
+    h('button', { class: 'rowbtn', 'aria-pressed': canNotify() ? 'true' : 'false', onclick: async () => {
+        if (shellHas('rest')) { if (shell.perms.notify === false) { shellSend('settings.open', { what: 'notify' }); return; } opts.notify = opts.notify === false; store.set(LS.opts, opts); render(); return; }
+        if (!('Notification' in window)) { toast('Mitteilungen werden hier nicht unterstützt'); return; }
+        if (Notification.permission === 'denied') { toast('In den Android-Einstellungen der App erlauben'); return; }
+        if (Notification.permission === 'default') { await Notification.requestPermission(); opts.notify = true; } else opts.notify = opts.notify === false;
+        store.set(LS.opts, opts); render();
+      } }, icon('timer'), h('span', { class: 'grow' }, 'Pausenende im Training'), h('span', { class: 'toggle' + (canNotify() ? ' on' : '') })));
+}
+/* Antippen einer Mitteilung: sw.js nennt das Ziel (Adresse oder Nachricht). Erst die neuen Daten holen, dann dorthin; ein laufendes
+   Training bleibt offen. */
+let pushGoes = 0, pushTo = null;
+async function pushOpen(u) {
+  if (!u || !cfg || active) return;
+  pushTo = { u, at: Date.now() };
+  const n = ++pushGoes, t0 = Date.now(); closeSheet(); homeOff = 0; homeDay = null; monKey = null; show('home');
+  while (refreshing && Date.now() - t0 < 6000) await new Promise(r => setTimeout(r, 120));
+  await Promise.race([refresh(true), new Promise(r => setTimeout(r, 6000))]);
+  if (n !== pushGoes || view !== 'home' || active) return;      // inzwischen selbst weitergetippt
+  const [k, v] = [u.split('/')[0], u.slice(u.indexOf('/') + 1)];
+  if (k === 'day') { if (todayCheckin()) openDay(today(), 'home'); else show('checkin'); }
+  else if (k === 'mon' && appdata && appdata.mon && appdata.mon[v]) openMon(v, 'home');
+  else if (k === 'fb') { if (/^\d{4}-\d\d-\d\d$/.test(v)) { calYM = v.slice(0, 7); calDay = v; show('calendar'); } else await openDone(v); }
+  else if (k === 'week') { const wp = cockpit && cockpit.data && cockpit.data['cockpit/weekplan'], w = ((wp && wp.weeks) || []).find(x => x.id === v); if (w) { homeOff = weekOff(w.from); render(); } }
+  else if (k === 'medal') setTimeout(() => { if (view === 'home' && !document.getElementById('stage')) { view = 'exercises'; openMedals(); syncHistory(); } }, 900);     // sonst feiert medalInbox
+  syncHistory();
+}
+async function clearPush(tag) { try { const reg = await navigator.serviceWorker.ready; (await reg.getNotifications({ tag })).forEach(n => n.close()); } catch (e) { /* egal */ } }
+
 // ---------- Start ----------
 pageSwipe();
 applyMotion(); if (mqReduce && mqReduce.addEventListener) mqReduce.addEventListener('change', applyMotion);
 window.addEventListener('online', () => flush());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { shellHello(); flush(); refresh(false).then(nudge); keepAwake(); if (!active || !active.rest) clearNotify(); if (view === 'session') render(); } else if (active && active.rest) { lastSec = null; tickRest(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { shellHello(); flush(); refresh(false).then(nudge); keepAwake(); if (!active || !active.rest) clearNotify(); clearPush('chad-day'); if (view === 'session') render(); } else if (active && active.rest) { lastSec = null; tickRest(); } });
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller; let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; if (pushTo && Date.now() - pushTo.at < 15000) history.replaceState(history.state, '', '#' + encodeURIComponent(pushTo.u)); location.reload(); } });      // neue Fassung direkt nach dem Antippen: das Ziel behalten
   navigator.serviceWorker.register('sw.js').then(r => r.update()).catch(() => {});
-  navigator.serviceWorker.addEventListener('message', (ev) => { if (ev.data && ev.data.type === 'skip-rest') endRest(); });
+  navigator.serviceWorker.addEventListener('message', (ev) => { const m = ev.data || {}; if (m.type === 'skip-rest') endRest(); else if (m.type === 'open') pushOpen(m.u); else if (m.type === 'fresh') refresh(true); });
 }
 if (active && active.free && !anySetDone() && Date.now() - active.startedMs > 30 * 60000) discardActive(true);
 if (active && active.hold) { if (!active.hold.wait && Date.now() - active.hold.t0 > 20 * 60000) active.hold = null; else if (holdCtx()) { holdLast = null; holdTick = setInterval(tickHold, 100); } }
 if (active && active.rest) { if (restLeft() > 0) { clearInterval(restTick); restTick = setInterval(tickRest, 250); } else active.rest = null; }
 if (window.chadShell) { window.chadShell.onmessage = shellMessage; shellHello(); }
 render();
-if (cfg) refresh(!appdata || !appdata.places).then(nudge);
+const goTo = decodeURIComponent(location.hash.slice(1)); if (goTo) history.replaceState(history.state, '', location.pathname + location.search);
+if (cfg) { if (goTo && !active) pushOpen(goTo).then(pushCheck); else refresh(!appdata || !appdata.places || (pushCan() && !appdata.push)).then(nudge).then(pushCheck); }
 flush();

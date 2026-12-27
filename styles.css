@@ -107,6 +107,8 @@ input:focus, textarea:focus, button:focus-visible { outline: 2px solid var(--acc
 .prow.opt { color: var(--muted); }
 .rowbtn { gap: 14px; }
 .rowbtn > .ic { color: var(--muted); }
+.rowbtn .sub { display: block; margin-top: 2px; }
+.pushes { margin: 0 0 26px; }
 .dayrow { border: 0; padding: 8px 0; }
 .picklist { display: grid; }
 .gfilter { display: flex; gap: 8px; overflow-x: auto; padding: 6px 0 10px; scrollbar-width: none; }
