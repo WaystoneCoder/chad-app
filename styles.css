@@ -1167,7 +1167,7 @@ html[data-motion="on"] .tm-done { stroke-dasharray: 1; animation: tmdraw 1.3s .2
 .panel .field.ask .askopts .gchip.on { background: var(--accent); color: var(--accent-ink); }
 .cilinks { display: flex; justify-content: center; gap: 22px; }
 .nbox { background: var(--card2); border-radius: var(--radius); padding: 14px 16px; margin-top: 16px; } .nbox .stepper { background: var(--card); margin: 4px 0 10px; }
-.nrow { display: block; width: 100%; padding: 8px 0; background: none; color: var(--text); font-size: 15px; text-align: left; } .nrow strong { font-variant-numeric: tabular-nums; } .nrow .row > span { display: inline-flex; align-items: center; gap: 6px; } .nrow .ic { width: 15px; height: 15px; }
+.nbox .nrow { display: block; width: 100%; padding: 8px 0; background: none; color: var(--text); font-size: 15px; text-align: left; } .nbox .nrow strong { font-variant-numeric: tabular-nums; } .nbox .nrow .row > span { display: inline-flex; align-items: center; gap: 6px; } .nbox .nrow .ic { width: 15px; height: 15px; }
 .nbar { display: block; width: 100%; height: auto; margin-top: 6px; } .nbar .trk { fill: var(--line); } .nbar .usual { fill: var(--accent); opacity: .35; } .nbar .dot { fill: var(--accent); } .nbar.odd .dot { fill: var(--warn); }
 .tbar { height: 6px; border-radius: 3px; margin-top: 7px; background: var(--line); overflow: hidden; } .tbar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .recb { padding: 8px 0; font-size: 15px; } .recd { display: grid; grid-template-columns: 44px 1fr 34px; align-items: center; gap: 10px; margin-top: 6px; } .recd .mixbar { width: 100%; height: 12px; } .recd .small:last-child { text-align: right; font-variant-numeric: tabular-nums; }
@@ -1198,3 +1198,41 @@ html[data-motion="on"] .tm-done { stroke-dasharray: 1; animation: tmdraw 1.3s .2
 .ptile.moncal { min-height: 68px; padding: 13px 14px; gap: 12px; } .ptile.moncal .badge-ic { width: 38px; height: 38px; } .ptile.moncal .badge-ic .ic { width: 20px; height: 20px; } .ptile.moncal .pt-t { color: var(--text); font-size: 16px; font-weight: 600; }
 .spnums { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 10px; } .spnums strong { display: block; font-size: 22px; letter-spacing: -0.02em; white-space: nowrap; font-variant-numeric: tabular-nums; } .spnums .small { display: block; } .spnums div.small { margin-top: 3px; font-variant-numeric: tabular-nums; }
 .hl-ic.ride { background: rgba(90, 169, 255, .14); color: var(--ride); }
+
+/* 0.46.0: Ansicht am PC. Nur mit Maus und breitem Fenster (body.desk, app.js: desk()); am Handy ändert sich nichts. */
+.tab-l { display: none; }
+.tiles.two { grid-template-columns: repeat(2, 1fr); } .tiles.two .tile { padding: 14px 12px; font-size: 14px; }
+.desk { padding: 0 0 40px 232px; }
+.desk .page { max-width: 620px; padding: 32px 32px 24px; }
+.desk .page.split { max-width: 1160px; } .desk .cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; align-items: start; } .desk .cols > .col > :first-child { margin-top: 0; }
+.desk .page.pg2 { max-width: 1160px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 40px; align-items: start; }
+.desk .col.side > :first-child { margin-top: 0; }
+.desk #foot { top: 0; right: auto; bottom: 0; width: 232px; padding: 28px 14px; background: none; border-right: 1px solid var(--line); }
+.desk .tabbar { flex-direction: column; align-items: stretch; gap: 4px; padding: 0; background: none; border-radius: 0; }
+.desk .tab { flex: none; height: 46px; border-radius: 14px; justify-content: flex-start; gap: 14px; padding: 0 14px; font-weight: 600; font-size: 15px; }
+.desk .tab-l { display: inline; position: relative; } .desk .tabpill { border-radius: 14px; }
+.desk .tab.on { color: var(--text); } .desk .tab.on .ic { color: var(--accent); }
+.desk #toast { bottom: 32px; left: calc(50% + 116px); }
+.desk[data-view="year"], .desk[data-view="connect"] { padding-left: 0; }
+
+/* Blätter stehen in der Mitte statt am unteren Rand */
+.desk #sheet:not([hidden]), .desk .sheetghost { display: grid; place-items: center; }
+.desk .panel { position: relative; width: min(560px, calc(100vw - 48px)); max-height: min(82vh, 860px); margin: 0; border-radius: 22px; padding: 20px 24px 24px; }
+.desk .grab { display: none; } .desk .sheethead { margin: 0; }
+.desk #sheet .panel { animation: pop-in .2s var(--e-out); } .desk #sheet.still .panel { animation: none; }
+@keyframes pop-in { from { opacity: 0; transform: scale(.97); } }
+
+/* Übersicht Fortschritt: Kacheln nebeneinander */
+.desk[data-page="p-hub"] .page { max-width: 1000px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.desk[data-page="p-hub"] .page > :is(h1, .kicker, .plist) { grid-column: 1 / -1; } .desk[data-page="p-hub"] .page > .kicker { margin-bottom: -4px; }
+.desk[data-page="p-hub"] .page > :is(.ptile, .gtile) { margin: 0; } .desk .hubcol > .kicker { margin: 14px 0 8px; } .desk .hubcol > :is(.ptile, .gtile) { margin: 0; }
+.desk[data-page="p-hub"] .plist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+
+/* Maus */
+.desk :is(.ptile, .gtile, .hero, .tile, .wday, .cell, .rowbtn, .tab, .pill, .meta[data-vt], .ib, .nrow, button.dayrow, button.allcard) { transition: transform .14s var(--e-out), filter .14s ease, background-color .14s ease; }
+.desk :is(.ptile, .gtile, .hero, .tile, .wday, .cell.has, .pill, button.meta, .ib):hover:not(:disabled) { filter: brightness(1.18); }
+.desk .tab:hover { color: var(--text); background: rgba(255, 255, 255, .03); }
+.desk[data-page="p-medals"] .page { max-width: 920px; } .desk .mgrid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 22px 10px; } .desk .mgrid.big { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.desk[data-page="p-strength"] .page { max-width: 1160px; } .desk[data-page="p-strength"] .page > input { max-width: 540px; }
+.desk[data-page="p-strength"] .page > div:last-child > div:not(.plist) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 0 32px; align-items: start; }
+.desk[data-page="p-strength"] .page > div:last-child > div:not(.plist) > :first-child { grid-row: 1 / 3; } .desk[data-page="p-strength"] .page > div:last-child > div:not(.plist) > .kicker { margin-top: 12px; }

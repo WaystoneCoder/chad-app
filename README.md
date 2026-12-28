@@ -2,12 +2,14 @@
 
 Trainings-App für Chad: Plan laden, Sätze mit Ist-Werten erfassen, an Chad übertragen. Installierbare Web-App ohne Build-Schritt; läuft im Studio auch ohne Netz.
 
-Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten liegen in einem privaten Repo; die App greift mit einem Token darauf zu, der nur auf dem Handy gespeichert ist.
+Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten liegen in einem privaten Repo; die App greift mit einem Token darauf zu, der nur auf dem jeweiligen Gerät gespeichert ist.
 
 ## Stand
 
-Version 0.45.0 (Phase 6, Stufe 1):
+Version 0.46.0 (Phase 6, Stufe 1):
 
+- Ansicht am PC: Mit Maus und einem Fenster ab 1000 px Breite steht das Menü links, Start und Kalender haben zwei Spalten, der Fortschritt zeigt seine Kacheln nebeneinander, lange Seiten (Insights, Gesamt, Ziele, Kraft, Lauf, Rad, Rückblicke, erledigte Einheiten) teilen sich auf zwei Spalten. Blätter öffnen sich in der Mitte. Pfeiltasten blättern Woche, Monat, Tag und Rückblick, Esc schließt oder geht zurück. Training starten geht am PC nicht, auch nicht im schmalen Fenster; ansehen, abhaken, einchecken und korrigieren schon. Am Handy ändert sich daran nichts (`desk()`, `isPc()`, `deskSplit()` in `app.js`)
+- Behoben: „Als Nächstes“ auf der Startseite saß schief neben dem Symbol; im Jahresrückblick liefen die Punkte nicht nacheinander ein
 - Mitteilungen aufs Handy (Einstellungen → Mitteilungen, einmal einschalten): Dein Tag, sobald die Nacht da ist, Monatsrückblick am 20. als Zwischenstand und am 1. fertig, Medaillen, die allein über die Uhr kamen. Chads Auswertung und neuer Wochenplan sind wählbar und zunächst aus. Antippen öffnet die passende Seite; ist die App offen, kommt keine Mitteilung. Verschickt werden sie von der Action im Daten-Repo als verschlüsselter Web-Push. In der Android-Hülle geht das nicht, weil eine WebView keinen Push-Dienst hat. Der Schalter für das Pausenende ist mit auf die neue Seite gezogen
 - Kalender: Ein Tipp wählt den Tag, darunter stehen Nacht, Einheiten mit Karte und Chads Auswertung, Geplantes und der Monatsrückblick; jede Zeile führt hinein. Hohle Punkte sind geplante Einheiten. Die Zahlen über dem Kalender öffnen den Monat einer Sportart: Summen, ein Balken je Einheit und die Liste; ist der Monat vorbei, dazu Vergleich mit dem Vormonat, Highlights, Erkenntnisse und bei Kraft die Veränderung je Übung. Einheiten von vor der App zeigen ihre Sätze. Die Auswertung kommt aus dem Daten-Repo (`msp`)
 - Dein Tag: Nach dem Check-in öffnet sich die Tagesseite, danach steht sie als Karte auf der Startseite. Schlaf, Puls und HRV gegen den üblichen Bereich mit den Nächten davor, was dahintersteckt (nur bei Anlass, höchstens drei Funde), Empfehlung für heute und Ausblick auf morgen. Vor dem Check-in bleibt sie bis mittags zu. Vergangene Tage über die Pfeile, durch Wischen oder im Kalender (violetter Punkt: ungewöhnliche Nacht); „Verläufe“ führt zu den Insights. Messwerte und Funde kommen aus dem Daten-Repo (`day`), die Empfehlung rechnet die App aus Plan und Check-in

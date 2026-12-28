@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.45.0';
+const APP_VERSION = '0.46.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -144,7 +144,7 @@ function h(tag, props, ...kids) {
 }
 function svg(tag, attrs, ...kids) {
   const el = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) { if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v); }
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null && v !== false) { if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (k === 'style') el.style.cssText = v; else el.setAttribute(k, v); }       // style als Attribut sperrt die CSP
   for (const kid of kids.flat(3)) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
   return el;
 }
@@ -319,7 +319,7 @@ function closeSheet() {
     const ghost = h('div', { class: 'sheetghost', 'aria-hidden': 'true' }), from = panel.style.transform || 'translateY(0)';
     ghost.append(...el.childNodes); document.body.append(ghost);
     if (back) back.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' });
-    panel.animate([{ transform: from }, { transform: 'translateY(100%)' }], { duration: 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
+    panel.animate(desk() ? [{ opacity: 1 }, { opacity: 0, transform: 'scale(0.98)' }] : [{ transform: from }, { transform: 'translateY(100%)' }], { duration: desk() ? 130 : 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
     setTimeout(() => ghost.remove(), 230);
   }
   el.hidden = true; el.replaceChildren();
@@ -822,6 +822,7 @@ function exerciseFromHistory(name) {
            swapped_from: null, swap_reason: null, note: '', sel: null, planW: w, sets };
 }
 function startSession(plan) {
+  if (isPc()) return;                      // Training läuft nur am Handy
   if (active) { toast('Es läuft schon eine Einheit'); return; }
   if (plan && planDone(plan)) { toast('Schon abgeschlossen'); return; }
   const now = new Date(), title = plan ? plan.title : 'Freie Einheit', gap = backDue();
@@ -877,10 +878,34 @@ async function keepAwake() {
 
 // ---------- Rahmen ----------
 const TABS = [['home', 'home', 'Heute'], ['calendar', 'calendar', 'Kalender'], ['exercises', 'chart', 'Fortschritt'], ['settings', 'sliders', 'Einstellungen']];
+/* Am PC (Maus statt Finger) lässt sich kein Training starten, dafür ist das Handy da (John 28.12.2026). In breiten Fenstern steht
+   das Menü links, und die Übersichten bekommen Spalten; schmale Fenster und das Handy sehen die Handy-Ansicht. */
+const MOUSE = window.matchMedia('(hover: hover) and (pointer: fine)'), WIDE = window.matchMedia('(min-width: 1000px)');
+function isPc() { return !window.chadShell && MOUSE.matches; }
+function desk() { return isPc() && WIDE.matches; }
+[MOUSE, WIDE].forEach(m => m.addEventListener('change', () => render()));
+/* Lange Seiten stehen am PC in zwei Spalten: Die Reihenfolge bleibt, geteilt wird dort, wo beide etwa gleich lang sind, am liebsten
+   vor einer Überschrift. Lädt etwas nach (Aufzeichnung), wird neu geteilt. */
+const SPLIT = ['p-ins', 'p-all', 'p-goals', 'p-sport', 'done', 'mon', 'calsport'];
+function deskSplit() {
+  const page = document.querySelector('#app > .page'); if (!desk() || !page || !SPLIT.includes(document.body.dataset.page)) return;
+  const was = page.querySelector('.cols'); if (was) { was.replaceWith(...[...was.children].flatMap(c => [...c.childNodes])); page.classList.remove('split'); }
+  const sw = page.querySelector(':scope > .swipebox'), box = sw && page.children.length === 2 ? sw : page, kids = [...box.children].slice(box === page ? 1 : 0);
+  if (kids.length < 3 || page.offsetHeight < window.innerHeight * 1.05) return;
+  const isHead = (k) => k.matches('.kicker, h2'), top = kids[0].getBoundingClientRect().top, end = box.getBoundingClientRect().bottom, cuts = []; let bot = top;
+  kids.forEach((k, i) => {
+    const r = k.getBoundingClientRect(); if (!r.height) return;
+    if (i && !isHead(kids[i - 1])) cuts.push({ i, long: Math.max(bot - top, end - r.top), head: isHead(k) });
+    bot = r.bottom;
+  });
+  if (!cuts.length) return;
+  const best = (l) => l.reduce((x, y) => y.long < x.long ? y : x), any = best(cuts), heads = cuts.filter(x => x.head), cut = heads.length && best(heads).long <= any.long * 1.4 ? best(heads) : any;
+  page.classList.add('split'); box.append(h('div', { class: 'cols' }, h('div', { class: 'col' }, kids.slice(0, cut.i)), h('div', { class: 'col side' }, kids.slice(cut.i))));
+}
 function tabbar() {
-  const cur = view === 'exercise' ? (backTo === 'calendar' ? 'calendar' : backTo === 'preview' || backTo === 'done' ? 'home' : 'exercises') : view === 'preview' ? 'home' : view === 'day' ? dayFrom : view === 'push' ? 'settings' : view;
+  const cur = view === 'exercise' ? (backTo === 'calendar' ? 'calendar' : backTo === 'preview' || backTo === 'done' ? 'home' : 'exercises') : view === 'preview' ? 'home' : view === 'day' ? dayFrom : view === 'push' ? 'settings' : view === 'done' ? (doneBack === 'day' ? dayFrom : doneBack) : ['checkin', 'finish', 'cheer'].includes(view) ? 'home' : view;
   return h('nav', { class: 'tabbar', 'aria-label': 'Bereiche' }, TABS.map(([v, ic, label]) =>
-    h('button', { class: 'tab' + (cur === v ? ' on' : ''), 'aria-label': label, 'aria-current': cur === v ? 'page' : null, onclick: () => tabTap(v) }, cur === v ? h('i', { class: 'tabpill' }) : null, icon(ic))));
+    h('button', { class: 'tab' + (cur === v ? ' on' : ''), 'aria-label': label, 'aria-current': cur === v ? 'page' : null, onclick: () => tabTap(v) }, cur === v ? h('i', { class: 'tabpill' }) : null, icon(ic), h('span', { class: 'tab-l' }, label))));
 }
 /* Ein Symbol der Leiste führt immer auf die Übersicht seines Reiters, auch von einer Unterseite oder aus einem anderen Reiter.
    Wer schon dort ist, kommt an den Seitenanfang. */
@@ -897,7 +922,7 @@ function tabTap(v) {
 let ringDraw = null, revealTimer = null, slideDir = '';
 function render() {
   const root = document.getElementById('app'), foot = document.getElementById('foot');
-  closeSheet(); ringDraw = null; holdDraw = null; clearTimeout(revealTimer);
+  closeSheet(); ringDraw = null; holdDraw = null; clearTimeout(revealTimer); document.body.classList.toggle('desk', desk());
   if (!cfg) { foot.replaceChildren(); document.body.dataset.view = 'connect'; return root.replaceChildren(viewConnect()); }
   if ((view === 'session' && !active) || (view === 'finish' && !active && !fin) || (view === 'preview' && !previewPlan())) view = 'home';
   if (view !== 'finish' && fin) fin = null;
@@ -911,10 +936,11 @@ function render() {
   const views = { year: viewYear, home: viewHome, preview: viewPreview, session: viewSession, finish: viewFinish, cheer: viewCheer, done: viewDone, checkin: viewCheckin, calendar: viewCalendar, day: viewDay, exercises: viewExercises, exercise: viewExercise, settings: viewSettings, push: viewPush, connect: viewConnect };
   root.replaceChildren((views[view] || viewHome)());
   if (view === 'session') foot.replaceChildren(sessionNav());
-  else if (view === 'preview') foot.replaceChildren(previewNav());
-  else if (['finish', 'cheer', 'done', 'checkin', 'connect', 'year'].includes(view)) foot.replaceChildren();
+  else if (view === 'preview' && !isPc()) foot.replaceChildren(previewNav());
+  else if ((desk() ? ['connect', 'year'] : ['finish', 'cheer', 'done', 'checkin', 'connect', 'year']).includes(view)) foot.replaceChildren();
   else foot.replaceChildren(tabbar());
-  document.body.dataset.view = view;
+  document.body.dataset.view = view; document.body.dataset.page = view === 'exercises' ? 'p-' + prog.lvl : view === 'calendar' ? (monKey ? 'mon' : calSport ? 'calsport' : 'calendar') : view;      // Spalten am PC
+  deskSplit();
   justSet.clear();
   if (view === 'home') { clearTimeout(medalT); medalT = setTimeout(medalInbox, 500); }
 }
@@ -1074,8 +1100,8 @@ function viewHome() {
       onToday ? h('div', { class: 'hsub small muted' }, meta && meta.block ? meta.block.name + ' · ' + meta.block.week + '/' + meta.block.weeks : '')
         : h('button', { class: 'link back hsub', 'aria-label': 'Zurück zu heute', onclick: () => { const d = homeSel(), back = d && d > today() ? 'r' : 'l'; homeOff = 0; homeDay = null; daySlide = d ? back : ''; vt(render, null); } }, icon('undo'), 'Heute')), h('div', { class: 'row' }, onToday ? serieChip() : null, syncDot())),
     weekStrip(wk, sel)];
-  const top = kids.splice(0);
-  if (onToday) kids.push(fitCard(), nightCard(), dayCard(), backCard(wk));
+  const top = kids.splice(0), wide = desk(), side = wide ? [] : kids, wk0 = wide && homeOff ? weekData(0) : wk;       // am PC steht rechts immer, was heute gilt
+  if (onToday || wide) side.push(fitCard(), nightCard(), dayCard(), backCard(wk0));
   if (homeOff < 0 && !homeDay) kids.push(recapCard(wk));
   if (sel) kids.push(dayBlocks(sel, wk, false));
   else {                           // andere Woche ohne gewählten Tag: alle Tage untereinander
@@ -1083,22 +1109,23 @@ function viewHome() {
     for (let i = 0; i < 7; i++) { const iso = addDays(wk.w.from, i), bl = dayBlocks(iso, wk, true); if (bl.length) { any = true; kids.push(h('div', { class: 'kicker sep' }, weekday(iso) + ' ' + shortDate(iso)), bl); } }
     if (!any) kids.push(h('div', { class: 'hero flat' }, h('span', { class: 'badge-ic other' }, icon('calendar')), h('div', { class: 'big muted' }, homeOff > 0 ? 'Noch nicht geplant' : 'Keine Einträge')));
   }
-  if (onToday) {
+  if (onToday || wide) {
     const nx = nextUp(false);
-    if (new Date(td + 'T12:00').getDay() === 0 || (wk.planned && wk.items.some(x => !x.opt && !x.info) && wk.items.filter(x => !x.opt && !x.info && !x.extra).every(x => x.done))) kids.push(recapCard(wk));
-    kids.push(backTile());
-    kids.push(gearHomeTile());
-    kids.push(monHomeTile());
-    kids.push(yearHomeTile());
-    if (nx) kids.push(nextCard(nx));
-    kids.push(h('div', { class: 'tiles three' },
+    if (new Date(td + 'T12:00').getDay() === 0 || (wk0.planned && wk0.items.some(x => !x.opt && !x.info) && wk0.items.filter(x => !x.opt && !x.info && !x.extra).every(x => x.done))) side.push(recapCard(wk0));
+    side.push(backTile());
+    side.push(gearHomeTile());
+    side.push(monHomeTile());
+    side.push(yearHomeTile());
+    if (nx && onToday) kids.push(nextCard(nx));
+    if (onToday) kids.push(h('div', { class: 'tiles ' + (isPc() ? 'two' : 'three') },
       h('button', { class: 'tile', 'aria-label': 'Check-in', onclick: () => show('checkin') }, icon(todayCheckin() ? 'check' : 'heart'), h('span', {}, 'Check-in')),
-      active ? null : h('button', { class: 'tile', 'aria-label': 'Freie Einheit', onclick: () => startSession(null) }, icon('dumbbell'), h('span', {}, 'Frei')),
+      active || isPc() ? null : h('button', { class: 'tile', 'aria-label': 'Freie Einheit', onclick: () => startSession(null) }, icon('dumbbell'), h('span', {}, 'Frei')),
       h('button', { class: 'tile', 'aria-label': 'Aktivität abhaken', onclick: () => sheet('Abhaken', h('div', { class: 'tiles three' }, ['run', 'ride', 'other'].map(k => h('button', { class: 'tile', 'aria-label': SPORT[k][1] + ' abhaken', onclick: () => startCheckoff(k, null) }, icon(SPORT[k][0]), h('span', {}, SPORT[k][1]))))) }, icon('check'), h('span', {}, 'Abhaken'))));
-    kids.push(complaintHome());
+    side.push(complaintHome());
   }
   const box = h('div', { class: 'swipebox' + (daySlide && motionOn() ? ' slide-' + daySlide : '') }, kids); daySlide = '';
-  return h('div', { class: 'page' }, top, box);
+  const right = wide ? side.flat(2).filter(Boolean) : [];
+  return h('div', { class: 'page' + (right.length ? ' pg2' : '') }, right.length ? [h('div', { class: 'col' }, top, box), h('aside', { class: 'col side', 'aria-label': 'Heute im Blick' }, right)] : [top, box]);
 }
 /* Ausdauereinheit aus dem Wochenplan, ergänzt um die Zielwerte der nächsten Einheit aus dem Repo, wenn es dieselbe ist. */
 function cardioInfo(x, iso, wk) {
@@ -3383,6 +3410,15 @@ window.addEventListener('popstate', () => {
   if (!goBack()) toast('Nochmal zurück schließt die App');
   syncHistory();
 });
+document.addEventListener('keydown', (ev) => {        // Tastatur am PC: Pfeile blättern Woche, Monat, Tag und Rückblick, Esc schließt oder geht zurück
+  if (ev.defaultPrevented || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || document.getElementById('stage')) return;
+  const sh = !document.getElementById('sheet').hidden, typing = /^(INPUT|TEXTAREA|SELECT)$/.test((ev.target || {}).tagName);
+  if (ev.key === 'Escape' && isPc()) { if (sh) closeSheet(); else if (!typing && navDepth()) goBack(); setTimeout(syncHistory, 0); return; }
+  const dir = ev.key === 'ArrowLeft' ? 0 : ev.key === 'ArrowRight' ? 1 : -1; if (dir < 0 || sh || typing || view === 'session') return;
+  const two = [...document.querySelectorAll('#app .monsw')], b = view === 'year' ? null : monKey || calSport ? two.find(x => x.querySelector('.ic') === (dir ? x.lastElementChild : x.firstElementChild)) : document.querySelector('#app [aria-label="' + ({ home: ['Vorige Woche', 'Nächste Woche'], calendar: ['Monat zurück', 'Monat vor'], day: ['Tag zurück', 'Tag vor'] }[view] || [])[dir] + '"]');
+  if (view === 'year') yearGo(dir ? 1 : -1); else if (b && !b.disabled) b.click(); else return;
+  ev.preventDefault();
+});
 document.addEventListener('click', () => setTimeout(syncHistory, 0));
 document.addEventListener('touchend', () => setTimeout(syncHistory, 0), { passive: true });
 
@@ -3880,12 +3916,13 @@ function viewCalendar() {
     cells.push(h('button', { class: 'cell' + (iso === td ? ' today' : '') + (ent.length ? ' has' : '') + (iso === sel ? ' sel' : ''), 'aria-pressed': iso === sel ? 'true' : 'false', 'aria-label': dayTitle(iso) + (ent.length ? ', ' + fitWord(ent.length) : pl.length ? ', geplant' : ''), onclick: () => { calDay = iso; render(); } },
       h('span', { class: 'dn' }, String(d)), h('span', { class: 'marks' }, ent.slice(0, 3).map(x => h('i', { class: 'm ' + x.s })), pl.slice(0, 3 - Math.min(3, ent.length)).map(x => h('i', { class: 'm plan ' + x.sport })), oddN ? h('i', { class: 'm night' }) : null)));
   }
-  return h('div', { class: 'page' },
+  const left = [
     h('div', { class: 'row spread' }, iconBtn('left', 'Monat zurück', () => shift(-1), 'bare'), h('h1', { class: 'month' }, first.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' })), iconBtn('right', 'Monat vor', () => shift(1), 'bare')),
     h('div', { class: 'metas center' }, Object.keys(SPORT).filter(k => count[k]).map(k => h('button', { class: 'meta calcount ' + k, 'data-vt': 'cs:' + k, 'aria-label': SPORT[k][1] + ': ' + fitWord(count[k]) + ' ansehen', onclick: () => openSport(k) }, icon(SPORT[k][0]), String(count[k]), icon('right', 'faint')))),
     h('div', { class: 'cal head' }, ['M', 'D', 'M', 'D', 'F', 'S', 'S'].map(x => h('span', {}, x))),
-    h('div', { class: 'cal swipebox' + sl }, cells),
-    sel ? h('section', { class: 'calday', 'aria-live': 'polite' }, h('div', { class: 'kicker sep' }, dayTitle(sel)), dayList(sel)) : null, monCalTile(calYM));
+    h('div', { class: 'cal swipebox' + sl }, cells)];
+  const right = [sel ? h('section', { class: 'calday', 'aria-live': 'polite' }, h('div', { class: 'kicker sep' }, dayTitle(sel)), dayList(sel)) : null, monCalTile(calYM)];
+  return h('div', { class: 'page' + (desk() ? ' pg2' : '') }, desk() ? [h('div', { class: 'col' }, left), h('div', { class: 'col side' }, right)] : [left, right]);
 }
 function showDay(iso) { sheet(dayTitle(iso), dayList(iso)); }
 
@@ -3969,9 +4006,8 @@ function progHub() {
     tile('run', 'run', 'Lauf', deNum(Math.round(sum4(r4) * 10) / 10), 'km', r4, () => { prog = { lvl: 'sport', g: '', sport: 'run' }; spMetric = ''; spPick = null; nav('prog:run'); }, 'prog:run'),
     tile('bike', 'ride', 'Rad', deNum(Math.round(sum4(b4) / 6) / 10), 'h', b4, () => { prog = { lvl: 'sport', g: '', sport: 'ride' }; spMetric = ''; spPick = null; nav('prog:ride'); }, 'prog:ride'),
     (() => { const dd = dailyData().filter(x => x.ready != null), l = dd[dd.length - 1]; return dd.length ? tile('heart', 'well', 'Befinden', String(l.ready), 'Readiness', dd.slice(-8).map(x => x.ready), () => { prog = { lvl: 'well', g: '', sport: prog.sport }; wellPick = null; nav('prog:well'); }, 'prog:well') : null; })(),
-    gearHubTile(),
-    yearDoc() ? h('div', { class: 'kicker sep' }, 'Rückblick') : null,
-    yearHubTile(),
+    desk() && yearDoc() ? [h('div', { class: 'hubcol' }, gearHubTile()), h('div', { class: 'hubcol' }, h('div', { class: 'kicker sep' }, 'Rückblick'), yearHubTile())]
+      : [gearHubTile(), yearDoc() ? h('div', { class: 'kicker sep' }, 'Rückblick') : null, yearHubTile()],
     bests.length ? [h('div', { class: 'kicker sep' }, 'Neue Bestwerte'), h('div', { class: 'plist' }, bests.map(x => h('button', { class: 'prow', 'aria-label': 'Bestwert ' + x.n, onclick: () => { exName = x.n; backTo = 'exercises'; exPick = x.d; exMetric = 'e1rm'; exRange = 0; show('exercise'); } },
       h('span', { class: 'hl-ic sm' }, icon('trophy')), h('span', { class: 'grow' }, x.n), h('span', { class: 'nowrap' }, h('strong', {}, deNum(x.v)), h('span', { class: 'small muted' }, ' kg · ' + shortDate(x.d))))))] : null);
 }
@@ -4504,7 +4540,7 @@ function recTiles(doc) {            // was über Soll/Ist hinausgeht; nur, wenn 
 /* Platzhalter, der sich füllt, sobald die Aufzeichnung geladen ist. full: auch Soll/Ist, Kilometer und Kacheln. */
 function recBlock(en, iso, big, full, onDoc) {
   const box = h('div', { class: 'recx' }, en.tl ? h('div', { class: 'routecard' }, h('div', { class: 'routemap' + (big ? ' big' : '') }, routeLine(en.tl, en.s, 'ph'))) : null);
-  loadTrack(en.tr).then(doc => { if (!box.isConnected) return; const m = recModel(doc); box.replaceChildren(...[recMain(doc, m, en, iso, big), full ? recGoals(doc) : null, full ? recSplits(doc) : null, full ? recTiles(doc) : null].filter(Boolean)); if (onDoc) onDoc(doc); })
+  loadTrack(en.tr).then(doc => { if (!box.isConnected) return; const m = recModel(doc); box.replaceChildren(...[recMain(doc, m, en, iso, big), full ? recGoals(doc) : null, full ? recSplits(doc) : null, full ? recTiles(doc) : null].filter(Boolean)); if (onDoc) onDoc(doc); if (full && desk()) { box.replaceWith(...box.childNodes); deskSplit(); } })
     .catch(e => { const m = box.querySelector('.routemap'); if (m) m.classList.add('off'); if (big) toast(e instanceof TypeError ? 'Kein Netz' : 'Aufzeichnung nicht gefunden'); });
   return box;
 }
@@ -5043,8 +5079,8 @@ function viewSettings() {
     refresh,
     h('button', { class: 'rowbtn', onclick: () => flush(true), disabled: !n }, icon('cloud'), h('span', { class: 'grow' }, n ? n + ' warten' : 'Alles übertragen')),
     h('button', { class: 'rowbtn', 'aria-pressed': opts.motion !== false ? 'true' : 'false', onclick: () => { opts.motion = opts.motion === false; store.set(LS.opts, opts); applyMotion(); render(); } }, icon('move'), h('span', { class: 'grow' }, 'Animationen'), h('span', { class: 'toggle' + (opts.motion !== false ? ' on' : '') })),
-    h('button', { class: 'rowbtn', 'aria-pressed': opts.sound !== false ? 'true' : 'false', onclick: () => { opts.sound = opts.sound === false; store.set(LS.opts, opts); if (opts.sound) playDing(); render(); } }, icon('bolt'), h('span', { class: 'grow' }, 'Ton am Pausenende'), h('span', { class: 'toggle' + (opts.sound !== false ? ' on' : '') })),
-    h('button', { class: 'rowbtn', 'aria-pressed': opts.vibrate !== false ? 'true' : 'false', onclick: () => { opts.vibrate = opts.vibrate === false; store.set(LS.opts, opts); if (opts.vibrate) buzz([300, 150, 300]); render(); } }, icon('vibrate'), h('span', { class: 'grow' }, 'Vibration'), h('span', { class: 'toggle' + (opts.vibrate !== false ? ' on' : '') })),
+    isPc() ? null : [h('button', { class: 'rowbtn', 'aria-pressed': opts.sound !== false ? 'true' : 'false', onclick: () => { opts.sound = opts.sound === false; store.set(LS.opts, opts); if (opts.sound) playDing(); render(); } }, icon('bolt'), h('span', { class: 'grow' }, 'Ton am Pausenende'), h('span', { class: 'toggle' + (opts.sound !== false ? ' on' : '') })),
+    h('button', { class: 'rowbtn', 'aria-pressed': opts.vibrate !== false ? 'true' : 'false', onclick: () => { opts.vibrate = opts.vibrate === false; store.set(LS.opts, opts); if (opts.vibrate) buzz([300, 150, 300]); render(); } }, icon('vibrate'), h('span', { class: 'grow' }, 'Vibration'), h('span', { class: 'toggle' + (opts.vibrate !== false ? ' on' : '') }))],
     h('button', { class: 'rowbtn', onclick: () => show('push') }, icon('bell'), h('span', { class: 'grow' }, 'Mitteilungen'), h('span', { class: 'small muted' }, pushOn() ? 'an' : ''), icon('right', 'faint')),
     h('button', { class: 'rowbtn', onclick: () => show('connect') }, icon('sliders'), h('span', { class: 'grow' }, 'Verbindung'), h('span', { class: 'small muted' }, cfg.repo.split('/')[1])),
     h('button', { class: 'rowbtn danger', onclick: (ev) => {
