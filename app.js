@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.47.0';
+const APP_VERSION = '0.48.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -44,6 +44,7 @@ const ICONS = {
   refresh: ['M20 11a8 8 0 0 0-14.5-4M4 4v4h4', 'M4 13a8 8 0 0 0 14.5 4M20 20v-4h-4'],
   trash: ['M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13'],
   pin: ['M12 21s-6-5.3-6-10a6 6 0 0 1 12 0c0 4.7-6 10-6 10z', 'M10 11a2 2 0 1 0 4 0a2 2 0 1 0-4 0'],
+  lock: ['M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z', 'M8 11V7a4 4 0 0 1 8 0v4'],
   clock: ['M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0', 'M12 7v5l3 2'],
   layers: ['M12 4l8 4-8 4-8-4z', 'M4 12l8 4 8-4', 'M4 16l8 4 8-4'],
   heart: ['M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z'],
@@ -4104,98 +4105,207 @@ function hmCard(short) {            // short: auf der Zielseite steht der längs
     h('div', { class: 'row spread' }, h('div', { class: 'iv' }, clock5(m.lo) + '–' + clock5(m.hi), h('i', {}, 'h')), h('span', { class: 'tag' }, 'Faustformel')),
     l && !short ? [h('div', { class: 'gbar' }, pbar('gbar-f run', Math.min(100, l[0] / 21.1 * 100))), h('div', { class: 'row spread small muted' }, h('span', {}, 'Längster Lauf ' + deNum(Math.round(l[0] * 10) / 10) + ' km'), h('span', {}, '21,1 km'))] : null)];
 }
-/* Ausblick Laufen (scripts/run_forecast.py im Repo, appdata.run.fc): Dort stehen die Regeln und alle Termine, auch die der
-   „Was wäre, wenn“-Fälle; hier wird nur gewählt und gezeichnet. fcSkip = so viele lange Läufe fallen als Nächstes aus,
-   fcFreq = Einheiten je Woche ('3' = 3 Läufe + Rad, '2' = 2 + Rad, '0' = 2 ohne Rad). */
-let fcOn = false, fcSkip = 0, fcFreq = '2';
-function fcDoc() { const f = runDoc().fc; return f && f.ms && f.ms.length && f.skip && f.skip.length ? f : null; }
-function openForecast() { view = 'exercises'; prog = { lvl: 'sport', g: '', sport: 'run' }; spMetric = ''; spPick = null; fcOn = true; fcSkip = 0; fcFreq = '2'; nav('prog:run'); }
-function fcDays(n) { n = Math.abs(n); return n >= 21 ? Math.round(n / 7) + ' Wochen' : n + ' Tage'; }
-function fcStatus(f) {             // [Symbol, Text, Klasse]; „dahinter“ bleibt neutral, gewarnt wird erst, wenn die Reserve schmilzt
-  const base = f.skip[0].r, s = f.skip[fcSkip] || f.skip[0], a = base[base.length - 1], b = s.r[s.r.length - 1];
-  if (f.st === 'done') return ['check', 'geschafft', 'up'];
-  if (b == null || b < 0) return ['x', 'Termin nicht drin', 'dn'];
-  if (fcSkip && b !== a) return ['dn', (a - b) + ' Wo. weniger', b < 4 ? 'dn' : ''];
-  return { ahead: ['up', fcDays(f.lag) + ' voraus', 'up'], plan: ['check', 'im Plan', 'up'], tight: ['dn', 'wird eng', 'dn'] }[f.st] || ['clock', fcDays(f.lag) + ' dahinter', ''];
+/* Ausblick Laufen (scripts/run_forecast.py im Repo, appdata.run.fc): Dort stehen die Regeln, die Prognose und alle Termine,
+   auch die der „Was wäre, wenn“-Fälle; hier wird nur gewählt und gezeichnet. fcSkip = so viele lange Läufe fallen als Nächstes
+   aus, fcRuns = wirklich gelaufene Läufe je Woche ('2', '2.5' = 2–3, '3'), fcRide = mit Rad, fcAt = im Graphen gewählte
+   Woche (ihr Sonntag). fx.c[„Läufe|Ausfälle“]: md mittlerer Verlauf, lo und hi die Spanne für 8 von 10 Verläufen (km × 10). */
+let fcOn = false, fcSkip = 0, fcRuns = '2.5', fcRide = 1, fcAt = '';
+function fcDoc() { const f = runDoc().fc; return f && f.fx && f.fx.c && f.ms && f.ms.length ? f : null; }
+function fcReset() { fcSkip = 0; fcRuns = '2.5'; fcRide = 1; fcAt = ''; }
+function openForecast() { view = 'exercises'; prog = { lvl: 'sport', g: '', sport: 'run' }; spMetric = ''; spPick = null; fcOn = true; fcReset(); nav('prog:run'); }
+function fcCase(f) { return f.fx.c[fcRuns + '|' + fcSkip] || f.fx.c['2.5|0']; }
+function fcSun(iso) { return addDays(mondayOf(iso), 6); }
+const FC_MON = ['Jan.', 'Feb.', 'März', 'April', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
+function fcWhen(iso) {             // grob, weil die Prognose nicht genauer ist: „Mitte März“
+  if (!iso) return 'offen';
+  const d = +iso.slice(8, 10); return (d <= 10 ? 'Anfang ' : d <= 20 ? 'Mitte ' : 'Ende ') + FC_MON[+iso.slice(5, 7) - 1] + (iso.slice(0, 4) > addDays(today(), 330).slice(0, 4) ? ' ' + iso.slice(2, 4) : '');
 }
-function fcChart(f) {              // Ist, Soll-Linie und der Bereich zwischen „schnellstens“ und „wie zuletzt“
-  const W = 320, H = 196, L = 4, R = 10, T = 20, B = 22, ts = (d) => Date.parse(d + 'T12:00'), now = ts(f.asof), goal = f.ms[f.ms.length - 1], s = f.skip[fcSkip] || f.skip[0], cur = f.cur[0];
-  const runs = sportSessions('run').filter(x => x.km && x.d <= f.asof && x.d >= addDays(f.asof, -100)), far = Math.max(...f.skip.map(x => ts(x.e[x.e.length - 1] || goal[2])));
-  const t0 = runs.length ? ts(runs[0].d) : now, t1 = Math.max(ts(goal[2]), Math.min(far, ts(goal[2]) + 90 * 864e5)), lo = Math.max(0, Math.min(cur, ...runs.map(x => x.km)) - 1), hi = goal[1];
-  const x = (t) => L + (t - t0) / (t1 - t0) * (W - L - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B), xy = (t, v) => x(t).toFixed(1) + ',' + y(v).toFixed(1);
-  const top = (q) => {             // längster Lauf bis zu diesem Tag; leichtere Wochen senken ihn nicht
-    const out = [[now, cur]]; let mx = cur;
-    for (const [d, km] of q.p) { if (!km || km <= mx) continue; const a = out[out.length - 1], t = ts(d); if (t > t1) { out.push([t1, a[1] + (km - a[1]) * (t1 - a[0]) / (t - a[0])]); return out; } mx = km; out.push([t, km]); }
-    if (out[out.length - 1][0] < t1) out.push([t1, mx]); return out; };
-  const slow = f.slow.map(a => [ts(a[0]), Math.max(cur, a[1])]); if (slow[slow.length - 1][0] < t1) slow.push([t1, slow[slow.length - 1][1]]);
-  const up = top(s), str = (a) => a.map(q => xy(q[0], q[1])).join(' '), ist = []; let mx = 0;
-  runs.forEach(q => { if (q.km > mx) { if (mx) ist.push(xy(ts(q.d), mx)); mx = q.km; ist.push(xy(ts(q.d), mx)); } }); if (mx !== cur) ist.push(xy(now, mx)); ist.push(xy(now, cur));
-  const months = [], m0 = new Date(t0); for (let d = new Date(m0.getFullYear(), m0.getMonth() + 1, 1, 12); d <= t1; d.setMonth(d.getMonth() + 1)) months.push(new Date(d));
-  const step = Math.ceil(months.length / 5), mid = up.find(q => q[1] >= lo + (hi - lo) * 0.62) || up[up.length - 1], low = slow[Math.floor(slow.length * 0.55)], next = f.ms.findIndex(m => !m[3]), g10 = f.gate.km[1], end = f.slow[f.slow.length - 1];
-  return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart fc' + (fresh('fc') ? ' rv-x' : ''), role: 'img', 'aria-label': 'Längster Lauf ' + deNum(cur) + ' km, Soll heute ' + deNum(f.soll) + ' km. ' + goal[0] + ' frühestens ' + (s.e[s.e.length - 1] ? shortDate(s.e[s.e.length - 1]) : 'offen') + ', geplant bis ' + shortDate(goal[2]) + ', im Tempo der letzten Wochen bis dahin ' + deNum(end[1]) + ' km' },
-    [[goal[1], deNum(goal[1]) + ' km'], cur < g10 ? [g10, deNum(g10) + ' km'] : null].filter(Boolean).map(([v, l]) => [svg('line', { x1: L, x2: W - R, y1: y(v).toFixed(1), y2: y(v).toFixed(1), class: 'grid' }), svg('text', { x: L, y: (y(v) - 5).toFixed(1), class: 'lbl' }, l)]),
-    svg('polygon', { points: str(up) + ' ' + str(slow.slice().reverse()), class: 'cone' }),
-    fcSkip ? svg('polyline', { points: str(top(f.skip[0])), class: 'was' }) : null,
-    svg('line', { x1: x(now).toFixed(1), x2: x(now).toFixed(1), y1: y(hi * 0.9).toFixed(1), y2: H - B, class: 'now' }), svg('text', { x: x(now).toFixed(1), y: (y(hi * 0.9) - 4).toFixed(1), class: 'lbl mid' }, 'heute'),
-    svg('polyline', { points: str(f.line.map(a => [ts(a[0]), a[1]])), class: 'soll' }),
-    f.ms.map((m, i) => svg('circle', { cx: x(ts(m[2])).toFixed(1), cy: y(m[1]).toFixed(1), r: i === next ? 5 : 3.5, class: 'ms' + (m[3] ? ' done' : i === next ? ' next' : '') })),
-    svg('polyline', { points: ist.join(' '), class: 'line' }), svg('circle', { cx: x(now).toFixed(1), cy: y(cur).toFixed(1), r: 4.5, class: 'pt last' }),
-    fcSkip || x(mid[0]) - 74 < x(now) ? null : svg('text', { x: (x(mid[0]) - 7).toFixed(1), y: y(mid[1]).toFixed(1), class: 'lbl end' }, 'schnellstens'), end[1] < hi * 0.8 ? svg('text', { x: x(low[0]).toFixed(1), y: (y(low[1]) + 16).toFixed(1), class: 'lbl' }, 'wie zuletzt') : null,
-    months.filter((d, i) => i % step === 0).map(d => svg('text', { x: Math.max(L + 8, Math.min(W - R - 8, x(d.getTime()))).toFixed(1), y: H - 4, class: 'lbl mid' }, MONS[d.getMonth()])));
+function fcWeeks(a, b) { return Math.round(dayDiff(a, b) / 7); }
+function fcWo(n) { return n === 1 ? '1 Woche' : n + ' Wochen'; }
+function fcSoll(f, iso) {          // Soll-Linie an diesem Tag, vor ihrem Anfang keine
+  const l = f.line; if (iso < l[0][0]) return null;
+  for (let i = 1; i < l.length; i++) if (iso <= l[i][0]) return l[i - 1][1] + (l[i][1] - l[i - 1][1]) * dayDiff(l[i - 1][0], iso) / Math.max(1, dayDiff(l[i - 1][0], l[i][0]));
+  return l[l.length - 1][1];
 }
-const FC_FORMS = [['repeat', 'Fahrtspiel', '6–8 × 1–2 min zügig'], ['gauge', 'Schwelle', '3 × 6 min'], ['up', 'Berg', '6–8 × 45–60 s, bergab gehen'], ['chart', 'Progression', 'letzte 10–15 min zügig']];
+function fcAhead(f, sun) {         // Prognose für eine Woche: längster Lauf (Mitte, von, bis) in km
+  const c = fcCase(f), i = Math.round(dayDiff(f.fx.w0, sun) / 7); if (i < 0) return { md: f.cur[0], lo: f.cur[0], hi: f.cur[0] };
+  const j = Math.min(i, c.md.length - 1); return { md: c.md[j] / 10, lo: c.lo[j] / 10, hi: c.hi[j] / 10 };
+}
+function fcGate(f) { return f.gate.open || fcCase(f).g[fcRide ? 0 : 1]; }
+/* Laufstadien: Grundlage bis zum Gate, danach Tempo; ab 15 km Halbmarathon-Aufbau (Ausnahme der Spike-Regel möglich,
+   rules/endurance.md 5), ab 19,2 km liegen 21,1 km innerhalb der 10-%-Grenze. */
+const FC_STAGE = [['layers', 'Grundlage', 'Alles locker. Erst Häufigkeit und Länge, dann Tempo.'], ['bolt', 'Tempo dazu', 'Jede zweite Woche ein harter Lauf, der Rest bleibt locker.'], ['route', 'HM-Aufbau', 'Der lange Lauf führt. Tempo kommt aus Schwelle und Progression.'], ['flag', 'HM-bereit', 'Der Halbmarathon liegt innerhalb der 10-%-Grenze.']];
+function fcStage(f, sun, km) { const g = fcGate(f); return km >= 19.2 ? 3 : km >= 15 ? 2 : g && g <= sun ? 1 : 0; }
+function fcTypical(f, km, sun) {   // typische Woche bei diesem längsten Lauf: [Kennung, km, Minuten, Anteil der Wochen]
+  const w = f.wk, r = runDoc().form, pace = (r && r.now ? r.now : 420) / 60, r1 = (v) => Math.round(v * 10) / 10, st = fcStage(f, sun, km), g = fcGate(f), hard = g && g <= sun ? (st >= 2 ? 'thr' : 'fart') : '';
+  const second = r1(Math.min(w.cap, km * w.second)), third = r1(w.third / pace), out = [['long', km, km * pace, 1]], n = fcRuns === '3' ? 1 : fcRuns === '2.5' ? 0.5 : 0;
+  // Der harte Lauf kommt jede zweite Woche: bei drei Läufen statt des kurzen dritten, bei zweien statt des zweiten (endurance.md 5)
+  out.push(['easy', second, second * pace, hard && !n ? 0.5 : 1]); if (n && !(hard && n < 1)) out.push(['easy', third, w.third, hard ? 0.5 : n]);
+  if (hard) out.push([hard, 0, 45, 0.5]); if (fcRide) out.push(['ride', 0, w.ride, 1]);
+  return { list: out, km: out.reduce((a, x) => a + (x[1] || (x[0] === 'ride' ? 0 : x[2] / pace)) * x[3], 0), min: out.reduce((a, x) => a + x[2] * x[3], 0) };
+}
+function fcHours(min) { return deNum(Math.round(min / 6) / 10) + ' h'; }
+function fcSes(f, k) { return (f.ses || []).find(s => s.k === k); }
+function fcProfile(s, cls) {       // Profil einer Einheit: Breite = Zeit, Höhe und Farbe = Belastung
+  const W = 120, H = 36, n = s.b.length, gap = n > 8 ? 0.8 : 1.4, sum = s.b.reduce((a, x) => a + x[0], 0), hh = [5, 13, 24, 34]; let x = 0;
+  return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'fcprof ' + (cls || ''), preserveAspectRatio: 'none', 'aria-hidden': 'true' }, s.b.map(([w, l]) => { const ww = w / sum * (W - gap * (n - 1)), el = svg('rect', { x: x.toFixed(2), y: H - hh[l], width: Math.max(0.6, ww).toFixed(2), height: hh[l], rx: 1.2, class: 'l' + l }); x += ww + gap; return el; }));
+}
+function fcSesSheet(f, k) {
+  const s = fcSes(f, k); if (!s) return;
+  const g = fcGate(f), lock = s.gate && !f.gate.open, plan = (f.plan || []).find(x => x.k === k), wann = lock ? (g ? 'Frei etwa ' + fcWhen(g) : 'Bleibt so zu') : plan && !plan.done && plan.d >= today() ? (plan.a === 'ab' ? 'Ab KW ' : 'Geplant in KW ') + isoWeek(plan.d) : plan && plan.done ? 'Erledigt am ' + shortDate(plan.done) : 'Jetzt dran';
+  sheet(s.l, fcProfile(s, 'big' + (s.b.every(x => x[1] <= 1) ? ' low' : '')),
+    h('div', { class: 'metas' }, chip(lock ? 'lock' : /KW/.test(wann) ? 'calendar' : 'check', wann), chip('clock', s.dur), chip('heart', s.hr), s.max ? chip('limit', s.max) : null, chip('repeat', s.freq)),
+    h('p', { class: 'fcwhy' }, s.why),
+    h('ol', { class: 'fcdo' }, s.do.map(x => h('li', {}, x))),
+    h('div', { class: 'fccue' }, '„' + s.cue + '“'),
+    s.care ? h('div', { class: 'fact' }, icon('bell'), h('span', {}, s.care)) : null,
+    lock ? h('button', { class: 'prow', onclick: () => fcGateSheet(f) }, h('span', { class: 'grow' }, 'Was fehlt noch?'), icon('right', 'faint')) : null,
+    h('div', { class: 'fact soft fcnote' }, 'Vorläufig. Die Pulswerte werden nach dem Lauftest neu gesetzt.' + (s.prov ? ' Noch grob gesetzt: ' + s.prov + '.' : '')));
+}
+const FC_MS = { 8: 'Der nächste Schritt auf dem Weg zu 10 km.', 10: 'Mit 10 km am Stück ist die wichtigste Bedingung für Intervalle erfüllt.', 12: 'Das Ende der Spanne, die du ohne Mühe laufen wolltest.', 15: 'Ab hier wäre ein Halbmarathon mit einem einmaligen Sprung möglich, wenn du dich bewusst dafür entscheidest.', 18: 'Von hier sind es noch ein bis zwei lange Läufe bis zur vollen Distanz.' };
+function fcMsSheet(f, i) {
+  const m = f.ms[i], c = fcCase(f), d = c.d[i], last = i === f.ms.length - 1, sk = f.skip[fcSkip] || f.skip[0], e = sk.e[i], r = runDoc().form, pace = (r && r.now ? r.now : 420) / 60, run = Math.round(m[1] * pace);
+  const steps = []; let mx = 0; for (const [day, km] of sk.p) { if (!km) continue; steps.push([day, km, km > mx]); mx = Math.max(mx, km); if (km >= m[1] - 0.05) break; }
+  const show = steps.slice(-9), top = Math.max(...show.map(x => x[1]), 1);
+  const line = (l, v, sub, cls) => h('div', { class: 'prow' }, h('span', { class: 'grow' }, l), sub ? h('span', { class: 'small muted nowrap' }, sub) : null, h('span', { class: 'fc-p ' + (cls || '') }, v));
+  sheet(m[0],
+    h('p', { class: 'fcwhy' }, last ? 'Im heutigen lockeren Tempo wärst du etwa ' + durText(run) + ' unterwegs.' + (runDoc().hm ? '' : ' Eine Zielzeit gibt es nach dem Lauftest.') : (FC_MS[m[1]] || 'Ein Meilenstein auf dem Weg zum Halbmarathon.') + ' Im heutigen lockeren Tempo dauert das etwa ' + durText(run) + '.'),
+    h('div', { class: 'plist' }, line('Prognose', fcWhen(d[1]), d[0] ? fcWhen(d[0]) + (d[2] ? ' bis ' + fcWhen(d[2]) : ' oder später') : ''), line('Frühestens', e ? shortDate(e) : 'offen', 'jeder lange Lauf klappt', e && e > m[2] ? 'gwarn' : ''), line('Plan', shortDate(m[2]))),
+    show.length > 1 ? [h('div', { class: 'kicker sep' }, steps.length > show.length ? 'Die letzten Stufen dahin' : 'Schnellster erlaubter Weg'),
+      h('div', { class: 'fcsteps' }, show.map(([day, km, up]) => h('div', { class: up ? '' : 'light' }, h('b', {}, deNum(km)), svg('svg', { viewBox: '0 0 10 60', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg('rect', { x: 0, width: 10, y: (60 - km / top * 60).toFixed(1), height: (km / top * 60).toFixed(1), rx: 1 })), h('span', {}, shortDate(day)))))] : null,
+    h('div', { class: 'fact soft fcnote' }, 'Graue Balken sind leichtere Wochen. Der Weg ist die Obergrenze, kein Soll.'));
+}
 function fcGateSheet(f) {
-  const g = f.gate, legs = { knee: 'Knie', achilles: 'Achillessehne' };
+  const g = f.gate, legs = { knee: 'Knie', achilles: 'Achillessehne' }, e = fcGate(f);
   sheet('Intervalle',
-    h('p', {}, g.open ? 'Freigeschaltet seit ' + shortDate(g.open) + ' Harte Läufe wechseln sich mit dem Rad ab.' : 'Harte Läufe kommen dazu, sobald alle drei Ringe voll sind. Sehnen und Knochen brauchen dafür länger als die Ausdauer.'),
-    h('div', { class: 'kicker sep' }, 'Die letzten fünf Wochen'),
-    h('div', { class: 'plist' }, g.wk.map(w => h('div', { class: 'prow' }, icon(w[1] === 1 ? 'check' : 'x', w[1] === 1 ? 'okc' : 'faint'), h('span', { class: 'grow' }, 'KW ' + isoWeek(w[0])), h('span', { class: 'small muted nowrap' }, w[2] + (w[2] === 1 ? ' Lauf' : ' Läufe') + ' · ' + w[3] + '× Rad')))),
-    h('div', { class: 'fact soft' }, 'Voll zählt: 3 Läufe oder 2 Läufe + Rad ab 45 min. Vier von fünf reichen, Urlaub und Krankheit pausieren.'),
-    g.legs.length ? h('div', { class: 'fact soft' }, g.legs.map(x => (legs[x[0]] || 'Beine') + ' ' + deNum(x[1]) + '/10').join(' · ') + ' (höchster Wert der letzten 7 Tage, erlaubt bis 2)') : null,
+    h('p', { class: 'fcwhy' }, g.open ? 'Freigeschaltet seit ' + shortDate(g.open) + ' Harte Läufe wechseln sich mit dem Rad ab.' : (e ? 'Nach der Prognose frei: ' + fcWhen(e) + '. ' : 'Mit dieser Woche bleiben sie zu: Es fehlt das Rad oder der dritte Lauf. ') + 'Bis dahin alles locker, weil Sehnen und Knochen länger brauchen als die Ausdauer.'),
+    h('div', { class: 'plist' },
+      h('div', { class: 'prow' }, icon(g.km[0] >= g.km[1] ? 'check' : 'x', g.km[0] >= g.km[1] ? 'okc' : 'faint'), h('span', { class: 'grow' }, '10 km am Stück'), h('span', { class: 'small muted nowrap' }, deNum(g.km[0]) + ' km in 30 Tagen')),
+      h('div', { class: 'prow' }, icon(g.n >= g.need ? 'check' : 'x', g.n >= g.need ? 'okc' : 'faint'), h('span', { class: 'grow' }, '4 von 5 Wochen voll'), h('span', { class: 'small muted nowrap' }, 'bisher ' + g.n)),
+      h('div', { class: 'prow' }, icon(g.ok ? 'check' : 'x', g.ok ? 'okc' : 'faint'), h('span', { class: 'grow' }, 'Beine ruhig'), h('span', { class: 'small muted nowrap' }, g.legs.length ? g.legs.map(x => (legs[x[0]] || 'Beine') + ' ' + deNum(x[1])).join(' · ') : 'nichts offen'))),
+    h('div', { class: 'kicker sep' }, 'Die letzten Wochen'),
+    h('div', { class: 'fcwk' }, g.wk.map(w => h('div', { class: w[1] === 1 ? 'on' : '' }, icon(w[1] === 1 ? 'check' : 'x'), h('b', {}, 'KW ' + isoWeek(w[0])), h('span', {}, w[2] + (w[2] === 1 ? ' Lauf' : ' Läufe')), h('span', {}, w[3] ? w[3] + '× Rad' : 'kein Rad')))),
+    h('div', { class: 'fact soft fcnote' }, 'Voll: 3 Läufe, oder 2 Läufe und Rad ab 45 min. Urlaub und Krankheit pausieren.'),
     h('div', { class: 'kicker sep' }, 'Danach im Wechsel'),
-    h('div', { class: 'plist' }, FC_FORMS.map(x => h('div', { class: 'prow' }, h('span', { class: 'badge-ic sm run' }, icon(x[0])), h('span', { class: 'grow' }, x[1]), h('span', { class: 'small muted' }, x[2])))));
+    h('div', { class: 'plist' }, (f.ses || []).filter(s => s.gate).map(s => h('button', { class: 'prow', onclick: () => fcSesSheet(f, s.k) }, h('span', { class: 'badge-ic sm run' }, icon(s.ic)), h('span', { class: 'grow' }, s.l), fcProfile(s, 'row'), icon('right', 'faint')))));
 }
 function fcInfo(f) {
-  sheet('Ausblick',
-    h('p', {}, h('strong', {}, 'Reserve: '), 'So viele Wochen liegen zwischen dem frühesten möglichen Halbmarathon und deinem Termin am ' + shortDate(f.ms[f.ms.length - 1][2])),
-    h('p', {}, h('strong', {}, 'Schnellstens: '), 'jede Woche ein langer Lauf, höchstens 10 % weiter als der längste der letzten 30 Tage, jede vierte Woche leichter. Das ist die Obergrenze, kein Soll.'),
-    h('p', {}, h('strong', {}, 'Wie zuletzt: '), 'dein Tempo der letzten Monate mit allen Pausen, ' + deNum(f.rate) + ' % mehr je Woche.'),
-    h('p', { class: 'muted small' }, 'Hinter der Soll-Linie zu liegen ist keine Warnung. Eng wird es erst unter vier Wochen Reserve.'));
+  const x = f.fx, up = x.log[0], n = x.log[1];
+  sheet('So rechnet der Ausblick',
+    h('p', {}, h('strong', {}, 'Prognose: '), 'In ' + up + ' von ' + n + ' Wochen wurde dein längster Lauf länger. Daraus folgt eine Chance von ' + Math.round(x.r * 100) + ' % je Lauf. Mit mehr Läufen pro Woche klappt es öfter. Die App spielt das 1.000-mal durch und zeigt die Mitte.'),
+    h('p', {}, h('strong', {}, 'Spanne: '), '8 von 10 Verläufen liegen in der Fläche.'),
+    h('p', {}, h('strong', {}, 'Schnellstens: '), 'jeder lange Lauf klappt und geht bis an die 10-%-Grenze. Bis zum Halbmarathon bleiben dann ' + (f.skip[0].r[f.ms.length - 1] >= 0 ? fcWo(f.skip[0].r[f.ms.length - 1]) + ' Reserve.' : 'keine Reserven.')),
+    h('p', {}, h('strong', {}, 'Soll: '), 'die Linie durch deine Meilensteine.'),
+    h('p', { class: 'muted small' }, 'Drei Läufe pro Woche gab es im Log noch nicht, dieser Fall ist hochgerechnet. Künftiger Urlaub zählt nur, wenn er eingetragen ist. Mit jedem neuen längsten Lauf rückt die Prognose nach vorn.'));
+}
+function fcStatus(f) {             // Prognose gegen den Termin; gewarnt wird erst, wenn auch der schnellste Weg eng wird
+  const i = f.ms.length - 1, d = fcCase(f).d[i][1], rest = (f.skip[fcSkip] || f.skip[0]).r[i], w = d ? fcWeeks(d, f.ms[i][2]) : null, warn = rest == null || rest < 4 ? 'dn' : '';
+  if (f.st === 'done') return ['check', 'geschafft', 'up'];
+  if (rest == null || rest < 0) return ['x', 'Termin nicht drin', 'dn'];
+  if (w == null) return ['clock', 'weit nach Plan', warn];
+  return w >= 1 ? ['up', fcWo(w) + ' vor Plan', 'up'] : w === 0 ? ['check', 'im Plan', 'up'] : ['clock', fcWo(-w) + ' nach Plan', warn];
+}
+function fcCard(f, sun) {          // Karte unter dem Graphen: die gewählte Woche
+  const mon = addDays(sun, -6), past = sun < f.fx.w0, kw = 'KW ' + isoWeek(mon), range = shortDate(mon) + '–' + shortDate(sun), now = mon <= f.asof && f.asof <= sun;
+  if (past) {
+    const ses = sportSessions('run').filter(x => x.km && x.d >= mon && x.d <= sun), rides = sportSessions('ride').filter(x => x.d >= mon && x.d <= sun).length, before = Math.max(0, ...sportSessions('run').filter(x => x.km && x.d < mon && x.d >= (f.ab || f.line[0][0])).map(x => x.km)), best = Math.max(0, ...ses.map(x => x.km)), up = best > before + 0.05;
+    return [h('div', { class: 'row spread' }, h('strong', {}, now ? 'Diese Woche' : kw), h('span', { class: 'tag' + (up ? ' on' : '') }, up ? 'länger als zuvor' : ses.length ? 'gelaufen' : now ? 'noch offen' : 'Pause')),
+      h('div', { class: 'fcbig' }, ses.length ? [h('b', {}, deNum(Math.round(best * 10) / 10)), h('span', {}, 'km längster Lauf')] : h('span', {}, 'kein Lauf')),
+      h('div', { class: 'small muted' }, range + (ses.length ? ' · ' + deNum(Math.round(ses.reduce((a, x) => a + x.km, 0) * 10) / 10) + ' km gesamt' : '') + (rides ? ' · ' + rides + '× Rad' : '')),
+      h('div', { class: 'metas' }, ses.map(x => h('button', { class: 'meta', onclick: () => openEntry(dayEntries(x.d).find(e => e.s === 'run') || {}, x.d) }, icon('run'), weekday(x.d) + ' ' + deNum(Math.round(x.km * 10) / 10) + ' km', icon('right', 'faint'))))];
+  }
+  const p = fcAhead(f, sun), st = FC_STAGE[fcStage(f, sun, p.md)], t = fcTypical(f, p.md, sun), so = fcSoll(f, sun), df = so == null ? 0 : Math.round((p.md - so) * 10) / 10;
+  return [h('div', { class: 'row spread' }, h('strong', {}, fcWhen(addDays(sun, -3))), h('span', { class: 'tag fcst' }, icon(st[0]), st[1])),
+    h('div', { class: 'fcbig' }, h('b', {}, deNum(p.md)), h('span', {}, 'km längster Lauf'), Math.abs(df) >= 0.1 ? h('i', { class: df > 0 ? 'up' : '' }, deNum(Math.abs(df)) + ' km ' + (df > 0 ? 'über' : 'unter') + ' Soll') : h('i', { class: 'up' }, 'im Soll')),
+    h('div', { class: 'small muted' }, kw + ' · ' + (p.lo === p.hi ? '' : 'Spanne ' + deNum(p.lo) + '–' + deNum(p.hi) + ' km · ') + st[2]),
+    h('div', { class: 'metas' }, t.list.map(x => { const s = fcSes(f, x[0]) || { ic: 'run', l: '' }; return h('button', { class: 'meta' + (x[3] < 1 ? ' dim' : ''), 'aria-label': s.l + ', mehr dazu', onclick: () => fcSesSheet(f, x[0]) }, icon(s.ic), s.l + ' ' + (x[1] ? deNum(x[1]) + ' km' : x[2] + '′')); })),
+    h('div', { class: 'small muted' }, 'Typische Woche: ' + Math.round(t.km) + ' km, ' + fcHours(t.min) + (t.list.some(x => x[3] < 1) ? ' · blass: nicht jede Woche' : ''))];
+}
+function fcChart(f, onPick) {      // Ist, Prognose mit Spanne, Soll-Linie, Laufstadien; Tippen oder Ziehen wählt eine Woche
+  const W = 320, H = 216, L = 4, R = 10, T = 20, B = 34, ts = (d) => Date.parse(d + 'T12:00'), now = ts(f.asof), last = f.ms.length - 1, goal = f.ms[last], c = fcCase(f), cur = f.cur[0], f1 = (n) => n.toFixed(1);
+  const runs = sportSessions('run').filter(x => x.km && x.d <= f.asof && x.d >= addDays(f.asof, -84));
+  const sunAt = (i) => addDays(f.fx.w0, 7 * i), ends = ['2', '2.5', '3'].map(q => (f.fx.c[q + '|0'] || c).d[last][1]).filter(Boolean), far = [goal[2], ...ends].sort().pop(), cap = addDays(goal[2], 77), endIso = fcSun(far < cap ? far : cap);
+  const n = Math.min(c.md.length, Math.round(dayDiff(f.fx.w0, endIso) / 7) + 1), d0 = runs.length && runs[0].d < addDays(f.asof, -28) ? runs[0].d : addDays(f.asof, -84), t0 = ts(d0), t1 = ts(sunAt(n - 1)), s0 = fcSoll(f, d0), lo = Math.max(0, Math.min(cur, s0 == null ? cur : s0, ...runs.map(x => x.km)) - 1), hi = goal[1];
+  const soll = (s0 == null ? [] : [[t0, s0]]).concat(f.line.map(a => [ts(a[0]), a[1]]).filter(a => a[0] > t0));
+  const x = (t) => L + (t - t0) / (t1 - t0) * (W - L - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B), xy = (t, v) => f1(x(t)) + ',' + f1(y(v)), str = (a) => a.map(q => xy(q[0], q[1])).join(' ');
+  const ser = (k) => [[now, cur]].concat(c[k].slice(0, n).map((v, i) => [ts(sunAt(i)), v / 10])), md = ser('md'), ist = []; let mx = 0;
+  runs.forEach(q => { if (q.km > mx) { if (mx) ist.push(xy(ts(q.d), mx)); mx = q.km; ist.push(xy(ts(q.d), mx)); } }); if (mx && mx !== cur) ist.push(xy(now, mx)); ist.push(xy(now, cur));
+  const months = [], m0 = new Date(t0); for (let d = new Date(m0.getFullYear(), m0.getMonth() + 1, 1, 12); d <= t1; d.setMonth(d.getMonth() + 1)) months.push(new Date(d));
+  const step = Math.ceil(months.length / 6), next = f.ms.findIndex(m => !m[3]), g10 = f.gate.km[1], stages = [];
+  for (let i = 0; i < n; i++) { const s = fcStage(f, sunAt(i), c.md[i] / 10), a = stages[stages.length - 1]; if (a && a.s === s) a.b = i; else stages.push({ s, a: i, b: i }); }
+  const bx = (i) => i < 0 ? x(now) : x(ts(sunAt(i))), band = stages.map(q => { const xa = bx(q.a - 1), xb = bx(q.b), w = Math.max(1, xb - xa - 1.5); return svg('rect', { x: f1(xa), y: H - B + 7, width: f1(w), height: 5, rx: 2.5, class: 'st' }); });
+  const hair = svg('line', { class: 'hair', y1: T - 4, y2: H - B + 4 }), dot = svg('circle', { class: 'hdot', r: 5.5 });
+  const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart fc' + (fresh('fc') ? ' rv-x' : ''), role: 'slider', tabindex: '0', 'aria-label': 'Woche im Ausblick wählen' },
+    [[goal[1], deNum(goal[1]) + ' km'], cur < g10 ? [g10, deNum(g10) + ' km'] : null].filter(Boolean).map(([v, l]) => [svg('line', { x1: L, x2: W - R, y1: f1(y(v)), y2: f1(y(v)), class: 'grid' }), svg('text', { x: L, y: f1(y(v) - 5), class: 'lbl' }, l)]),
+    svg('polygon', { points: str(ser('hi')) + ' ' + str(ser('lo').reverse()), class: 'cone' }),
+    svg('line', { x1: f1(x(now)), x2: f1(x(now)), y1: f1(y(hi * 0.9)), y2: H - B, class: 'now' }), svg('text', { x: f1(x(now) - 5), y: f1(y(hi * 0.9) + 8), class: 'lbl end' }, 'heute'),
+    svg('polyline', { points: str(soll), class: 'soll' }),
+    f.ms.map((m, i) => ts(m[2]) < t0 ? null : svg('circle', { cx: f1(x(ts(m[2]))), cy: f1(y(m[1])), r: i === next ? 4 : 3, class: 'ms' + (m[3] ? ' done' : '') })),
+    svg('polyline', { points: str(md), class: 'prog' }), svg('polyline', { points: ist.join(' '), class: 'line' }), svg('circle', { cx: f1(x(now)), cy: f1(y(cur)), r: 4, class: 'pt last' }),
+    band, months.filter((d, i) => i % step === 0).map(d => svg('text', { x: f1(Math.max(L + 8, Math.min(W - R - 8, x(d.getTime())))), y: H - 6, class: 'lbl mid' }, MONS[d.getMonth()])), hair, dot);
+  const first = fcSun(d0), lastSun = sunAt(n - 1);
+  const show = (sun) => {
+    sun = sun < first ? first : sun > lastSun ? lastSun : sun; const t = Math.max(t0, Math.min(t1, ts(sun) > now && sun < f.fx.w0 ? now : ts(sun))), past = runs.filter(q => q.d <= sun), v = sun < f.fx.w0 ? (past.length ? Math.max(...past.map(q => q.km)) : lo) : fcAhead(f, sun).md;
+    hair.setAttribute('x1', f1(x(t))); hair.setAttribute('x2', f1(x(t))); dot.setAttribute('cx', f1(x(t))); dot.setAttribute('cy', f1(y(v)));
+    el.setAttribute('aria-valuemin', 0); el.setAttribute('aria-valuemax', fcWeeks(first, lastSun)); el.setAttribute('aria-valuenow', fcWeeks(first, sun)); el.setAttribute('aria-valuetext', 'KW ' + isoWeek(sun) + ', längster Lauf ' + deNum(Math.round(v * 10) / 10) + ' km');
+    const wi = Math.round(dayDiff(f.fx.w0, sun) / 7); band.forEach((e, i) => e.classList.toggle('on', wi >= stages[i].a && wi <= stages[i].b));
+    if (sun !== fcAt || !el.dataset.on) { fcAt = sun; el.dataset.on = '1'; onPick(sun); } };
+  const at = (ev) => { const r = el.getBoundingClientRect(), t = t0 + ((ev.clientX - r.left) / r.width * W - L) / (W - L - R) * (t1 - t0), d = new Date(Math.max(t0, Math.min(t1, t)) - 3.5 * 864e5).toLocaleDateString('sv-SE'); show(fcSun(addDays(d, 3))); };
+  el.addEventListener('pointerdown', (ev) => { try { el.setPointerCapture(ev.pointerId); } catch (e) { /* alte Browser */ } at(ev); });
+  el.addEventListener('pointermove', (ev) => { if (ev.buttons || ev.pressure > 0) at(ev); });
+  el.addEventListener('keydown', (ev) => { const d = { ArrowLeft: -7, ArrowDown: -7, ArrowRight: 7, ArrowUp: 7 }[ev.key]; if (d) { ev.preventDefault(); show(addDays(fcAt, d)); } });
+  show(fcAt || f.fx.w0);
+  return el;
 }
 function fcRows(f) {               // Termine: fest geplante Punkte, die nächsten zwei Meilensteine, das Ziel und die Intervalle
-  const s = f.skip[fcSkip] || f.skip[0], td = today(), g = f.gate, last = f.ms.length - 1, open = f.ms.map((m, i) => i).filter(i => !f.ms[i][3]), rows = [];
-  for (const x of f.plan || []) if (x.a === 'bis' ? !x.done && addDays(x.d, 14) >= td : addDays(x.d, 14) >= td) rows.push({ d: x.d, ic: x.k === 'test' ? 'gauge' : 'bolt', l: x.l, plan: (x.a === 'ab' ? 'ab ' : '') + 'KW ' + isoWeek(x.d) });
-  for (const i of [...new Set([...open.slice(0, 2), last])]) if (!f.ms[i][3]) rows.push({ d: f.ms[i][2], ic: i === last ? 'flag' : 'route', l: f.ms[i][0], e: s.e[i], plan: shortDate(f.ms[i][2]), late: !s.e[i] || s.e[i] > f.ms[i][2] });
-  const e = (g.e[fcFreq] || [])[fcSkip]; rows.push(g.open ? { d: g.open, ic: 'repeat', l: 'Intervalle', ok: 1 } : { d: g.by || '9999', ic: 'repeat', l: 'Intervalle', e, shut: !e, plan: g.by ? shortDate(g.by) : '', late: !e || (g.by && e > g.by), go: 1 });
-  return rows.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).map(x => h(x.go || x.ok ? 'button' : 'div', { class: 'prow fcrow', onclick: x.go || x.ok ? () => fcGateSheet(f) : null },
+  const s = f.skip[fcSkip] || f.skip[0], c = fcCase(f), td = today(), g = f.gate, last = f.ms.length - 1, open = f.ms.map((m, i) => i).filter(i => !f.ms[i][3]), rows = [];
+  for (const x of f.plan || []) if (x.a === 'bis' ? !x.done && addDays(x.d, 14) >= td : addDays(x.d, 14) >= td) rows.push({ d: x.d, ic: (fcSes(f, x.k) || {}).ic || 'bolt', l: x.l, plan: (x.a === 'ab' ? 'ab ' : '') + 'KW ' + isoWeek(x.d), go: () => fcSesSheet(f, x.k) });
+  for (const i of [...new Set([...open.slice(0, 2), last])]) if (!f.ms[i][3]) rows.push({ d: f.ms[i][2], ic: i === last ? 'flag' : 'route', l: f.ms[i][0], e: fcWhen(c.d[i][1]), plan: shortDate(f.ms[i][2]), late: !s.e[i] || s.e[i] > f.ms[i][2], go: () => fcMsSheet(f, i) });
+  const e = fcGate(f); rows.push(g.open ? { d: g.open, ic: 'repeat', l: 'Intervalle', ok: 1, go: () => fcGateSheet(f) } : { d: g.by || '9999', ic: 'repeat', l: 'Intervalle', e: e ? fcWhen(e) : 'bleiben zu', plan: g.by ? shortDate(g.by) : '', late: !e, go: () => fcGateSheet(f) });
+  return rows.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).map(x => h('button', { class: 'prow fcrow', onclick: x.go },
     h('span', { class: 'badge-ic sm run' }, icon(x.ok ? 'check' : x.ic)), h('span', { class: 'grow' }, x.l),
-    x.ok ? h('span', { class: 'small muted' }, 'frei seit ' + shortDate(x.d)) : [h('span', { class: 'fc-e small ' + (x.late ? 'gwarn' : 'muted') }, x.shut ? 'bleiben zu' : x.e ? shortDate(x.e) : ''), h('span', { class: 'fc-p' }, x.plan)]));
+    x.ok ? h('span', { class: 'small muted' }, 'frei seit ' + shortDate(x.d)) : [x.e ? h('span', { class: 'fc-e small ' + (x.late ? 'gwarn' : 'muted') }, x.e) : null, h('span', { class: 'fc-p' }, x.plan)], icon('right', 'faint')));
+}
+function fcEffects(f) {            // was die Wahl bewirkt, gegen den Ausgangsfall 2–3 Läufe mit Rad
+  const c = fcCase(f), b = f.fx.c['2.5|0'], same = fcRuns === '2.5' && !fcSkip, last = f.ms.length - 1, i = Math.min(last, Math.max(0, f.ms.findIndex((m, j) => !m[3] && (m[1] >= 10 || j === last)))), out = [];
+  const diff = (a, z, plan) => { if (!a || !z) return null; if (same) return plan ? h('i', {}, 'Plan ' + shortDate(plan)) : null; const n = fcWeeks(a, z); return n ? h('i', { class: n > 0 ? 'up' : 'dn' }, icon(n > 0 ? 'up' : 'dn'), Math.abs(n) + ' Wo. ' + (n > 0 ? 'früher' : 'später')) : h('i', {}, 'unverändert'); };
+  const tile = (ic, l, v, d, go) => h('button', { class: 'fcx', onclick: go }, h('span', { class: 'small muted' }, icon(ic), l), h('b', {}, v), d);
+  out.push(tile('route', f.ms[i][0], fcWhen(c.d[i][1]), diff(c.d[i][1], b.d[i][1], f.ms[i][2]), () => fcMsSheet(f, i)));
+  if (i !== last) out.push(tile('flag', f.ms[last][0], fcWhen(c.d[last][1]), diff(c.d[last][1], b.d[last][1], f.ms[last][2]), () => fcMsSheet(f, last)));
+  const g = fcGate(f); if (!f.gate.open) out.push(tile('repeat', 'Intervalle', g ? fcWhen(g) : 'bleiben zu', g ? diff(g, b.g[0], f.gate.by) : h('i', { class: 'dn' }, icon('lock'), fcRuns === '2' ? 'Rad oder 3. Lauf fehlt' : 'Rad fehlt'), () => fcGateSheet(f)));
+  const t = fcTypical(f, f.cur[0], f.asof), miss = f.wk.base - t.min; out.push(tile('clock', 'Zeit pro Woche', fcHours(t.min), h('i', { class: miss > 9 ? 'dn' : 'up' }, icon(miss > 9 ? 'dn' : 'check'), miss > 9 ? fcHours(miss) + ' unter 3 h' : '3 h erreicht'), () => fcSesSheet(f, 'ride')));
+  return h('div', { class: 'fcxs' }, out);
 }
 function progForecast(f) {
-  const s = f.skip[fcSkip] || f.skip[0], rest = s.r[s.r.length - 1], st = fcStatus(f), g = f.gate, done = f.st === 'done', set = (fn) => () => { fn(); render(); };
-  const seg = (label, list, cur, pick) => h('div', { class: 'fcq' }, h('span', { class: 'small muted' }, label), h('div', { class: 'seg' }, list.map(([k, l, a]) => h('button', { class: 'segb' + (cur === k ? ' on' : ''), 'aria-pressed': cur === k ? 'true' : 'false', 'aria-label': a || l, onclick: set(() => pick(k)) }, l))));
+  const last = f.ms.length - 1, st = fcStatus(f), g = f.gate, done = f.st === 'done', set = (fn) => () => { fn(); render(); }, d = fcCase(f).d[last][1], fast = (f.skip[fcSkip] || f.skip[0]).e[last];
+  const seg = (label, list, cur, pick, cls) => h('div', { class: 'fcq ' + (cls || '') }, h('span', { class: 'small muted' }, label), h('div', { class: 'seg' }, list.map(([k, l, a]) => h('button', { class: 'segb' + (cur === k ? ' on' : ''), 'aria-pressed': cur === k ? 'true' : 'false', 'aria-label': a || l, onclick: set(() => pick(k)) }, l))));
   const ring = (frac, ic, val, of, label, ok) => h('button', { class: 'gm', 'aria-label': label + ': ' + val + (of ? ' von ' + of : ''), onclick: () => fcGateSheet(f) }, miniRing(frac, icon(ok ? 'check' : ic), 'lg ' + (ok ? 'full strength' : 'run')), h('div', { class: 'gm-v' }, val, of ? h('span', { class: 'tc-u' }, '/ ' + of) : null), h('div', { class: 'small muted' }, label));
+  const card = h('div', { class: 'pcard fccard', 'aria-live': 'polite' }), chart = fcChart(f, (sun) => card.replaceChildren(...h('div', {}, fcCard(f, sun)).childNodes));
   return [
-    h('button', { class: 'fchead', 'aria-label': 'Reserve bis zum Ziel, Erklärung', onclick: () => fcInfo(f) },
-      h('div', { class: 'stat' }, h('span', { class: 'num' }, done ? deNum(Math.round(f.cur[0] * 10) / 10) : rest == null ? '–' : String(Math.abs(rest))), h('span', { class: 'unit' }, done ? 'km' : (Math.abs(rest) === 1 ? 'Woche ' : 'Wochen ') + (rest < 0 ? 'zu spät' : 'Reserve')), h('span', { class: 'delta ' + st[2] }, icon(st[0]), st[1])),
-      h('div', { class: 'small muted' }, 'Heute ' + deNum(Math.round(f.cur[0] * 10) / 10) + ' km · Soll ' + deNum(f.soll) + ' km')),
-    fcChart(f),
-    h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'gl-ist run' }), 'Ist'), h('span', {}, h('i', { class: 'gl-soll' }), 'Soll'), h('span', {}, h('i', { class: 'gl-cone' }), 'möglich')),
+    h('button', { class: 'fchead', 'aria-label': 'Prognose zum Ziel, so wird gerechnet', onclick: () => fcInfo(f) },
+      h('div', { class: 'small muted' }, done ? 'Längster Lauf' : f.ms[last][0], icon('info')),
+      h('div', { class: 'stat' }, h('span', { class: 'num' }, done ? deNum(Math.round(f.cur[0] * 10) / 10) + ' km' : fcWhen(d)), h('span', { class: 'delta ' + st[2] }, icon(st[0]), st[1])),
+      done ? null : h('div', { class: 'small muted' }, 'Frühestens ' + (fast ? shortDate(fast) : 'offen') + ' · heute ' + deNum(Math.round(f.cur[0] * 10) / 10) + ' km, Soll ' + deNum(f.soll))),
+    chart,
+    h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'gl-ist run' }), 'Ist'), h('span', {}, h('i', { class: 'gl-prog' }), 'Prognose'), h('span', {}, h('i', { class: 'gl-soll' }), 'Soll'), h('span', {}, h('i', { class: 'gl-cone' }), 'Spanne')),
+    card,
     done ? null : h('div', { class: 'kicker sep' }, 'Was wäre, wenn'),
     done ? null : h('div', { class: 'pcard fcwhat' },
-      seg('Lange Läufe fallen aus', f.skip.map((x, i) => [i, i ? i + '×' : 'keiner', i ? 'Die nächsten ' + i + ' langen Läufe fallen aus' : 'Kein langer Lauf fällt aus']), fcSkip, (k) => { fcSkip = k; }),
-      seg('Pro Woche', [['3', '3 + Rad', '3 Läufe und Rad'], ['2', '2 + Rad', '2 Läufe und Rad'], ['0', 'nur 2', '2 Läufe ohne Rad']], fcFreq, (k) => { fcFreq = k; })),
-    h('div', { class: 'kicker sep fckick' }, h('span', { class: 'grow' }, 'Termine'), h('span', { class: 'fc-e' }, 'frühestens'), h('span', { class: 'fc-p' }, 'Plan')),
+      h('div', { class: 'fcpair' }, seg('Läufe pro Woche', [['2', '2'], ['2.5', '2–3', '2 bis 3'], ['3', '3']], fcRuns, (k) => { fcRuns = k; }), seg('Rad', [[1, '1×', 'einmal pro Woche'], [0, 'ohne', 'ohne Rad']], fcRide, (k) => { fcRide = k; })),
+      seg('Die nächsten langen Läufe fallen aus', f.skip.map((x, i) => [i, i ? i + '×' : 'keiner', i ? 'Die nächsten ' + i + ' langen Läufe fallen aus' : 'Kein langer Lauf fällt aus']), fcSkip, (k) => { fcSkip = k; }),
+      fcEffects(f)),
+    h('div', { class: 'kicker sep fckick' }, h('span', { class: 'grow' }, 'Termine'), h('span', { class: 'fc-e' }, 'Prognose'), h('span', { class: 'fc-p' }, 'Plan'), h('i', {})),
     h('div', { class: 'plist' }, fcRows(f)),
     h('div', { class: 'kicker sep' }, g.open ? 'Intervalle frei' : 'Intervalle freischalten'),
     h('div', { class: 'gmonth n3' }, ring(g.km[0] / g.km[1], 'route', deNum(g.km[0]), deNum(g.km[1]), 'km am Stück', g.km[0] >= g.km[1]), ring(g.n / g.need, 'calendar', String(g.n), String(g.need), 'volle Wochen', g.n >= g.need), ring(g.ok ? 1 : 0.5, 'heart', g.ok ? 'ruhig' : 'gereizt', '', 'Beine', g.ok)),
-    h('div', { class: 'fcforms' + (g.open ? ' on' : '') }, FC_FORMS.map(x => h('span', {}, icon(x[0]), x[1])))];
+    h('div', { class: 'kicker sep' }, 'Einheiten'),
+    h('div', { class: 'fctypes' }, (f.ses || []).map(s => { const lock = s.gate && !g.open; return h('button', { class: 'fctype' + (lock ? ' lock' : ''), 'aria-label': s.l + (lock ? ', noch gesperrt' : '') + ', mehr dazu', onclick: () => fcSesSheet(f, s.k) }, fcProfile(s), h('span', {}, s.l, lock ? icon('lock') : null)); }))];
 }
 function progSport() {
   const sport = prog.sport, run = sport === 'run', ses = sportSessions(sport), mon = mondayOf(today()), en = (cockpit && cockpit.data && cockpit.data['cockpit/endurance']) || {};
   const head = h('div', { class: 'row', 'data-vt': 'prog:' + sport }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; spPick = null; nav('prog:' + sport); }, 'bare'), h('span', { class: 'badge-ic sm ' + sport }, icon(SPORT[sport][0])), h('h1', { class: 'exname grow' }, SPORT[sport][1]));
   if (!ses.length) return h('div', { class: 'page' }, head, h('p', { class: 'muted' }, 'Noch keine Einheiten.'));
-  const fc = run ? fcDoc() : null, tabs = fc ? h('div', { class: 'seg fctabs' }, [[false, 'Verlauf'], [true, 'Ausblick']].map(([k, l]) => h('button', { class: 'segb' + (fcOn === k ? ' on' : ''), 'aria-pressed': fcOn === k ? 'true' : 'false', onclick: () => { fcOn = k; fcSkip = 0; fcFreq = '2'; render(); window.scrollTo(0, 0); } }, l))) : null;
+  const fc = run ? fcDoc() : null, tabs = fc ? h('div', { class: 'seg fctabs' }, [[false, 'Verlauf'], [true, 'Ausblick']].map(([k, l]) => h('button', { class: 'segb' + (fcOn === k ? ' on' : ''), 'aria-pressed': fcOn === k ? 'true' : 'false', onclick: () => { fcOn = k; fcReset(); render(); window.scrollTo(0, 0); } }, l))) : null;
   if (fc && fcOn) return h('div', { class: 'page' }, head, tabs, progForecast(fc));
   const wk = [], lab = [];
   for (let i = 11; i >= 0; i--) { const from = addDays(mon, -7 * i), to = addDays(from, 6); wk.push(ses.filter(x => x.d >= from && x.d <= to).reduce((a, x) => a + (run ? (x.km || 0) : (x.min || 0) / 60), 0)); lab.push('KW ' + isoWeek(from)); }
