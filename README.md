@@ -6,7 +6,7 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.49.0 (Phase 6, Stufe 1):
+Version 0.49.1 (Phase 6, Stufe 1):
 
 - Fenster (Blätter): Die Seite dahinter steht still, solange eines offen ist, Titel und Schließen bleiben beim Scrollen oben
 - Ausblick beim Laufen (Fortschritt → Lauf → „Ausblick“, auch vom Ziel Halbmarathon aus): Prognose für das Ziel gegen den Plan, darunter der Graph mit Ist, Prognose, Spanne, Soll und den Laufstadien. Tippen oder Ziehen im Graphen zeigt für jede Woche Stadium, längsten Lauf und typische Woche, in der Vergangenheit die echten Läufe. „Was wäre, wenn“ (Läufe pro Woche, Rad, ausgefallene lange Läufe) rechnet Termine und Zeit pro Woche um. Die Einheiten stehen in drei Gruppen: Easy Run, Long Run und Intervalle; freigeschaltet werden nur die Intervalle, zuerst das Fahrtspiel, danach Schwelle, Berg und Progression. Alle Termine und Einheiten sind antippbar (Profil, Ablauf, Puls, Merksatz; Inhalte vorläufig). „Nach Plan“ bleibt neutral, gewarnt wird erst unter vier Wochen Reserve auf dem schnellsten Weg. Prognose und Einheiten kommen aus dem Daten-Repo (`scripts/run_forecast.py`, `data/run_sessions.json`, `run.fc` in `data/app.json`)
