@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.48.0';
+const APP_VERSION = '0.49.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -312,8 +312,11 @@ function sheet(title, ...body) {
   const panel = h('div', { class: 'panel', role: 'dialog', 'aria-label': title }, head, body);
   el.classList.toggle('still', was);       // wird ein offenes Blatt nur neu gefüllt, fährt es nicht noch einmal herein
   el.replaceChildren(h('div', { class: 'backdrop', onclick: closeSheet }), panel);
-  el.hidden = false; sheetDrag(panel, head);
+  el.hidden = false; sheetDrag(panel, head); pageLock(true);
 }
+/* Solange ein Blatt offen ist, steht die Seite dahinter still. Ohne die Sperre wandert sie mit, sobald das Blatt am Ende ist oder nichts zu scrollen hat.
+   Am PC verschwindet dabei die Bildlaufleiste; der Rand gleicht ihre Breite aus. */
+function pageLock(on) { const r = document.documentElement; if (on === r.classList.contains('locked')) return; r.style.paddingRight = on ? (window.innerWidth - r.clientWidth) + 'px' : ''; r.classList.toggle('locked', on); }
 function closeSheet() {
   const el = document.getElementById('sheet'), panel = el.querySelector('.panel'), back = el.querySelector('.backdrop');
   if (!el.hidden && panel && panel.animate && motionOn()) {       // das Blatt fährt als Kopie hinaus; #sheet selbst ist sofort leer
@@ -323,7 +326,7 @@ function closeSheet() {
     panel.animate(desk() ? [{ opacity: 1 }, { opacity: 0, transform: 'scale(0.98)' }] : [{ transform: from }, { transform: 'translateY(100%)' }], { duration: desk() ? 130 : 220, easing: 'cubic-bezier(0.32, 0.72, 0, 1)', fill: 'forwards' });
     setTimeout(() => ghost.remove(), 230);
   }
-  el.hidden = true; el.replaceChildren();
+  el.hidden = true; el.replaceChildren(); pageLock(false);
 }
 
 // ---------- GitHub ----------
@@ -4145,6 +4148,9 @@ function fcTypical(f, km, sun) {   // typische Woche bei diesem längsten Lauf: 
   return { list: out, km: out.reduce((a, x) => a + (x[1] || (x[0] === 'ride' ? 0 : x[2] / pace)) * x[3], 0), min: out.reduce((a, x) => a + x[2] * x[3], 0) };
 }
 function fcHours(min) { return deNum(Math.round(min / 6) / 10) + ' h'; }
+/* Freischalten gibt es nur bei den Intervallen: Stufe 1 (Fahrtspiel) mit dem Gate, Stufe 2 nach dem ersten gelaufenen Fahrtspiel */
+function fcOpen(f, s) { return !s.gate || !!f.gate.open && (s.gate < 2 || (f.ses || []).some(x => x.gate === 1 && x.n > 0)); }
+function fcState(f, s) { const g = fcGate(f); return fcOpen(f, s) ? (s.n ? s.n + '× gelaufen' : 'frei') : f.gate.open ? 'nach dem Fahrtspiel' : s.gate < 2 ? 'als Erstes' : 'danach'; }
 function fcSes(f, k) { return (f.ses || []).find(s => s.k === k); }
 function fcProfile(s, cls) {       // Profil einer Einheit: Breite = Zeit, Höhe und Farbe = Belastung
   const W = 120, H = 36, n = s.b.length, gap = n > 8 ? 0.8 : 1.4, sum = s.b.reduce((a, x) => a + x[0], 0), hh = [5, 13, 24, 34]; let x = 0;
@@ -4152,33 +4158,41 @@ function fcProfile(s, cls) {       // Profil einer Einheit: Breite = Zeit, Höhe
 }
 function fcSesSheet(f, k) {
   const s = fcSes(f, k); if (!s) return;
-  const g = fcGate(f), lock = s.gate && !f.gate.open, plan = (f.plan || []).find(x => x.k === k), wann = lock ? (g ? 'Frei etwa ' + fcWhen(g) : 'Bleibt so zu') : plan && !plan.done && plan.d >= today() ? (plan.a === 'ab' ? 'Ab KW ' : 'Geplant in KW ') + isoWeek(plan.d) : plan && plan.done ? 'Erledigt am ' + shortDate(plan.done) : 'Jetzt dran';
+  const g = fcGate(f), lock = !fcOpen(f, s), plan = (f.plan || []).find(x => x.k === k), wann = lock ? (f.gate.open ? 'Nach dem ersten Fahrtspiel' : !g ? 'Bleibt so zu' : s.gate < 2 ? 'Frei etwa ' + fcWhen(g) : 'Nach dem Fahrtspiel, ab ' + fcWhen(g)) : s.gate && s.n ? s.n + '× gelaufen' : plan && !plan.done && plan.d >= today() ? (plan.a === 'ab' ? 'Ab KW ' : 'Geplant in KW ') + isoWeek(plan.d) : plan && plan.done ? 'Erledigt am ' + shortDate(plan.done) : s.gate ? 'Freigeschaltet' : 'Jetzt dran';
   sheet(s.l, fcProfile(s, 'big' + (s.b.every(x => x[1] <= 1) ? ' low' : '')),
     h('div', { class: 'metas' }, chip(lock ? 'lock' : /KW/.test(wann) ? 'calendar' : 'check', wann), chip('clock', s.dur), chip('heart', s.hr), s.max ? chip('limit', s.max) : null, chip('repeat', s.freq)),
     h('p', { class: 'fcwhy' }, s.why),
     h('ol', { class: 'fcdo' }, s.do.map(x => h('li', {}, x))),
     h('div', { class: 'fccue' }, '„' + s.cue + '“'),
+    k === 'easy' && fcSes(f, 'str') ? h('button', { class: 'prow', onclick: () => fcSesSheet(f, 'str') }, h('span', { class: 'badge-ic sm run' }, icon('bolt')), h('span', { class: 'grow' }, 'Dazu: Steigerungen'), fcProfile(fcSes(f, 'str'), 'row'), icon('right', 'faint')) : null,
+    k === 'long' ? [h('div', { class: 'kicker sep' }, 'Nächste Grenzen, wenn jeder klappt'), fcSteps(fcPath(f).slice(0, 8))] : null,
     s.care ? h('div', { class: 'fact' }, icon('bell'), h('span', {}, s.care)) : null,
-    lock ? h('button', { class: 'prow', onclick: () => fcGateSheet(f) }, h('span', { class: 'grow' }, 'Was fehlt noch?'), icon('right', 'faint')) : null,
+    lock && !f.gate.open ? h('button', { class: 'prow', onclick: () => fcGateSheet(f) }, h('span', { class: 'grow' }, 'Was fehlt noch?'), icon('right', 'faint')) : null,
     h('div', { class: 'fact soft fcnote' }, 'Vorläufig. Die Pulswerte werden nach dem Lauftest neu gesetzt.' + (s.prov ? ' Noch grob gesetzt: ' + s.prov + '.' : '')));
 }
 const FC_MS = { 8: 'Der nächste Schritt auf dem Weg zu 10 km.', 10: 'Mit 10 km am Stück ist die wichtigste Bedingung für Intervalle erfüllt.', 12: 'Das Ende der Spanne, die du ohne Mühe laufen wolltest.', 15: 'Ab hier wäre ein Halbmarathon mit einem einmaligen Sprung möglich, wenn du dich bewusst dafür entscheidest.', 18: 'Von hier sind es noch ein bis zwei lange Läufe bis zur vollen Distanz.' };
+function fcPath(f) {               // schnellster erlaubter Weg: [Tag, km, verlängert den längsten]
+  const out = []; let mx = f.cur[0]; for (const [day, km] of (f.skip[fcSkip] || f.skip[0]).p) if (km) { out.push([day, km, km > mx]); mx = Math.max(mx, km); } return out;
+}
+function fcSteps(list) {
+  const top = Math.max(...list.map(x => x[1]), 1);
+  return h('div', { class: 'fcsteps' }, list.map(([day, km, up]) => h('div', { class: up ? '' : 'light' }, h('b', {}, deNum(km)), svg('svg', { viewBox: '0 0 10 60', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg('rect', { x: 0, width: 10, y: (60 - km / top * 60).toFixed(1), height: (km / top * 60).toFixed(1), rx: 1 })), h('span', {}, shortDate(day)))));
+}
 function fcMsSheet(f, i) {
   const m = f.ms[i], c = fcCase(f), d = c.d[i], last = i === f.ms.length - 1, sk = f.skip[fcSkip] || f.skip[0], e = sk.e[i], r = runDoc().form, pace = (r && r.now ? r.now : 420) / 60, run = Math.round(m[1] * pace);
-  const steps = []; let mx = 0; for (const [day, km] of sk.p) { if (!km) continue; steps.push([day, km, km > mx]); mx = Math.max(mx, km); if (km >= m[1] - 0.05) break; }
-  const show = steps.slice(-9), top = Math.max(...show.map(x => x[1]), 1);
+  const all = fcPath(f), hit = all.findIndex(x => x[1] >= m[1] - 0.05), steps = hit < 0 ? all : all.slice(0, hit + 1), show = steps.slice(-9);
   const line = (l, v, sub, cls) => h('div', { class: 'prow' }, h('span', { class: 'grow' }, l), sub ? h('span', { class: 'small muted nowrap' }, sub) : null, h('span', { class: 'fc-p ' + (cls || '') }, v));
   sheet(m[0],
     h('p', { class: 'fcwhy' }, last ? 'Im heutigen lockeren Tempo wärst du etwa ' + durText(run) + ' unterwegs.' + (runDoc().hm ? '' : ' Eine Zielzeit gibt es nach dem Lauftest.') : (FC_MS[m[1]] || 'Ein Meilenstein auf dem Weg zum Halbmarathon.') + ' Im heutigen lockeren Tempo dauert das etwa ' + durText(run) + '.'),
     h('div', { class: 'plist' }, line('Prognose', fcWhen(d[1]), d[0] ? fcWhen(d[0]) + (d[2] ? ' bis ' + fcWhen(d[2]) : ' oder später') : ''), line('Frühestens', e ? shortDate(e) : 'offen', 'jeder lange Lauf klappt', e && e > m[2] ? 'gwarn' : ''), line('Plan', shortDate(m[2]))),
     show.length > 1 ? [h('div', { class: 'kicker sep' }, steps.length > show.length ? 'Die letzten Stufen dahin' : 'Schnellster erlaubter Weg'),
-      h('div', { class: 'fcsteps' }, show.map(([day, km, up]) => h('div', { class: up ? '' : 'light' }, h('b', {}, deNum(km)), svg('svg', { viewBox: '0 0 10 60', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, svg('rect', { x: 0, width: 10, y: (60 - km / top * 60).toFixed(1), height: (km / top * 60).toFixed(1), rx: 1 })), h('span', {}, shortDate(day)))))] : null,
+      fcSteps(show)] : null,
     h('div', { class: 'fact soft fcnote' }, 'Graue Balken sind leichtere Wochen. Der Weg ist die Obergrenze, kein Soll.'));
 }
 function fcGateSheet(f) {
   const g = f.gate, legs = { knee: 'Knie', achilles: 'Achillessehne' }, e = fcGate(f);
   sheet('Intervalle',
-    h('p', { class: 'fcwhy' }, g.open ? 'Freigeschaltet seit ' + shortDate(g.open) + ' Harte Läufe wechseln sich mit dem Rad ab.' : (e ? 'Nach der Prognose frei: ' + fcWhen(e) + '. ' : 'Mit dieser Woche bleiben sie zu: Es fehlt das Rad oder der dritte Lauf. ') + 'Bis dahin alles locker, weil Sehnen und Knochen länger brauchen als die Ausdauer.'),
+    h('p', { class: 'fcwhy' }, g.open ? 'Freigeschaltet seit ' + shortDate(g.open) + ' Harte Läufe wechseln sich mit dem Rad ab.' : (e ? 'Nach der Prognose frei: ' + fcWhen(e) + '. ' : 'Mit dieser Woche bleiben sie zu: Es fehlt das Rad oder der dritte Lauf. ') + 'Bis dahin alles easy, weil Sehnen und Knochen länger brauchen als die Ausdauer.'),
     h('div', { class: 'plist' },
       h('div', { class: 'prow' }, icon(g.km[0] >= g.km[1] ? 'check' : 'x', g.km[0] >= g.km[1] ? 'okc' : 'faint'), h('span', { class: 'grow' }, '10 km am Stück'), h('span', { class: 'small muted nowrap' }, deNum(g.km[0]) + ' km in 30 Tagen')),
       h('div', { class: 'prow' }, icon(g.n >= g.need ? 'check' : 'x', g.n >= g.need ? 'okc' : 'faint'), h('span', { class: 'grow' }, '4 von 5 Wochen voll'), h('span', { class: 'small muted nowrap' }, 'bisher ' + g.n)),
@@ -4187,7 +4201,7 @@ function fcGateSheet(f) {
     h('div', { class: 'fcwk' }, g.wk.map(w => h('div', { class: w[1] === 1 ? 'on' : '' }, icon(w[1] === 1 ? 'check' : 'x'), h('b', {}, 'KW ' + isoWeek(w[0])), h('span', {}, w[2] + (w[2] === 1 ? ' Lauf' : ' Läufe')), h('span', {}, w[3] ? w[3] + '× Rad' : 'kein Rad')))),
     h('div', { class: 'fact soft fcnote' }, 'Voll: 3 Läufe, oder 2 Läufe und Rad ab 45 min. Urlaub und Krankheit pausieren.'),
     h('div', { class: 'kicker sep' }, 'Danach im Wechsel'),
-    h('div', { class: 'plist' }, (f.ses || []).filter(s => s.gate).map(s => h('button', { class: 'prow', onclick: () => fcSesSheet(f, s.k) }, h('span', { class: 'badge-ic sm run' }, icon(s.ic)), h('span', { class: 'grow' }, s.l), fcProfile(s, 'row'), icon('right', 'faint')))));
+    h('div', { class: 'plist' }, (f.ses || []).filter(s => s.gate).map(s => h('button', { class: 'prow', onclick: () => fcSesSheet(f, s.k) }, h('span', { class: 'badge-ic sm run' }, icon(s.ic)), h('span', { class: 'grow' }, s.l, h('div', { class: 'small muted' }, fcState(f, s))), fcProfile(s, 'row'), icon('right', 'faint')))));
 }
 function fcInfo(f) {
   const x = f.fx, up = x.log[0], n = x.log[1];
@@ -4218,7 +4232,7 @@ function fcCard(f, sun) {          // Karte unter dem Graphen: die gewählte Woc
   return [h('div', { class: 'row spread' }, h('strong', {}, fcWhen(addDays(sun, -3))), h('span', { class: 'tag fcst' }, icon(st[0]), st[1])),
     h('div', { class: 'fcbig' }, h('b', {}, deNum(p.md)), h('span', {}, 'km längster Lauf'), Math.abs(df) >= 0.1 ? h('i', { class: df > 0 ? 'up' : '' }, deNum(Math.abs(df)) + ' km ' + (df > 0 ? 'über' : 'unter') + ' Soll') : h('i', { class: 'up' }, 'im Soll')),
     h('div', { class: 'small muted' }, kw + ' · ' + (p.lo === p.hi ? '' : 'Spanne ' + deNum(p.lo) + '–' + deNum(p.hi) + ' km · ') + st[2]),
-    h('div', { class: 'metas' }, t.list.map(x => { const s = fcSes(f, x[0]) || { ic: 'run', l: '' }; return h('button', { class: 'meta' + (x[3] < 1 ? ' dim' : ''), 'aria-label': s.l + ', mehr dazu', onclick: () => fcSesSheet(f, x[0]) }, icon(s.ic), s.l + ' ' + (x[1] ? deNum(x[1]) + ' km' : x[2] + '′')); })),
+    h('div', { class: 'metas' }, t.list.map(x => { const s = fcSes(f, x[0]) || { ic: 'run', l: '' }; return h('button', { class: 'meta' + (x[3] < 1 ? ' dim' : ''), 'aria-label': s.l + ', mehr dazu', onclick: () => fcSesSheet(f, x[0]) }, icon(s.ic), (s.s || s.l) + ' ' + (x[1] ? deNum(x[1]) + ' km' : x[2] + '′')); })),
     h('div', { class: 'small muted' }, 'Typische Woche: ' + Math.round(t.km) + ' km, ' + fcHours(t.min) + (t.list.some(x => x[3] < 1) ? ' · blass: nicht jede Woche' : ''))];
 }
 function fcChart(f, onPick) {      // Ist, Prognose mit Spanne, Soll-Linie, Laufstadien; Tippen oder Ziehen wählt eine Woche
@@ -4277,9 +4291,8 @@ function fcEffects(f) {            // was die Wahl bewirkt, gegen den Ausgangsfa
   return h('div', { class: 'fcxs' }, out);
 }
 function progForecast(f) {
-  const last = f.ms.length - 1, st = fcStatus(f), g = f.gate, done = f.st === 'done', set = (fn) => () => { fn(); render(); }, d = fcCase(f).d[last][1], fast = (f.skip[fcSkip] || f.skip[0]).e[last];
+  const last = f.ms.length - 1, st = fcStatus(f), done = f.st === 'done', set = (fn) => () => { fn(); render(); }, d = fcCase(f).d[last][1], fast = (f.skip[fcSkip] || f.skip[0]).e[last];
   const seg = (label, list, cur, pick, cls) => h('div', { class: 'fcq ' + (cls || '') }, h('span', { class: 'small muted' }, label), h('div', { class: 'seg' }, list.map(([k, l, a]) => h('button', { class: 'segb' + (cur === k ? ' on' : ''), 'aria-pressed': cur === k ? 'true' : 'false', 'aria-label': a || l, onclick: set(() => pick(k)) }, l))));
-  const ring = (frac, ic, val, of, label, ok) => h('button', { class: 'gm', 'aria-label': label + ': ' + val + (of ? ' von ' + of : ''), onclick: () => fcGateSheet(f) }, miniRing(frac, icon(ok ? 'check' : ic), 'lg ' + (ok ? 'full strength' : 'run')), h('div', { class: 'gm-v' }, val, of ? h('span', { class: 'tc-u' }, '/ ' + of) : null), h('div', { class: 'small muted' }, label));
   const card = h('div', { class: 'pcard fccard', 'aria-live': 'polite' }), chart = fcChart(f, (sun) => card.replaceChildren(...h('div', {}, fcCard(f, sun)).childNodes));
   return [
     h('button', { class: 'fchead', 'aria-label': 'Prognose zum Ziel, so wird gerechnet', onclick: () => fcInfo(f) },
@@ -4296,10 +4309,18 @@ function progForecast(f) {
       fcEffects(f)),
     h('div', { class: 'kicker sep fckick' }, h('span', { class: 'grow' }, 'Termine'), h('span', { class: 'fc-e' }, 'Prognose'), h('span', { class: 'fc-p' }, 'Plan'), h('i', {})),
     h('div', { class: 'plist' }, fcRows(f)),
-    h('div', { class: 'kicker sep' }, g.open ? 'Intervalle frei' : 'Intervalle freischalten'),
-    h('div', { class: 'gmonth n3' }, ring(g.km[0] / g.km[1], 'route', deNum(g.km[0]), deNum(g.km[1]), 'km am Stück', g.km[0] >= g.km[1]), ring(g.n / g.need, 'calendar', String(g.n), String(g.need), 'volle Wochen', g.n >= g.need), ring(g.ok ? 1 : 0.5, 'heart', g.ok ? 'ruhig' : 'gereizt', '', 'Beine', g.ok)),
-    h('div', { class: 'kicker sep' }, 'Einheiten'),
-    h('div', { class: 'fctypes' }, (f.ses || []).map(s => { const lock = s.gate && !g.open; return h('button', { class: 'fctype' + (lock ? ' lock' : ''), 'aria-label': s.l + (lock ? ', noch gesperrt' : '') + ', mehr dazu', onclick: () => fcSesSheet(f, s.k) }, fcProfile(s), h('span', {}, s.l, lock ? icon('lock') : null)); }))];
+    h('div', { class: 'kicker sep' }, 'Einheiten'), fcUnits(f)];
+}
+function fcUnits(f) {              // drei Gruppen: Easy, Long Run und die Intervalle, die man freischaltet
+  const g = f.gate, easy = fcSes(f, 'easy'), long = fcSes(f, 'long'), str = (f.plan || []).find(x => x.k === 'str'), next = fcPath(f)[0], ints = (f.ses || []).filter(s => s.cat === 'int'), e = fcGate(f);
+  const card = (s, v, sub) => h('button', { class: 'pcard fcunit', 'aria-label': s.l + ', mehr dazu', onclick: () => fcSesSheet(f, s.k) }, h('span', { class: 'row' }, h('span', { class: 'badge-ic sm run' }, icon(s.ic)), h('strong', {}, s.l)), fcProfile(s, 'low'), h('b', {}, v), h('span', { class: 'small muted' }, sub));
+  const ring = (frac, ic, val, of, label, ok) => h('button', { class: 'gm', 'aria-label': label + ': ' + val + (of ? ' von ' + of : ''), onclick: () => fcGateSheet(f) }, miniRing(frac, icon(ok ? 'check' : ic), 'lg ' + (ok ? 'full strength' : 'run')), h('div', { class: 'gm-v' }, val, of ? h('span', { class: 'tc-u' }, '/ ' + of) : null), h('div', { class: 'small muted' }, label));
+  return h('div', { class: 'fcunits' },
+    h('div', { class: 'fcduo' }, easy ? card(easy, easy.dur, str && str.d > today() ? '+ Steigerungen ab KW ' + isoWeek(str.d) : '+ Steigerungen') : null, long ? card(long, long.dur, next ? 'nächster in KW ' + isoWeek(next[0]) : '1× pro Woche') : null),
+    h('div', { class: 'pcard fcint' + (g.open ? ' open' : '') },
+      h('div', { class: 'row' }, h('span', { class: 'badge-ic sm run' }, icon('repeat')), h('strong', { class: 'grow' }, 'Intervalle'), h('button', { class: 'tag fcst', onclick: () => fcGateSheet(f) }, icon(g.open ? 'check' : 'lock'), g.open ? 'frei' : e ? 'frei etwa ' + fcWhen(e) : 'bleiben so zu')),
+      g.open ? null : h('div', { class: 'gmonth n3' }, ring(g.km[0] / g.km[1], 'route', deNum(g.km[0]), deNum(g.km[1]), 'km am Stück', g.km[0] >= g.km[1]), ring(g.n / g.need, 'calendar', String(g.n), String(g.need), 'volle Wochen', g.n >= g.need), ring(g.ok ? 1 : 0.5, 'heart', g.ok ? 'ruhig' : 'gereizt', '', 'Beine', g.ok)),
+      h('div', { class: 'fctypes' }, ints.map(s => { const lock = !fcOpen(f, s); return h('button', { class: 'fctype' + (lock ? ' lock' : ''), 'aria-label': s.l + ', ' + fcState(f, s) + ', mehr dazu', onclick: () => fcSesSheet(f, s.k) }, fcProfile(s), h('span', {}, s.l, lock ? icon('lock') : null), h('i', {}, fcState(f, s))); }))));
 }
 function progSport() {
   const sport = prog.sport, run = sport === 'run', ses = sportSessions(sport), mon = mondayOf(today()), en = (cockpit && cockpit.data && cockpit.data['cockpit/endurance']) || {};
