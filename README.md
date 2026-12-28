@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.46.0 (Phase 6, Stufe 1):
+Version 0.47.0 (Phase 6, Stufe 1):
 
+- Ausblick beim Laufen (Fortschritt → Lauf → „Ausblick“, auch vom Ziel Halbmarathon aus): Reserve in Wochen bis zum Ziel, Ist gegen Soll und der Bereich zwischen „schnellstens“ und „wie zuletzt“, dazu die nächsten Termine (frühestens und Plan) und drei Ringe, die Intervalle freischalten. „Was wäre, wenn“ zeigt, was ausgefallene lange Läufe und die Zahl der Einheiten je Woche verschieben. „Dahinter“ bleibt neutral, gewarnt wird erst unter vier Wochen Reserve. Alles rechnet das Daten-Repo (`scripts/run_forecast.py`, `run.fc` in `data/app.json`), die App wählt nur aus und zeichnet
 - Ansicht am PC: Mit Maus und einem Fenster ab 1000 px Breite steht das Menü links, Start und Kalender haben zwei Spalten, der Fortschritt zeigt seine Kacheln nebeneinander, lange Seiten (Insights, Gesamt, Ziele, Kraft, Lauf, Rad, Rückblicke, erledigte Einheiten) teilen sich auf zwei Spalten. Blätter öffnen sich in der Mitte. Pfeiltasten blättern Woche, Monat, Tag und Rückblick, Esc schließt oder geht zurück. Training starten geht am PC nicht, auch nicht im schmalen Fenster; ansehen, abhaken, einchecken und korrigieren schon. Am Handy ändert sich daran nichts (`desk()`, `isPc()`, `deskSplit()` in `app.js`)
 - Behoben: „Als Nächstes“ auf der Startseite saß schief neben dem Symbol; im Jahresrückblick liefen die Punkte nicht nacheinander ein
 - Mitteilungen aufs Handy (Einstellungen → Mitteilungen, einmal einschalten): Dein Tag, sobald die Nacht da ist, Monatsrückblick am 20. als Zwischenstand und am 1. fertig, Medaillen, die allein über die Uhr kamen. Chads Auswertung und neuer Wochenplan sind wählbar und zunächst aus. Antippen öffnet die passende Seite; ist die App offen, kommt keine Mitteilung. Verschickt werden sie von der Action im Daten-Repo als verschlüsselter Web-Push. In der Android-Hülle geht das nicht, weil eine WebView keinen Push-Dienst hat. Der Schalter für das Pausenende ist mit auf die neue Seite gezogen

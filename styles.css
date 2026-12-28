@@ -1236,3 +1236,16 @@ html[data-motion="on"] .tm-done { stroke-dasharray: 1; animation: tmdraw 1.3s .2
 .desk[data-page="p-strength"] .page { max-width: 1160px; } .desk[data-page="p-strength"] .page > input { max-width: 540px; }
 .desk[data-page="p-strength"] .page > div:last-child > div:not(.plist) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: 0 32px; align-items: start; }
 .desk[data-page="p-strength"] .page > div:last-child > div:not(.plist) > :first-child { grid-row: 1 / 3; } .desk[data-page="p-strength"] .page > div:last-child > div:not(.plist) > .kicker { margin-top: 12px; }
+
+/* 0.47.0: Ausblick Laufen */
+.fctabs { margin: 12px 0 14px; } .fchead { display: block; width: 100%; text-align: left; } .fchead .stat { flex-wrap: wrap; margin-bottom: 0; } .fchead .delta { font-size: 14px; padding: 6px 10px; }
+.chart.fc { overflow: visible; margin-top: 12px; } .chart.fc .cone { fill: var(--run); opacity: .17; } .chart.fc .soll { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 5 4; opacity: .8; }
+.chart.fc .was { fill: none; stroke: var(--run); stroke-width: 1; stroke-dasharray: 2 3; opacity: .7; } .chart.fc .now { stroke: var(--faint); stroke-width: 1; }
+.chart.fc .line, .chart.fc .pt { stroke: var(--run); } .chart.fc .line { stroke-width: 2.5; } .chart.fc .pt.last { fill: var(--run); stroke: var(--bg); stroke-width: 2; }
+.chart.fc .ms { fill: var(--bg); stroke: var(--text); stroke-width: 1.5; } .chart.fc .ms.next { stroke-width: 2.2; } .chart.fc .ms.done { fill: var(--run); stroke: var(--run); }
+.gleg i.gl-cone { width: 14px; height: 10px; border: 0; border-radius: 3px; background: var(--run); opacity: .35; }
+.fcwhat { display: grid; gap: 14px; } .fcq { display: grid; gap: 8px; } .fcq .seg { margin: 0; } .fcq .segb { flex: 1; height: 44px; border-radius: 22px; padding: 0 6px; background: var(--card2); } .fcq .segb.on { background: var(--text); }
+.fcrow .fc-e, .fckick .fc-e { width: 82px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } .fcrow .fc-p, .fckick .fc-p { width: 66px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fckick .fc-e, .fckick .fc-p { text-transform: none; letter-spacing: 0; font-weight: 400; } .fckick { gap: 12px; }
+.fcforms { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; color: var(--muted); font-size: 12px; text-align: center; } .fcforms span { display: grid; justify-items: center; gap: 4px; } .fcforms .ic { width: 20px; height: 20px; } .fcforms.on { color: var(--text); } .fcforms.on .ic { color: var(--run); }
+.ic.okc { color: var(--accent); } button.gm { width: 100%; }

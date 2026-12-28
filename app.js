@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.46.0';
+const APP_VERSION = '0.47.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -4003,7 +4003,7 @@ function progHub() {
     medalTile(),
     h('div', { class: 'kicker sep' }, 'Letzte 4 Wochen'),
     tile('dumbbell', '', 'Kraft', String(sum4(k4)), 'Einheiten', k4, () => { prog = { lvl: 'strength', g: '', sport: prog.sport }; nav('prog:strength'); }, 'prog:strength'),
-    tile('run', 'run', 'Lauf', deNum(Math.round(sum4(r4) * 10) / 10), 'km', r4, () => { prog = { lvl: 'sport', g: '', sport: 'run' }; spMetric = ''; spPick = null; nav('prog:run'); }, 'prog:run'),
+    tile('run', 'run', 'Lauf', deNum(Math.round(sum4(r4) * 10) / 10), 'km', r4, () => { prog = { lvl: 'sport', g: '', sport: 'run' }; spMetric = ''; spPick = null; fcOn = false; nav('prog:run'); }, 'prog:run'),
     tile('bike', 'ride', 'Rad', deNum(Math.round(sum4(b4) / 6) / 10), 'h', b4, () => { prog = { lvl: 'sport', g: '', sport: 'ride' }; spMetric = ''; spPick = null; nav('prog:ride'); }, 'prog:ride'),
     (() => { const dd = dailyData().filter(x => x.ready != null), l = dd[dd.length - 1]; return dd.length ? tile('heart', 'well', 'Befinden', String(l.ready), 'Readiness', dd.slice(-8).map(x => x.ready), () => { prog = { lvl: 'well', g: '', sport: prog.sport }; wellPick = null; nav('prog:well'); }, 'prog:well') : null; })(),
     desk() && yearDoc() ? [h('div', { class: 'hubcol' }, gearHubTile()), h('div', { class: 'hubcol' }, h('div', { class: 'kicker sep' }, 'Rückblick'), yearHubTile())]
@@ -4104,10 +4104,99 @@ function hmCard(short) {            // short: auf der Zielseite steht der längs
     h('div', { class: 'row spread' }, h('div', { class: 'iv' }, clock5(m.lo) + '–' + clock5(m.hi), h('i', {}, 'h')), h('span', { class: 'tag' }, 'Faustformel')),
     l && !short ? [h('div', { class: 'gbar' }, pbar('gbar-f run', Math.min(100, l[0] / 21.1 * 100))), h('div', { class: 'row spread small muted' }, h('span', {}, 'Längster Lauf ' + deNum(Math.round(l[0] * 10) / 10) + ' km'), h('span', {}, '21,1 km'))] : null)];
 }
+/* Ausblick Laufen (scripts/run_forecast.py im Repo, appdata.run.fc): Dort stehen die Regeln und alle Termine, auch die der
+   „Was wäre, wenn“-Fälle; hier wird nur gewählt und gezeichnet. fcSkip = so viele lange Läufe fallen als Nächstes aus,
+   fcFreq = Einheiten je Woche ('3' = 3 Läufe + Rad, '2' = 2 + Rad, '0' = 2 ohne Rad). */
+let fcOn = false, fcSkip = 0, fcFreq = '2';
+function fcDoc() { const f = runDoc().fc; return f && f.ms && f.ms.length && f.skip && f.skip.length ? f : null; }
+function openForecast() { view = 'exercises'; prog = { lvl: 'sport', g: '', sport: 'run' }; spMetric = ''; spPick = null; fcOn = true; fcSkip = 0; fcFreq = '2'; nav('prog:run'); }
+function fcDays(n) { n = Math.abs(n); return n >= 21 ? Math.round(n / 7) + ' Wochen' : n + ' Tage'; }
+function fcStatus(f) {             // [Symbol, Text, Klasse]; „dahinter“ bleibt neutral, gewarnt wird erst, wenn die Reserve schmilzt
+  const base = f.skip[0].r, s = f.skip[fcSkip] || f.skip[0], a = base[base.length - 1], b = s.r[s.r.length - 1];
+  if (f.st === 'done') return ['check', 'geschafft', 'up'];
+  if (b == null || b < 0) return ['x', 'Termin nicht drin', 'dn'];
+  if (fcSkip && b !== a) return ['dn', (a - b) + ' Wo. weniger', b < 4 ? 'dn' : ''];
+  return { ahead: ['up', fcDays(f.lag) + ' voraus', 'up'], plan: ['check', 'im Plan', 'up'], tight: ['dn', 'wird eng', 'dn'] }[f.st] || ['clock', fcDays(f.lag) + ' dahinter', ''];
+}
+function fcChart(f) {              // Ist, Soll-Linie und der Bereich zwischen „schnellstens“ und „wie zuletzt“
+  const W = 320, H = 196, L = 4, R = 10, T = 20, B = 22, ts = (d) => Date.parse(d + 'T12:00'), now = ts(f.asof), goal = f.ms[f.ms.length - 1], s = f.skip[fcSkip] || f.skip[0], cur = f.cur[0];
+  const runs = sportSessions('run').filter(x => x.km && x.d <= f.asof && x.d >= addDays(f.asof, -100)), far = Math.max(...f.skip.map(x => ts(x.e[x.e.length - 1] || goal[2])));
+  const t0 = runs.length ? ts(runs[0].d) : now, t1 = Math.max(ts(goal[2]), Math.min(far, ts(goal[2]) + 90 * 864e5)), lo = Math.max(0, Math.min(cur, ...runs.map(x => x.km)) - 1), hi = goal[1];
+  const x = (t) => L + (t - t0) / (t1 - t0) * (W - L - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B), xy = (t, v) => x(t).toFixed(1) + ',' + y(v).toFixed(1);
+  const top = (q) => {             // längster Lauf bis zu diesem Tag; leichtere Wochen senken ihn nicht
+    const out = [[now, cur]]; let mx = cur;
+    for (const [d, km] of q.p) { if (!km || km <= mx) continue; const a = out[out.length - 1], t = ts(d); if (t > t1) { out.push([t1, a[1] + (km - a[1]) * (t1 - a[0]) / (t - a[0])]); return out; } mx = km; out.push([t, km]); }
+    if (out[out.length - 1][0] < t1) out.push([t1, mx]); return out; };
+  const slow = f.slow.map(a => [ts(a[0]), Math.max(cur, a[1])]); if (slow[slow.length - 1][0] < t1) slow.push([t1, slow[slow.length - 1][1]]);
+  const up = top(s), str = (a) => a.map(q => xy(q[0], q[1])).join(' '), ist = []; let mx = 0;
+  runs.forEach(q => { if (q.km > mx) { if (mx) ist.push(xy(ts(q.d), mx)); mx = q.km; ist.push(xy(ts(q.d), mx)); } }); if (mx !== cur) ist.push(xy(now, mx)); ist.push(xy(now, cur));
+  const months = [], m0 = new Date(t0); for (let d = new Date(m0.getFullYear(), m0.getMonth() + 1, 1, 12); d <= t1; d.setMonth(d.getMonth() + 1)) months.push(new Date(d));
+  const step = Math.ceil(months.length / 5), mid = up.find(q => q[1] >= lo + (hi - lo) * 0.62) || up[up.length - 1], low = slow[Math.floor(slow.length * 0.55)], next = f.ms.findIndex(m => !m[3]), g10 = f.gate.km[1], end = f.slow[f.slow.length - 1];
+  return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart fc' + (fresh('fc') ? ' rv-x' : ''), role: 'img', 'aria-label': 'Längster Lauf ' + deNum(cur) + ' km, Soll heute ' + deNum(f.soll) + ' km. ' + goal[0] + ' frühestens ' + (s.e[s.e.length - 1] ? shortDate(s.e[s.e.length - 1]) : 'offen') + ', geplant bis ' + shortDate(goal[2]) + ', im Tempo der letzten Wochen bis dahin ' + deNum(end[1]) + ' km' },
+    [[goal[1], deNum(goal[1]) + ' km'], cur < g10 ? [g10, deNum(g10) + ' km'] : null].filter(Boolean).map(([v, l]) => [svg('line', { x1: L, x2: W - R, y1: y(v).toFixed(1), y2: y(v).toFixed(1), class: 'grid' }), svg('text', { x: L, y: (y(v) - 5).toFixed(1), class: 'lbl' }, l)]),
+    svg('polygon', { points: str(up) + ' ' + str(slow.slice().reverse()), class: 'cone' }),
+    fcSkip ? svg('polyline', { points: str(top(f.skip[0])), class: 'was' }) : null,
+    svg('line', { x1: x(now).toFixed(1), x2: x(now).toFixed(1), y1: y(hi * 0.9).toFixed(1), y2: H - B, class: 'now' }), svg('text', { x: x(now).toFixed(1), y: (y(hi * 0.9) - 4).toFixed(1), class: 'lbl mid' }, 'heute'),
+    svg('polyline', { points: str(f.line.map(a => [ts(a[0]), a[1]])), class: 'soll' }),
+    f.ms.map((m, i) => svg('circle', { cx: x(ts(m[2])).toFixed(1), cy: y(m[1]).toFixed(1), r: i === next ? 5 : 3.5, class: 'ms' + (m[3] ? ' done' : i === next ? ' next' : '') })),
+    svg('polyline', { points: ist.join(' '), class: 'line' }), svg('circle', { cx: x(now).toFixed(1), cy: y(cur).toFixed(1), r: 4.5, class: 'pt last' }),
+    fcSkip || x(mid[0]) - 74 < x(now) ? null : svg('text', { x: (x(mid[0]) - 7).toFixed(1), y: y(mid[1]).toFixed(1), class: 'lbl end' }, 'schnellstens'), end[1] < hi * 0.8 ? svg('text', { x: x(low[0]).toFixed(1), y: (y(low[1]) + 16).toFixed(1), class: 'lbl' }, 'wie zuletzt') : null,
+    months.filter((d, i) => i % step === 0).map(d => svg('text', { x: Math.max(L + 8, Math.min(W - R - 8, x(d.getTime()))).toFixed(1), y: H - 4, class: 'lbl mid' }, MONS[d.getMonth()])));
+}
+const FC_FORMS = [['repeat', 'Fahrtspiel', '6–8 × 1–2 min zügig'], ['gauge', 'Schwelle', '3 × 6 min'], ['up', 'Berg', '6–8 × 45–60 s, bergab gehen'], ['chart', 'Progression', 'letzte 10–15 min zügig']];
+function fcGateSheet(f) {
+  const g = f.gate, legs = { knee: 'Knie', achilles: 'Achillessehne' };
+  sheet('Intervalle',
+    h('p', {}, g.open ? 'Freigeschaltet seit ' + shortDate(g.open) + ' Harte Läufe wechseln sich mit dem Rad ab.' : 'Harte Läufe kommen dazu, sobald alle drei Ringe voll sind. Sehnen und Knochen brauchen dafür länger als die Ausdauer.'),
+    h('div', { class: 'kicker sep' }, 'Die letzten fünf Wochen'),
+    h('div', { class: 'plist' }, g.wk.map(w => h('div', { class: 'prow' }, icon(w[1] === 1 ? 'check' : 'x', w[1] === 1 ? 'okc' : 'faint'), h('span', { class: 'grow' }, 'KW ' + isoWeek(w[0])), h('span', { class: 'small muted nowrap' }, w[2] + (w[2] === 1 ? ' Lauf' : ' Läufe') + ' · ' + w[3] + '× Rad')))),
+    h('div', { class: 'fact soft' }, 'Voll zählt: 3 Läufe oder 2 Läufe + Rad ab 45 min. Vier von fünf reichen, Urlaub und Krankheit pausieren.'),
+    g.legs.length ? h('div', { class: 'fact soft' }, g.legs.map(x => (legs[x[0]] || 'Beine') + ' ' + deNum(x[1]) + '/10').join(' · ') + ' (höchster Wert der letzten 7 Tage, erlaubt bis 2)') : null,
+    h('div', { class: 'kicker sep' }, 'Danach im Wechsel'),
+    h('div', { class: 'plist' }, FC_FORMS.map(x => h('div', { class: 'prow' }, h('span', { class: 'badge-ic sm run' }, icon(x[0])), h('span', { class: 'grow' }, x[1]), h('span', { class: 'small muted' }, x[2])))));
+}
+function fcInfo(f) {
+  sheet('Ausblick',
+    h('p', {}, h('strong', {}, 'Reserve: '), 'So viele Wochen liegen zwischen dem frühesten möglichen Halbmarathon und deinem Termin am ' + shortDate(f.ms[f.ms.length - 1][2])),
+    h('p', {}, h('strong', {}, 'Schnellstens: '), 'jede Woche ein langer Lauf, höchstens 10 % weiter als der längste der letzten 30 Tage, jede vierte Woche leichter. Das ist die Obergrenze, kein Soll.'),
+    h('p', {}, h('strong', {}, 'Wie zuletzt: '), 'dein Tempo der letzten Monate mit allen Pausen, ' + deNum(f.rate) + ' % mehr je Woche.'),
+    h('p', { class: 'muted small' }, 'Hinter der Soll-Linie zu liegen ist keine Warnung. Eng wird es erst unter vier Wochen Reserve.'));
+}
+function fcRows(f) {               // Termine: fest geplante Punkte, die nächsten zwei Meilensteine, das Ziel und die Intervalle
+  const s = f.skip[fcSkip] || f.skip[0], td = today(), g = f.gate, last = f.ms.length - 1, open = f.ms.map((m, i) => i).filter(i => !f.ms[i][3]), rows = [];
+  for (const x of f.plan || []) if (x.a === 'bis' ? !x.done && addDays(x.d, 14) >= td : addDays(x.d, 14) >= td) rows.push({ d: x.d, ic: x.k === 'test' ? 'gauge' : 'bolt', l: x.l, plan: (x.a === 'ab' ? 'ab ' : '') + 'KW ' + isoWeek(x.d) });
+  for (const i of [...new Set([...open.slice(0, 2), last])]) if (!f.ms[i][3]) rows.push({ d: f.ms[i][2], ic: i === last ? 'flag' : 'route', l: f.ms[i][0], e: s.e[i], plan: shortDate(f.ms[i][2]), late: !s.e[i] || s.e[i] > f.ms[i][2] });
+  const e = (g.e[fcFreq] || [])[fcSkip]; rows.push(g.open ? { d: g.open, ic: 'repeat', l: 'Intervalle', ok: 1 } : { d: g.by || '9999', ic: 'repeat', l: 'Intervalle', e, shut: !e, plan: g.by ? shortDate(g.by) : '', late: !e || (g.by && e > g.by), go: 1 });
+  return rows.sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0).map(x => h(x.go || x.ok ? 'button' : 'div', { class: 'prow fcrow', onclick: x.go || x.ok ? () => fcGateSheet(f) : null },
+    h('span', { class: 'badge-ic sm run' }, icon(x.ok ? 'check' : x.ic)), h('span', { class: 'grow' }, x.l),
+    x.ok ? h('span', { class: 'small muted' }, 'frei seit ' + shortDate(x.d)) : [h('span', { class: 'fc-e small ' + (x.late ? 'gwarn' : 'muted') }, x.shut ? 'bleiben zu' : x.e ? shortDate(x.e) : ''), h('span', { class: 'fc-p' }, x.plan)]));
+}
+function progForecast(f) {
+  const s = f.skip[fcSkip] || f.skip[0], rest = s.r[s.r.length - 1], st = fcStatus(f), g = f.gate, done = f.st === 'done', set = (fn) => () => { fn(); render(); };
+  const seg = (label, list, cur, pick) => h('div', { class: 'fcq' }, h('span', { class: 'small muted' }, label), h('div', { class: 'seg' }, list.map(([k, l, a]) => h('button', { class: 'segb' + (cur === k ? ' on' : ''), 'aria-pressed': cur === k ? 'true' : 'false', 'aria-label': a || l, onclick: set(() => pick(k)) }, l))));
+  const ring = (frac, ic, val, of, label, ok) => h('button', { class: 'gm', 'aria-label': label + ': ' + val + (of ? ' von ' + of : ''), onclick: () => fcGateSheet(f) }, miniRing(frac, icon(ok ? 'check' : ic), 'lg ' + (ok ? 'full strength' : 'run')), h('div', { class: 'gm-v' }, val, of ? h('span', { class: 'tc-u' }, '/ ' + of) : null), h('div', { class: 'small muted' }, label));
+  return [
+    h('button', { class: 'fchead', 'aria-label': 'Reserve bis zum Ziel, Erklärung', onclick: () => fcInfo(f) },
+      h('div', { class: 'stat' }, h('span', { class: 'num' }, done ? deNum(Math.round(f.cur[0] * 10) / 10) : rest == null ? '–' : String(Math.abs(rest))), h('span', { class: 'unit' }, done ? 'km' : (Math.abs(rest) === 1 ? 'Woche ' : 'Wochen ') + (rest < 0 ? 'zu spät' : 'Reserve')), h('span', { class: 'delta ' + st[2] }, icon(st[0]), st[1])),
+      h('div', { class: 'small muted' }, 'Heute ' + deNum(Math.round(f.cur[0] * 10) / 10) + ' km · Soll ' + deNum(f.soll) + ' km')),
+    fcChart(f),
+    h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'gl-ist run' }), 'Ist'), h('span', {}, h('i', { class: 'gl-soll' }), 'Soll'), h('span', {}, h('i', { class: 'gl-cone' }), 'möglich')),
+    done ? null : h('div', { class: 'kicker sep' }, 'Was wäre, wenn'),
+    done ? null : h('div', { class: 'pcard fcwhat' },
+      seg('Lange Läufe fallen aus', f.skip.map((x, i) => [i, i ? i + '×' : 'keiner', i ? 'Die nächsten ' + i + ' langen Läufe fallen aus' : 'Kein langer Lauf fällt aus']), fcSkip, (k) => { fcSkip = k; }),
+      seg('Pro Woche', [['3', '3 + Rad', '3 Läufe und Rad'], ['2', '2 + Rad', '2 Läufe und Rad'], ['0', 'nur 2', '2 Läufe ohne Rad']], fcFreq, (k) => { fcFreq = k; })),
+    h('div', { class: 'kicker sep fckick' }, h('span', { class: 'grow' }, 'Termine'), h('span', { class: 'fc-e' }, 'frühestens'), h('span', { class: 'fc-p' }, 'Plan')),
+    h('div', { class: 'plist' }, fcRows(f)),
+    h('div', { class: 'kicker sep' }, g.open ? 'Intervalle frei' : 'Intervalle freischalten'),
+    h('div', { class: 'gmonth n3' }, ring(g.km[0] / g.km[1], 'route', deNum(g.km[0]), deNum(g.km[1]), 'km am Stück', g.km[0] >= g.km[1]), ring(g.n / g.need, 'calendar', String(g.n), String(g.need), 'volle Wochen', g.n >= g.need), ring(g.ok ? 1 : 0.5, 'heart', g.ok ? 'ruhig' : 'gereizt', '', 'Beine', g.ok)),
+    h('div', { class: 'fcforms' + (g.open ? ' on' : '') }, FC_FORMS.map(x => h('span', {}, icon(x[0]), x[1])))];
+}
 function progSport() {
   const sport = prog.sport, run = sport === 'run', ses = sportSessions(sport), mon = mondayOf(today()), en = (cockpit && cockpit.data && cockpit.data['cockpit/endurance']) || {};
   const head = h('div', { class: 'row', 'data-vt': 'prog:' + sport }, iconBtn('left', 'Zurück', () => { prog.lvl = 'hub'; spPick = null; nav('prog:' + sport); }, 'bare'), h('span', { class: 'badge-ic sm ' + sport }, icon(SPORT[sport][0])), h('h1', { class: 'exname grow' }, SPORT[sport][1]));
   if (!ses.length) return h('div', { class: 'page' }, head, h('p', { class: 'muted' }, 'Noch keine Einheiten.'));
+  const fc = run ? fcDoc() : null, tabs = fc ? h('div', { class: 'seg fctabs' }, [[false, 'Verlauf'], [true, 'Ausblick']].map(([k, l]) => h('button', { class: 'segb' + (fcOn === k ? ' on' : ''), 'aria-pressed': fcOn === k ? 'true' : 'false', onclick: () => { fcOn = k; fcSkip = 0; fcFreq = '2'; render(); window.scrollTo(0, 0); } }, l))) : null;
+  if (fc && fcOn) return h('div', { class: 'page' }, head, tabs, progForecast(fc));
   const wk = [], lab = [];
   for (let i = 11; i >= 0; i--) { const from = addDays(mon, -7 * i), to = addDays(from, 6); wk.push(ses.filter(x => x.d >= from && x.d <= to).reduce((a, x) => a + (run ? (x.km || 0) : (x.min || 0) / 60), 0)); lab.push('KW ' + isoWeek(from)); }
   const wfmt = (v) => deNum(Math.round(v * 10) / 10) + (run ? ' km' : ' h'), avg4 = wk.slice(-5, -1).reduce((a, b) => a + b, 0) / 4;
@@ -4125,7 +4214,7 @@ function progSport() {
   const rec = (ic, t, v, x) => x ? h('button', { class: 'rec', 'aria-label': t + ' ' + v, onclick: () => openEntry(dayEntries(x.d).find(e => e.s === sport) || {}, x.d) }, h('span', { class: 'hl-ic sm' }, icon(ic)), h('div', { class: 'grow' }, h('div', { class: 'small muted' }, t), h('div', { class: 'rec-v' }, v)), h('span', { class: 'small muted nowrap' }, shortDate(x.d) + x.d.slice(2, 4))) : null;
   const z = (en.z || []).slice(-4).filter(Boolean).reduce((a, w) => [a[0] + w[0], a[1] + w[1], a[2] + w[2]], [0, 0, 0]), zs = z[0] + z[1] + z[2];
   const lim = run && ses.length ? ses[ses.length - 1].limit : null;
-  return h('div', { class: 'page' }, head,
+  return h('div', { class: 'page' }, head, tabs,
     h('div', { class: 'tcards' }, targetCard(run ? 'route' : 'clock', sport, deNum(Math.round(wk[11] * 10) / 10), run ? 'km' : 'h', null), targetCard('chart', 'other', deNum(Math.round(avg4 * 10) / 10), run ? 'km' : 'h', null)),
     h('div', { class: 'row spread small muted tcl' }, h('span', {}, 'diese Woche'), h('span', {}, 'Ø letzte 4 Wochen')),
     h('div', { class: 'kicker sep' }, (run ? 'Kilometer' : 'Stunden') + ' je Woche'), barChart(wk, lab, wfmt),
@@ -4633,6 +4722,7 @@ function progGoal() {
     sum ? (p.way ? tripMap(p) : sumChart(p)) : [goalChart(p),
     h('div', { class: 'gleg small muted' }, h('span', {}, h('i', { class: 'gl-ist ' + c }), 'Ist'), h('span', {}, h('i', { class: 'gl-soll' }), 'Weg'))],
     p.id === 'hm' ? hmCard(true) : null,
+    p.id === 'hm' && fcDoc() ? h('button', { class: 'prow', onclick: openForecast }, h('span', { class: 'badge-ic sm run' }, icon('chart')), h('span', { class: 'grow' }, 'Ausblick'), icon('right', 'faint')) : null,
     p.wk ? serieBody(serieNow(null)) : (() => { const st = goalStep(p, today()); return st && p.typ !== 'messwert' ? h('div', { class: 'glinks bare' }, linkRow(p, st, goalRest(p, st))) : null; })(),
     h('div', { class: 'gladder' }, p.ms.map(rung)));
 }
