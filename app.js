@@ -7,9 +7,9 @@
  */
 'use strict';
 
-const APP_VERSION = '0.49.1';
+const APP_VERSION = '0.50.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
-const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok' };
+const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok', styleok: 'chad.styleok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
 const SPORT = { strength: ['dumbbell', 'Kraft'], run: ['run', 'Lauf'], ride: ['bike', 'Rad'], other: ['pulse', 'Aktivität'] };
 const GROUPS = { chest: 'Brust', back: 'Rücken', shoulders: 'Schultern', arms: 'Arme', legs: 'Beine', calves: 'Waden', core: 'Core', other: 'Sonstiges' };
@@ -1105,7 +1105,7 @@ function viewHome() {
         : h('button', { class: 'link back hsub', 'aria-label': 'Zurück zu heute', onclick: () => { const d = homeSel(), back = d && d > today() ? 'r' : 'l'; homeOff = 0; homeDay = null; daySlide = d ? back : ''; vt(render, null); } }, icon('undo'), 'Heute')), h('div', { class: 'row' }, onToday ? serieChip() : null, syncDot())),
     weekStrip(wk, sel)];
   const top = kids.splice(0), wide = desk(), side = wide ? [] : kids, wk0 = wide && homeOff ? weekData(0) : wk;       // am PC steht rechts immer, was heute gilt
-  if (onToday || wide) side.push(fitCard(), nightCard(), dayCard(), backCard(wk0));
+  if (onToday || wide) side.push(fitCard(), nightCard(), styleHint(), dayCard(), backCard(wk0));
   if (homeOff < 0 && !homeDay) kids.push(recapCard(wk));
   if (sel) kids.push(dayBlocks(sel, wk, false));
   else {                           // andere Woche ohne gewählten Tag: alle Tage untereinander
@@ -4108,6 +4108,52 @@ function hmCard(short) {            // short: auf der Zielseite steht der längs
     h('div', { class: 'row spread' }, h('div', { class: 'iv' }, clock5(m.lo) + '–' + clock5(m.hi), h('i', {}, 'h')), h('span', { class: 'tag' }, 'Faustformel')),
     l && !short ? [h('div', { class: 'gbar' }, pbar('gbar-f run', Math.min(100, l[0] / 21.1 * 100))), h('div', { class: 'row spread small muted' }, h('span', {}, 'Längster Lauf ' + deNum(Math.round(l[0] * 10) / 10) + ' km'), h('span', {}, '21,1 km'))] : null)];
 }
+/* Technik-Wächter (scripts/run_style.py im Repo, appdata.run.style): Dort stehen Regeln, Grenzen und die Texte der Meldungen.
+   Gemeldet werden nur Balance und Kadenz, erst nach zwei lockeren Läufen in Folge unter der Grenze. Die übrigen Werte hängen
+   am Tempo und stehen deshalb nur gegen den Bereich, der bei diesem Tempo üblich ist; außerhalb ist weder gut noch schlecht. */
+const STYLE = { cad: ['repeat', 'Kadenz', '', 0], bal: ['swap', 'Balance', '%', 1], gct: ['timer', 'Bodenkontakt', 'ms', 0], sl: ['route', 'Schrittlänge', 'cm', 0], vo: ['pulse', 'Vertikal', 'cm', 1] };
+function styleDoc() { const s = runDoc().style; return s && s.m && s.runs ? s : null; }
+function styleFmt(k, v) { const n = STYLE[k][3]; return n ? v.toFixed(n).replace('.', ',') : String(Math.round(v)); }
+function styleAlert() { const s = styleDoc(), a = (s && s.alert) || []; return a.length && dayDiff(a[0].d, today()) <= 14 ? a : []; }
+function styleInfo() {
+  const s = styleDoc(), l = (s && s.lim) || {};
+  sheet('Laufstil', h('div', { class: 'facts' }, [['gauge', 'Das Band ist dein üblicher Bereich bei diesem Tempo, aus den lockeren Läufen der sechs Wochen davor. Außerhalb heißt nur: anders als sonst.'],
+    ['swap', 'Balance: Anteil des linken Fußes am Bodenkontakt. Bei 50 % stehen beide Füße gleich lang.'], ['timer', 'Bodenkontakt: So lange steht der Fuß je Schritt am Boden. Wird mit dem Tempo kürzer.'],
+    ['route', 'Schrittlänge: Wächst mit dem Tempo. Kürzere Schritte sind nur bei gleichem Tempo ein Ziel, und das zeigt die Kadenz.'], ['pulse', 'Vertikal: So weit geht der Körper je Schritt auf und ab.'],
+    l.cad && l.bal ? ['info', 'Gemeldet wird nur eine Balance unter ' + deNum(l.bal) + ' % oder eine Kadenz unter ' + l.cad + ', und erst nach zwei lockeren Läufen in Folge.'] : null].filter(Boolean).map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))));
+}
+function styleRow(k, [v, lo, hi], lim) {      // Band = üblich bei diesem Tempo, Strich = Grenze der Meldung, Punkt = dieser Lauf
+  const [ic, l, unit] = STYLE[k], has = lo != null, W = 150, out = has && (v < lo || v > hi), low = lim != null && v < lim;
+  const span = has ? hi - lo : 1, a = has ? Math.min(lo, v, lim != null ? lim : lo) - span * 0.25 : 0, b = has ? Math.max(hi, v) + span * 0.25 : 1, px = (z) => ((z - a) / (b - a) * W).toFixed(1);
+  return h('div', { class: 'grow2', role: 'img', 'aria-label': l + ' ' + styleFmt(k, v) + ' ' + unit + (has ? ', üblich ' + styleFmt(k, lo) + ' bis ' + styleFmt(k, hi) : '') }, icon(ic), h('span', { class: 'gl' }, l),
+    has ? svg('svg', { viewBox: '0 0 ' + W + ' 26', class: 'sibar', 'aria-hidden': 'true' }, svg('rect', { class: 'tr', x: 0, y: 7, width: W, height: 6, rx: 3 }), svg('rect', { class: 'bd', x: px(lo), y: 7, width: (px(hi) - px(lo)).toFixed(1), height: 6, rx: 3 }),
+      lim != null ? svg('line', { class: 'mx', x1: px(lim), x2: px(lim), y1: 4, y2: 16 }) : null,
+      svg('text', { x: px(lo), y: 24 }, styleFmt(k, lo)), svg('text', { x: px(hi), y: 24, class: 'e' }, styleFmt(k, hi)), svg('circle', { class: 'sdot' + (low ? ' low' : out ? ' out' : ''), cx: px(v), cy: 10, r: 5.5 })) : h('span', { class: 'grow' }),
+    h('span', { class: 'gv' }, styleFmt(k, v), h('i', {}, ' ' + unit)));
+}
+function styleNote(a) { return h('div', { class: 'fact stylewarn' }, icon('info'), h('span', {}, h('strong', {}, a.t), h('br'), a.tip)); }
+function recStyle(doc) {            // in der erledigten Einheit
+  const s = styleDoc(), r = s && doc.sport === 'run' && s.runs[doc.id]; if (!r) return null;
+  const ks = ['bal', 'gct', 'sl', 'vo'].filter(k => r[k]), cmp = ks.some(k => r[k].length > 1), al = styleAlert().filter(a => a.d === doc.date);
+  return h('div', { class: 'pcard recgoal stylec' }, h('div', { class: 'row spread' }, h('div', { class: 'kicker' }, 'Laufstil'), h('div', { class: 'row' }, h('span', { class: 'small muted' }, !r.bal ? 'ohne Brustgurt' : cmp ? 'üblich bei diesem Tempo' : 'ohne Vergleich'), iconBtn('info', 'Laufstil erklären', styleInfo, 'bare sm'))),
+    al.map(styleNote), ks.map(k => styleRow(k, r[k], k === 'bal' && r[k].length > 1 ? s.lim.bal : null)));
+}
+function styleCard() {              // Fortschritt → Lauf: sechs Wochen gegen die sechs davor, umgerechnet auf ein Tempo
+  const s = styleDoc(); if (!s || !s.m.length) return null; const al = styleAlert();
+  const W = { up: ['up', 'mehr als davor'], down: ['dn', 'weniger als davor'], same: ['flat', 'kein klarer Unterschied'] };
+  return [h('div', { class: 'kicker sep' }, 'Laufstil'), h('div', { class: 'pcard recgoal stylec' },
+    h('div', { class: 'row spread' }, h('span', { class: 'small muted' }, 'Ø 6 Wochen bei ' + paceText2(s.ref / 60) + ' /km'), h('div', { class: 'row' }, h('span', { class: 'delta ' + (al.length ? 'warn' : 'up') }, icon(al.length ? 'info' : 'check'), al.length ? 'auffällig' : 'unauffällig'), iconBtn('info', 'Laufstil erklären', styleInfo, 'bare sm'))),
+    al.map(styleNote),
+    s.m.map(m => { const [ic, l, unit] = STYLE[m.k], w = W[m.v]; return h('div', { class: 'grow2', role: 'img', 'aria-label': l + ' ' + styleFmt(m.k, m.now) + ' ' + unit + (w ? ', ' + w[1] + ' (' + styleFmt(m.k, m.was) + ')' : '') }, icon(ic), h('span', { class: 'gl' }, l),
+      h('span', { class: 'grow stylesp' }, m.s.length > 2 ? spark(m.s) : null), h('span', { class: 'gv' }, styleFmt(m.k, m.now), unit ? h('i', {}, ' ' + unit) : null, m.was != null ? h('small', {}, 'davor ' + styleFmt(m.k, m.was)) : null), icon(w ? w[0] : 'flat', 'gs')); }))];
+}
+function styleHint() {              // Startseite: nur bei einer Meldung, bis sie bestätigt ist
+  const al = styleAlert(); if (!al.length) return null; const id = al.map(a => a.k + a.d).join(); if (store.get(LS.styleok, '') === id) return null;
+  const vals = (a) => a.v.map(x => deNum(x)).join(' und ') + (a.k === 'bal' ? ' %' : '');
+  return h('button', { class: 'recap fitcard stylehint', 'aria-label': 'Laufstil auffällig, mehr dazu', onclick: () => sheet('Laufstil', al.map(a => [styleNote(a), h('p', { class: 'small muted' }, 'Letzte zwei lockere Läufe: ' + vals(a))]),
+      h('div', { class: 'cfoot' }, h('button', { class: 'pill', onclick: () => { closeSheet(); view = 'exercises'; prog = { lvl: 'sport', g: '', sport: 'run' }; spMetric = ''; spPick = null; fcOn = false; nav('prog:run'); } }, icon('chart'), 'Verlauf'), h('button', { class: 'primary', 'aria-label': 'Verstanden', onclick: () => { store.set(LS.styleok, id); closeSheet(); render(); } }, icon('check')))) },
+    h('span', { class: 'badge-ic sm run' }, icon('run')), h('div', { class: 'grow' }, h('strong', {}, al.length > 1 ? 'Laufstil auffällig' : al[0].t), h('div', { class: 'small muted' }, al.length > 1 ? 'Balance und Kadenz, zwei Läufe in Folge' : 'Zuletzt ' + vals(al[0]))), icon('right', 'faint'));
+}
 /* Ausblick Laufen (scripts/run_forecast.py im Repo, appdata.run.fc): Dort stehen die Regeln, die Prognose und alle Termine,
    auch die der „Was wäre, wenn“-Fälle; hier wird nur gewählt und gezeichnet. fcSkip = so viele lange Läufe fallen als Nächstes
    aus, fcRuns = wirklich gelaufene Läufe je Woche ('2', '2.5' = 2–3, '3'), fcRide = mit Rad, fcAt = im Graphen gewählte
@@ -4356,6 +4402,7 @@ function progSport() {
     picked ? h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(picked.d) + ' ' + shortDate(picked.d) + picked.d.slice(2, 4)), chip('chart', fmt(picked.v) + ' ' + unit)),
       h('div', { class: 'metas' }, picked.x.km ? chip('route', deNum(picked.x.km) + ' km') : null, picked.x.min ? chip('clock', Math.round(picked.x.min) + '′') : null, run && picked.x.km >= 1 && picked.x.min ? chip('gauge', paceText2(picked.x.min / picked.x.km) + ' /km') : null, picked.x.hr ? chip('heart', String(picked.x.hr)) : null, picked.x.w ? chip('bolt', picked.x.w + ' W') : null)) : null,
     run ? hmCard() : null,
+    run ? styleCard() : null,
     h('div', { class: 'kicker sep' }, 'Bestwerte'),
     h('div', { class: 'recs' }, rec('route', run ? 'Längster Lauf' : 'Längste Ausfahrt', long ? deNum(long.km) + ' km' : '', long), fast ? rec('gauge', 'Schnellster Schnitt (ab 3 km)', paceText2(fast.min / fast.km) + ' /km', fast) : null,
       pow ? rec('bolt', 'Höchste Ø-Leistung (ab 30 min)', pow.w + ' W', pow) : null, rec('clock', 'Längste Dauer', longT ? durText(longT.min) : '', longT)),
@@ -4760,7 +4807,7 @@ function recTiles(doc) {            // was über Soll/Ist hinausgeht; nur, wenn 
 /* Platzhalter, der sich füllt, sobald die Aufzeichnung geladen ist. full: auch Soll/Ist, Kilometer und Kacheln. */
 function recBlock(en, iso, big, full, onDoc) {
   const box = h('div', { class: 'recx' }, en.tl ? h('div', { class: 'routecard' }, h('div', { class: 'routemap' + (big ? ' big' : '') }, routeLine(en.tl, en.s, 'ph'))) : null);
-  loadTrack(en.tr).then(doc => { if (!box.isConnected) return; const m = recModel(doc); box.replaceChildren(...[recMain(doc, m, en, iso, big), full ? recGoals(doc) : null, full ? recSplits(doc) : null, full ? recTiles(doc) : null].filter(Boolean)); if (onDoc) onDoc(doc); if (full && desk()) { box.replaceWith(...box.childNodes); deskSplit(); } })
+  loadTrack(en.tr).then(doc => { if (!box.isConnected) return; const m = recModel(doc); box.replaceChildren(...[recMain(doc, m, en, iso, big), full ? recGoals(doc) : null, full ? recSplits(doc) : null, full ? recStyle(doc) : null, full ? recTiles(doc) : null].filter(Boolean)); if (onDoc) onDoc(doc); if (full && desk()) { box.replaceWith(...box.childNodes); deskSplit(); } })
     .catch(e => { const m = box.querySelector('.routemap'); if (m) m.classList.add('off'); if (big) toast(e instanceof TypeError ? 'Kein Netz' : 'Aufzeichnung nicht gefunden'); });
   return box;
 }
