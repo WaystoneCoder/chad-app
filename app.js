@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.53.0';
+const APP_VERSION = '0.54.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok', styleok: 'chad.styleok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -4046,7 +4046,7 @@ function exRow(x, zones) {
   const tr = trendOf(exHistory(x.n)), z = zoneOf(x.n);
   return h('div', { class: 'prow', 'data-vt': 'ex:' + x.n },
     h('button', { class: 'grow rowmain', onclick: () => { exName = x.n; backTo = 'exercises'; exPick = null; show('exercise', 'ex:' + x.n); } }, x.n),
-    tr ? [spark(tr.pts), icon(tr.dir, 'tr ' + tr.dir)] : null,
+    tr ? [spark(tr.pts), stallOf(x.n) ? h('span', { class: 'stkr', role: 'img', 'aria-label': 'Stockt' }, icon('flat')) : icon(tr.dir, 'tr ' + tr.dir)] : null,
     zones.length ? h('button', { class: 'tag ztag' + (z ? '' : ' none'), 'aria-label': 'Bereich von ' + x.n + (z ? ': ' + z : ' festlegen'), onclick: () => placeSheet(x.n) }, z || '+') : null);
 }
 function progStrength() {
@@ -4863,9 +4863,8 @@ function exTimeSheet(x) {           // wo die Zeit einer Übung bleibt und womit
   const strip = h('div', { class: 'tms', 'aria-hidden': 'true' }, par.map(([c], i) => { const el = h('i', { class: c }); el.style.flexGrow = Math.max(0.01, x.c[i]).toFixed(2); return el; }));
   sheet(x.n, h('div', { class: 'tmhead bare' }, h('strong', {}, m + '′'), h('span', {}, 'für ' + x.s + (x.s === 1 ? ' Satz' : ' Sätze') + (x.p != null ? ' · geplant waren ' + x.p + '′' : ''))), strip,
     h('div', { class: 'tml' }, par.map(([c, l, s], i) => h('div', {}, h('i', { class: c }), h('span', { class: 'grow' }, l, s ? h('small', {}, s) : null), h('b', {}, five(x.c[i] * 60))))),
-    h('div', { class: 'fact soft tmnext' }, icon('calendar'), h('span', {}, x.k < min ? 'Erst einmal gemessen. Ab der zweiten Messung rechnet der Plan damit.' : x.p === m ? 'Passt zum Plan.' : 'Der nächste Plan rechnet mit ' + m + '′' + (x.p != null ? ' statt ' + x.p + '′.' : '.'))),
-    x.k > 1 ? h('p', { class: 'small muted' }, 'Aus ' + x.k + ' Einheiten: ' + x.h.map(y => Math.round(y[1]) + '′').join(', ')) : null,
-    x.f ? h('p', { class: 'small muted' }, 'Bisher immer die erste Übung: Der erste Aufwärmsatz zählt noch zum Warm-up.') : null);
+    h('div', { class: 'fact soft tmnext' }, icon('calendar'), h('span', {}, x.k < min ? 'Erst einmal gemessen.' : x.p === m ? 'Passt zum Plan.' : 'Der nächste Plan rechnet mit ' + m + '′' + (x.p != null ? ' statt ' + x.p + '′.' : '.'))),
+    x.k > 1 ? h('p', { class: 'small muted' }, 'Aus ' + x.k + ' Einheiten: ' + x.h.map(y => Math.round(y[1]) + '′').join(', ')) : null);
 }
 function timeInfo() {
   sheet('So wird gemessen', h('div', { class: 'facts' }, [['timer', 'Von Haken zu Haken. Weg, Einstellen und Aufwärmsätze zählen zur Übung, die danach kommt.'], ['layers', 'Verglichen werden nur Einheiten mit gleich vielen Sätzen. Supersätze und unterbrochene Übungen zählen nicht mit.'],
@@ -5384,13 +5383,14 @@ function pointCard(p, fmt) {
   return h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(p.d) + ' ' + shortDate(p.d) + p.d.slice(2, 4)), p.v == null ? null : chip('chart', (fmt || deNum)(p.v))),
     h('div', { class: 'tokens' }, work.map(s => h('span', { class: 'tok' }, deNum(s[0]) + ' × ' + s[1], s[2] != null ? h('i', {}, rirText(s[2])) : null))));
 }
-function lineChart(points, picked, onPick, fmt, unit, mean) {     // [{d, v, …}]; fmt und unit für andere Größen als e1RM
+function lineChart(points, picked, onPick, fmt, unit, mean, from) {     // [{d, v, …}]; fmt und unit für andere Größen als e1RM
   const W = 320, H = 150, L = 10, R = 10, T = 16, B = 22;
   const t = points.map(p => Date.parse(p.d)), vs = points.map(p => p.v);
   const t0 = Math.min(...t), t1 = Math.max(...t), v0 = Math.min(...vs), v1 = Math.max(...vs), pad = Math.max((v1 - v0) * 0.15, /^min\/km/.test(unit || '') ? 0.05 : 1);
   const x = (ms) => L + (t1 === t0 ? 0.5 : (ms - t0) / (t1 - t0)) * (W - L - R), y = (v) => T + (1 - (v - (v0 - pad)) / ((v1 + pad) - (v0 - pad))) * (H - T - B);
   fmt = fmt || deNum;
   const el = svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart', role: 'img', 'aria-label': 'Verlauf von ' + fmt(vs[0]) + ' auf ' + fmt(vs[vs.length - 1]) + ' ' + (unit || 'kg') },
+    from && from < points[points.length - 1].d ? (() => { const a = x(Math.max(t0, Date.parse(from))); return svg('rect', { x: a.toFixed(1), y: T - 8, width: (W - R + 6 - a).toFixed(1), height: H - T - B + 14, rx: 6, class: 'stkband' }); })() : null,      // stockt seit
     svg('line', { x1: L, x2: W - R, y1: y(v1), y2: y(v1), class: 'grid' }), svg('text', { x: W - R, y: y(v1) - 4, class: 'lbl end' }, fmt(v1)),
     svg('polyline', { points: points.map((p, i) => mean && mean[i] == null ? '' : x(t[i]).toFixed(1) + ',' + y(mean ? mean[i] : p.v).toFixed(1)).filter(Boolean).join(' '), class: 'line' }),      // mit mean: Linie = Schnitt, Punkte = Einzelwerte
     points.map((p, i) => svg('circle', { cx: x(t[i]).toFixed(1), cy: y(p.v).toFixed(1), r: (picked === p.d || i === points.length - 1) ? 4.5 : 2.5, class: 'pt' + (i === points.length - 1 ? ' last' : '') + (picked === p.d ? ' sel' : '') + (p.v === v1 ? ' best' : '') })),
@@ -5425,10 +5425,11 @@ function viewExercise() {
     h('div', { class: 'metas' }, h('span', { class: 'meta' }, gIcon(g, 'xs'), GROUPS[g]), meta.u ? chip(null, meta.u) : null,
       chip('pin', zoneOf(exName) || 'Bereich', zoneOf(exName) ? '' : 'dim', () => placeSheet(exName)),
       (() => { const q = equipOf(exName); return chip(q ? EQUIP[q][0] : 'disc', q ? EQUIP[q][1] : 'Gerät', q ? '' : 'dim', () => equipSheet(exName)); })(), chip('calendar', String(hst.length))),
+    stallCard(exName),
     cur != null ? h('div', { class: 'stat' }, h('span', { class: 'num' }, fmt(cur)), h('span', { class: 'unit' }, unit),
       delta != null ? h('span', { class: 'delta ' + (delta >= 0 ? 'up' : 'dn') }, icon(delta >= 0 ? 'up' : 'dn'), fmt(Math.abs(delta))) : null) : null,
     h('div', { class: 'seg' }, [['e1rm', 'e1RM'], ['top', 'Gewicht'], ['vol', 'Volumen']].map(([k, l]) => h('button', { class: 'segb' + (exMetric === k ? ' on' : ''), 'aria-pressed': exMetric === k ? 'true' : 'false', onclick: () => { exMetric = k; exPick = null; render(); } }, l))),
-    pts.length > 1 ? [lineChart(pts, exPick, (p) => { exPick = exPick === p.d ? null : p.d; render(); }, fmt, unit),
+    pts.length > 1 ? [lineChart(pts, exPick, (p) => { exPick = exPick === p.d ? null : p.d; render(); }, fmt, unit, null, (stallOf(exName) || {}).d),
       h('div', { class: 'seg' }, [[90, '3M'], [365, '1J'], [0, 'Alle']].map(([d, l]) => h('button', { class: 'segb' + (exRange === d ? ' on' : ''), 'aria-pressed': exRange === d ? 'true' : 'false', onclick: () => { exRange = d; exPick = null; render(); } }, l))),
       picked ? pointCard(picked, fmt) : null]
       : h('p', { class: 'muted small' }, 'Noch zu wenig Daten für einen Graphen.'),
@@ -5440,6 +5441,31 @@ function viewExercise() {
         R.e ? h('button', { class: 'rec', 'aria-label': 'e1RM-Bestwert zeigen', onclick: () => { exMetric = 'e1rm'; exRange = 0; exPick = R.e.d; render(); window.scrollTo(0, 0); } }, h('span', { class: 'hl-ic sm' }, icon('trophy')), h('div', { class: 'grow' }, h('div', { class: 'small muted' }, 'e1RM'), h('div', { class: 'rec-v' }, deNum(R.e.v) + ' kg')), h('span', { class: 'small muted nowrap' }, dt(R.e.d))) : null,
         R.top ? h('button', { class: 'rec', 'aria-label': 'Bestwerte je Wiederholungszahl', onclick: () => recordsSheet(exName, R) }, h('span', { class: 'hl-ic sm' }, icon('weight')), h('div', { class: 'grow' }, h('div', { class: 'small muted' }, 'Schwerster Satz'), h('div', { class: 'rec-v' }, deNum(R.top.w) + ' kg × ' + R.top.r)), h('span', { class: 'small muted nowrap' }, dt(R.top.d)), icon('right', 'faint'))
           : R.reps ? h('button', { class: 'rec', 'aria-label': 'Bestwerte', onclick: () => recordsSheet(exName, R) }, h('span', { class: 'hl-ic sm' }, icon('repeat')), h('div', { class: 'grow' }, h('div', { class: 'small muted' }, 'Meiste Wdh.'), h('div', { class: 'rec-v' }, String(R.reps.r))), h('span', { class: 'small muted nowrap' }, dt(R.reps.d)), icon('right', 'faint')) : null)] : null);
+}
+
+// ---------- Stockt-Hinweis ----------
+/* Regel, Ursache und Vorschlag rechnet das Repo (scripts/stall.py, appdata.stall); die App zeigt nur, was gerade stockt.
+   Texte bleiben kurz: Befund und Zahlen, keine allgemeinen Erklärungen (John 29.12.2026). */
+const STALL = { hold: ['lock', 'Last halten'], change: ['swap', 'Reiz ändern'], swap: ['dumbbell', 'Übung tauschen?'] };
+function stallOf(name) { const x = ((appdata && appdata.stall) || {})[name]; return x && STALL[x.a] && dayDiff(x.d, today()) < 183 && !exHistory(name).some(s => s.d > x.d && s.d > ((appdata.generated || '').slice(0, 10) || '9')) ? x : null; }      // eine neuere Einheit rechnet erst das Repo ein
+function stallParts(x) {            // Schlaf (mit HRV), Ausdauer, Programm: Zeichen, Name, Kurzbefund, auffällig
+  const k = Object.fromEntries((x.k || []).map(c => [c[0], c])), sign = (v, s) => (v > 0 ? '+' : '−') + s, out = [], sl = k.sleep, hv = k.hrv, en = k.endu;
+  if (sl || hv) { const d = sl ? Math.round((sl[1] - sl[2]) * 12) * 5 : 0, low = hv && hv[3] && !(sl && sl[3]); out.push(['moon', 'Schlaf', low ? 'HRV tiefer' : Math.abs(d) < 10 ? 'wie üblich' : sign(d, Math.abs(d) + ' min'), (sl && sl[3]) || low]); }
+  if (en) { const d = Math.round((en[1] - en[2]) * 2) / 2; out.push(['run', 'Ausdauer', d ? sign(d, deNum(Math.abs(d)) + ' h') : 'wie üblich', en[3]]); }
+  const hit = !out.some(o => o[3]); out.push(['dumbbell', 'Programm', hit ? 'wahrscheinlich' : 'erst danach', hit]);
+  return out;
+}
+function stallCard(name) {
+  const x = stallOf(name); if (!x) return null; const a = STALL[x.a];
+  return h('button', { class: 'pcard stk', onclick: () => stallSheet(x) }, h('div', { class: 'row spread' }, h('div', { class: 'kicker' }, icon('flat'), 'Stockt seit ' + shortDate(x.d)), h('span', { class: 'small muted' }, x.n + ' Einheiten')),
+    h('div', { class: 'stk-c' }, stallParts(x).map(([ic, l, t, hit]) => h('div', {}, h('span', { class: 'stk-i' + (hit ? ' hit' : '') }, icon(ic), hit || t === 'erst danach' ? null : h('em', {}, icon('check'))), l, h('small', {}, t)))),
+    h('div', { class: 'stk-v' }, icon(a[0]), h('div', {}, h('strong', {}, a[1]), h('span', {}, x.t))));
+}
+function stallSheet(x) {            // die Zahlen hinter dem Befund: seitdem gegen die vier Wochen davor
+  const hm = (v) => { const m = Math.round(v * 12) * 5; return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') + ' h'; }, row = (ic, t, was, v, hit) => h('div', { class: hit ? 'hit' : '' }, icon(ic), h('div', {}, t, was ? h('small', {}, was) : null), h('b', {}, v));
+  const L = { sleep: ['moon', 'Schlaf', hm], hrv: ['heart', 'HRV', (v) => Math.round(v) + ' ms'], endu: ['run', 'Ausdauer je Woche', hm] }, hit = (x.k || []).some(c => c[3]);
+  sheet('Seit ' + shortDate(x.d), h('div', { class: 'stk-l' }, (x.k || []).filter(c => L[c[0]]).map(c => row(L[c[0]][0], L[c[0]][1], 'davor ' + L[c[0]][2](c[2]), L[c[0]][2](c[1]), c[3])),
+    x.st ? row('dumbbell', 'Nächste Stufe ' + deNum(x.st[1]) + ' kg', 'jetzt ' + deNum(x.st[0]) + ' kg', '+' + x.st[2] + ' %', !hit && x.st[2] > 10) : null, x.r ? row('repeat', 'Wiederholungen', null, x.r[0] === x.r[1] ? String(x.r[0]) : x.r[0] + '–' + x.r[1]) : null));
 }
 
 // ---------- Einstellungen ----------
