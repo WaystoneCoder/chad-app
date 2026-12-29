@@ -1120,6 +1120,10 @@ html.staged { overflow: hidden; }
 .heatline { fill: none; stroke-opacity: .5; mix-blend-mode: screen; } .heatline.run { stroke: var(--run); } .heatline.ride { stroke: var(--ride); }
 .formcard { display: block; width: 100%; text-align: left; } .formcard .iv { font-size: 24px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; } .formcard .iv i { font-style: normal; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); margin-left: 5px; }
 .formcard .delta { background: var(--card2); } .formcard .gbar { margin: 12px 0 6px; height: 7px; }
+.focusline { display: flex; align-items: center; gap: 12px; padding: 14px 16px; margin: 0 0 14px; border-radius: var(--radius); background: rgba(25, 224, 163, .1); font-size: 16px; font-weight: 600; line-height: 1.35; } .focusline .ic { width: 22px; height: 22px; flex: none; color: var(--accent); }
+.thrcard .delta { font-size: 13px; padding: 5px 10px; margin: 0; white-space: nowrap; } .thrcard .delta .ic { width: 14px; height: 14px; } .thrcard .delta.warn { color: var(--warn); }
+.chart.thrz { margin: 14px 0 6px; } .thrz .z1 { fill: var(--accent); } .thrz .z2 { fill: var(--warn); } .thrz .z3 { fill: var(--bad); } .thrz .zl { fill: #10151a; font-size: 10.5px; font-weight: 700; text-anchor: middle; }
+.chart.thrl { margin: 12px 0 0; } .thrl polyline { fill: none; stroke: var(--run); stroke-width: 2; } .thrl circle { fill: var(--run); } .thrl.ride polyline { stroke: var(--ride); } .thrl.ride circle { fill: var(--ride); } .thrl .lbl.v { fill: var(--text); font-weight: 600; }
 
 /* Summen-Medaillen und Reisekarte (0.36.0) */
 .mcell { align-content: start; } .mc-n { line-height: 1.25; } .mbar { width: 72px; margin-top: 5px; }

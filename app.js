@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.50.0';
+const APP_VERSION = '0.51.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok', styleok: 'chad.styleok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -825,6 +825,10 @@ function exerciseFromHistory(name) {
   return { exercise: name, planned: { sets: '', load: '', rir: '' }, repsLo: null, repsHi: work.length ? work[0][1] : null, opt: false, group: '', restSec: rests[name] != null ? rests[name] : 120, cue: '', alt: [],
            swapped_from: null, swap_reason: null, note: '', sel: null, planW: w, sets };
 }
+/* Fokus der Einheit: ein Satz aus dem Plan (Zeile „Fokus: …“, docs/agents.md 4.2 im Daten-Repo). Steht eine Pause dazwischen, die
+   der Plan noch nicht kennt, passt er nicht mehr und bleibt weg. */
+function planFocus(plan) { return !plan || !plan.focus || planDone(plan) || fitFirstBack(plan) || (backDue() && !planReduced(plan)) ? '' : plan.focus; }
+function focusLine(t) { return t ? h('div', { class: 'focusline' }, icon('target'), h('span', {}, t)) : null; }
 function startSession(plan) {
   if (isPc()) return;                      // Training läuft nur am Handy
   if (active) { toast('Es läuft schon eine Einheit'); return; }
@@ -833,7 +837,7 @@ function startSession(plan) {
   active = {
     id: today() + '-' + slug(title) + '-' + rand4(), date: today(), title, free: !plan, plan: plan ? { title: plan.title, date: plan.date || null } : null,
     started_at: isoLocal(now), startedMs: now.getTime(), step: 0, rest: null, plannedMin: planMinutes(plan),
-    intro: (plan && plan.intro) || '', hints: (plan && plan.hints) || [], checkpoint: (plan && plan.checkpoint) || '',
+    intro: (plan && plan.intro) || '', focus: planFocus(plan), hints: (plan && plan.hints) || [], checkpoint: (plan && plan.checkpoint) || '',
     warmup: ((plan && plan.warmup) || []).map(t => ({ t, on: false })), cooldown: (plan && plan.cooldown) || [],
     exercises: ((plan && plan.ex) || []).map(exerciseFromPlan),
   };
@@ -1184,6 +1188,7 @@ function viewPreview() {
       h('div', { class: 'row' }, (() => { const pi = !planDone(plan) && !active ? planItem(plan) : null; return pi ? iconBtn('move', plan.title + ' verschieben', () => moveSheet(pi.it, pi.wk), 'bare') : null; })(), (plan.intro || (plan.hints || []).length) ? iconBtn('info', 'Hinweise', () => hintsSheet(plan), 'bare') : null)),
     h('div', { class: 'pvcard', 'data-vt': planKey(plan) }, h('div', { class: 'row' }, h('span', { class: 'badge-ic' }, icon(typeIcon(plan.title))), h('div', { class: 'grow' }, titleKids(plan.title, 'exname', 'h1'))),
     h('div', { class: 'metas' }, chip('calendar', (() => { const pd2 = planDate(plan); return pd2 ? dayWord(pd2) : planDay(plan); })()), min ? chip('clock', min + '′') : null, chip('dumbbell', String((plan.ex || []).filter(e => !e.opt).length)), chip('layers', String(nSets)), (() => { const b = /schwer|leicht|heavy|volume/i.test(plan.title) ? '' : planBand(plan); return b ? chip('weight', b) : null; })(), planDone(plan) ? chip('check', '', 'ok') : null, (() => { const st = standOf(plan); return st && !planDone(plan) ? chip(/^Vorplan/.test(st) ? 'note' : 'undo', st.replace(/^aktualisiert/, 'neu')) : null; })())),
+    focusLine(planFocus(plan)),
     planDone(plan) ? null : linksPlanned({ sport: 'strength', date: planDate(plan) || today(), names: (plan.ex || []).map(e => resolveName(e.n).name), ex: plan.ex, label: plan.title }),
     h('div', { class: 'plist' + (fresh('pv') ? ' rv-y' : '') }, (plan.ex || []).filter(e => !e.opt).map(row)),
     (plan.ex || []).some(e => e.opt) ? [h('div', { class: 'kicker sep' }, 'Add-ons'), h('div', { class: 'plist' }, plan.ex.filter(e => e.opt).map(row))] : null);
@@ -1618,6 +1623,7 @@ function viewSession() {
   const page = h('div', { class: 'page' + (slideDir ? ' slide-' + slideDir : '') },
     h('div', { class: 'row spread' }, iconBtn('down', 'Zur Übersicht', leaveSession, 'bare'),
       h('div', { class: 'dots' }, all.map((s, i) => h('button', { class: 'dot' + (i === active.step ? ' cur' : '') + (stepDone(s) ? ' done' : ''), 'aria-label': 'Schritt ' + (i + 1), onclick: () => go(i) }))), clock),
+    active.step === 0 ? focusLine(active.focus) : null,
     !st ? h('div', { class: 'empty' }, h('button', { class: 'ib accent xl', 'aria-label': 'Übung hinzufügen', onclick: () => pickExercise('Übung', addExercise) }, icon('plus')))
       : st.type === 'warmup' ? warmupStep() : exerciseStep(st.e));
   slideDir = '';
@@ -3302,7 +3308,8 @@ function recapCard(wk) {
 function recapSheet(wk, r) {
   const prev = weekRecap(weekData(homeOff - 1)), tr = (a, b) => b ? icon(a > b * 1.05 ? 'up' : a < b * 0.95 ? 'dn' : 'flat', 'tr flat') : null;
   const tc = (ic, v, u, t) => h('div', { class: 'tcard other' }, h('span', { class: 'tc-ic' }, icon(ic)), h('div', { class: 'tc-v' }, v, h('span', { class: 'tc-u' }, u), t));
-  sheet('KW ' + isoWeek(wk.w.from),
+  const fz = appdata && appdata.fz && appdata.fz[wk.w.id];      // Wochenfazit aus dem Wochenplan
+  sheet('KW ' + isoWeek(wk.w.from), fz ? h('p', { class: 'lead' }, fz) : null,
     h('div', { class: 'tcards n3' }, tc('clock', hm(r.min), 'h', prev ? tr(r.min, prev.min) : null), tc('flame', String(Math.round(r.load)), '', prev ? tr(r.load, prev.load) : null), tc('moon', r.sleep == null ? '–' : deNum(Math.round(r.sleep * 10) / 10), 'h', null)),
     h('div', { class: 'row spread small muted tcl n3' }, h('span', {}, 'Dauer'), h('span', {}, 'Last'), h('span', {}, 'Ø Schlaf')),
     r.plan ? h('div', { class: 'fact' }, icon('check'), h('span', {}, r.done + ' von ' + r.plan + ' geplanten Einheiten')) : null,
@@ -4108,6 +4115,31 @@ function hmCard(short) {            // short: auf der Zielseite steht der längs
     h('div', { class: 'row spread' }, h('div', { class: 'iv' }, clock5(m.lo) + '–' + clock5(m.hi), h('i', {}, 'h')), h('span', { class: 'tag' }, 'Faustformel')),
     l && !short ? [h('div', { class: 'gbar' }, pbar('gbar-f run', Math.min(100, l[0] / 21.1 * 100))), h('div', { class: 'row spread small muted' }, h('span', {}, 'Längster Lauf ' + deNum(Math.round(l[0] * 10) / 10) + ' km'), h('span', {}, '21,1 km'))] : null)];
 }
+/* Schwelle und FTP aus den eigenen Tests (scripts/thresholds.py im Repo, appdata.thr): Werte, Fälligkeit und Zonenvorschlag
+   kommen fertig von dort. Schätzungen der Uhr stehen hier nicht; ohne Test sagt die Karte, dass die Zonen geschätzt sind. */
+function thrCard(sport) {
+  const o = appdata && appdata.thr && appdata.thr[sport]; if (!o) return null;
+  const run = sport === 'run', ts = o.t || [], last = ts[ts.length - 1], due = !!last && !!o.due && o.due <= today(), unit = run ? 'bpm' : 'W', nx = o.next && !(o.next.d && o.next.d < today()) ? o.next : null;
+  const when = nx ? (nx.d ? dayWord(nx.d) : 'KW ' + Number(nx.w.slice(-2))) : '', pace = (x) => paceText2(x.s / 60);
+  const info = () => sheet(run ? 'Schwelle' : 'FTP', h('div', { class: 'facts' }, [
+    ['gauge', run ? 'Der Puls, den du etwa eine Stunde lang hart durchhältst. Er trennt Zone 2 von Zone 3.' : 'Die Leistung, die du etwa eine Stunde lang hart durchhältst. Sie trennt Zone 2 von Zone 3.'],
+    ['timer', run ? 'Gemessen im 30-min-Lauftest: der Schnitt der letzten 20 Minuten. Die Schätzung der Uhr zählt hier nicht.' : 'Gerechnet aus dem FTP-Test: 95 % deiner besten 20 Minuten.'],
+    ['calendar', 'Nach zwölf Wochen ist ein neuer Test fällig.'], ['check', 'Neue Zonen gelten erst, wenn du zugestimmt hast.']].map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))));
+  const W = 340, a = 150, b = 262, z = (c, x0, x1, l) => [svg('rect', { class: c, x: x0, y: 0, width: x1 - x0 - 2, height: 18, rx: 4 }), svg('text', { class: 'zl', x: (x0 + x1) / 2 - 1, y: 13 }, l)];
+  const note = !last ? 'Zonen geschätzt' : o.sug ? 'Vorschlag aus dem Test: ' + o.sug[0] + ' und ' + o.sug[1] + ' ' + unit + '. Gilt, sobald du zustimmst.' : 'Zonen aus dem Test';
+  const tag = !last ? (when ? ['calendar', 'Test ' + when, ''] : ['calendar', 'Test offen', '']) : due ? ['info', 'Test fällig' + (when ? ': ' + when : ''), 'warn'] : ['check', 'gemessen', 'up'];
+  return [h('div', { class: 'kicker sep' }, run ? 'Schwelle' : 'FTP'), h('button', { class: 'pcard formcard thrcard', 'aria-label': (run ? 'Schwelle ' : 'FTP ') + (last ? (run ? last.hr : last.w) + ' ' + unit : 'noch nicht gemessen') + ', ' + tag[1] + ', Erklärung', onclick: info },
+    h('div', { class: 'row spread' }, h('div', {}, h('div', { class: 'iv' }, last ? [String(run ? last.hr : last.w), h('i', {}, unit)] : 'Noch kein Test'), last ? h('div', { class: 'small muted' }, (run ? pace(last) + ' /km im Test' : last.p20 ? 'beste 20 min ' + last.p20 + ' W' : 'FTP-Test') + ' · ' + shortDate(last.d) + last.d.slice(2, 4)) : null), h('span', { class: 'delta ' + tag[2] }, icon(tag[0]), tag[1])),
+    ts.length > 1 ? thrLine(ts, run) : null,
+    svg('svg', { viewBox: '0 0 ' + W + ' 34', class: 'chart thrz', role: 'img', 'aria-label': 'Z1 bis ' + o.zn[0] + ', Z2 bis ' + o.zn[1] + ' ' + unit }, z('z1', 0, a, 'Z1'), z('z2', a, b, 'Z2'), z('z3', b, W + 2, 'Z3'), svg('text', { class: 'lbl mid', x: a - 1, y: 32 }, String(o.zn[0])), svg('text', { class: 'lbl mid', x: b - 1, y: 32 }, o.zn[1] + ' ' + unit)),
+    h('div', { class: 'small muted' }, note))];
+}
+function thrLine(ts, run) {         // Verlauf über alle Tests: höher = schneller bzw. mehr Watt
+  const v = ts.map(x => run ? 1000 / x.s : x.w), t = ts.map(x => Date.parse(x.d + 'T12:00')), W = 340, H = 74, lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo || 1, sx = t[t.length - 1] - t[0] || 1;
+  const X = (i) => (30 + (t[i] - t[0]) / sx * (W - 60)).toFixed(1), Y = (i) => (46 - (v[i] - lo) / sp * 24).toFixed(1), every = ts.length > 5 ? 2 : 1, show = (i) => (ts.length - 1 - i) % every === 0;
+  return svg('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart thrl ' + (run ? 'run' : 'ride'), role: 'img', 'aria-label': ts.map(x => shortDate(x.d) + ' ' + (run ? paceText2(x.s / 60) : x.w + ' W')).join(', ') },
+    svg('polyline', { points: v.map((_, i) => X(i) + ',' + Y(i)).join(' ') }), ts.map((x, i) => [svg('circle', { cx: X(i), cy: Y(i), r: i === ts.length - 1 ? 5 : 3.5 }), show(i) ? svg('text', { class: 'lbl mid v', x: X(i), y: (+Y(i) - 9).toFixed(1) }, run ? paceText2(x.s / 60) : String(x.w)) : null, show(i) ? svg('text', { class: 'lbl mid', x: X(i), y: H - 4 }, shortDate(x.d)) : null]));
+}
 /* Technik-Wächter (scripts/run_style.py im Repo, appdata.run.style): Dort stehen Regeln, Grenzen und die Texte der Meldungen.
    Gemeldet werden nur Balance und Kadenz, erst nach zwei lockeren Läufen in Folge unter der Grenze. Die übrigen Werte hängen
    am Tempo und stehen deshalb nur gegen den Bereich, der bei diesem Tempo üblich ist; außerhalb ist weder gut noch schlecht. */
@@ -4401,6 +4433,7 @@ function progSport() {
     m === 'fo' && !picked ? formCard() : null,
     picked ? h('div', { class: 'pcard' }, h('div', { class: 'row spread' }, h('strong', {}, weekday(picked.d) + ' ' + shortDate(picked.d) + picked.d.slice(2, 4)), chip('chart', fmt(picked.v) + ' ' + unit)),
       h('div', { class: 'metas' }, picked.x.km ? chip('route', deNum(picked.x.km) + ' km') : null, picked.x.min ? chip('clock', Math.round(picked.x.min) + '′') : null, run && picked.x.km >= 1 && picked.x.min ? chip('gauge', paceText2(picked.x.min / picked.x.km) + ' /km') : null, picked.x.hr ? chip('heart', String(picked.x.hr)) : null, picked.x.w ? chip('bolt', picked.x.w + ' W') : null)) : null,
+    thrCard(sport),
     run ? hmCard() : null,
     run ? styleCard() : null,
     h('div', { class: 'kicker sep' }, 'Bestwerte'),

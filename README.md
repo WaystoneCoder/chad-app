@@ -6,8 +6,11 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.50.0 (Phase 6, Stufe 1):
+Version 0.51.0 (Phase 6, Stufe 1):
 
+- Fokus vor der Einheit: Steht im Plan eine Zeile `Fokus: …`, zeigt die App den Satz in der Vorschau und beim Start der Krafteinheit
+- Wochenfazit: ein bis zwei Sätze oben im Wochenrückblick, geschrieben vom Wochenplaner im Daten-Repo
+- Schwelle und FTP (Fortschritt → Lauf und → Rad): Ergebnis des letzten Tests, geltende Zonen, Verlauf über alle Tests und „Test fällig“ nach zwölf Wochen. Werte und Zonenvorschlag rechnet das Daten-Repo (`scripts/thresholds.py`)
 - Technik-Wächter beim Laufen: Der erledigte Lauf zeigt Balance, Bodenkontakt, Schrittlänge und vertikale Bewegung gegen den Bereich, der bei diesem Tempo üblich ist; Fortschritt → Lauf zeigt den Schnitt über sechs Wochen gegen die sechs davor. Eine Meldung gibt es nur für Balance und Kadenz, erst nach zwei lockeren Läufen in Folge unter der Grenze; dann steht sie auch auf der Startseite, bis sie bestätigt ist. Regeln, Grenzen und Werte rechnet das Daten-Repo (`scripts/run_style.py`)
 - Fenster (Blätter): Die Seite dahinter steht still, solange eines offen ist, Titel und Schließen bleiben beim Scrollen oben
 - Ausblick beim Laufen (Fortschritt → Lauf → „Ausblick“, auch vom Ziel Halbmarathon aus): Prognose für das Ziel gegen den Plan, darunter der Graph mit Ist, Prognose, Spanne, Soll und den Laufstadien. Tippen oder Ziehen im Graphen zeigt für jede Woche Stadium, längsten Lauf und typische Woche, in der Vergangenheit die echten Läufe. „Was wäre, wenn“ (Läufe pro Woche, Rad, ausgefallene lange Läufe) rechnet Termine und Zeit pro Woche um. Die Einheiten stehen in drei Gruppen: Easy Run, Long Run und Intervalle; freigeschaltet werden nur die Intervalle, zuerst das Fahrtspiel, danach Schwelle, Berg und Progression. Alle Termine und Einheiten sind antippbar (Profil, Ablauf, Puls, Merksatz; Inhalte vorläufig). „Nach Plan“ bleibt neutral, gewarnt wird erst unter vier Wochen Reserve auf dem schnellsten Weg. Prognose und Einheiten kommen aus dem Daten-Repo (`scripts/run_forecast.py`, `data/run_sessions.json`, `run.fc` in `data/app.json`)
