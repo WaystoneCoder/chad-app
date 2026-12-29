@@ -6,8 +6,10 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.52.0 (Phase 6, Stufe 1):
+Version 0.53.0 (Phase 6, Stufe 1):
 
+- Zeit je Übung: Die erledigte Krafteinheit zeigt in der Karte „Zeit“ Warm-up und jede Übung als Balken gegen die geplante Zeit (weißer Strich); sie ersetzt die Zeile „Dauer“ unter den Ringen. Fortschritt → Kraft → „Zeit je Übung“ sammelt über alle Einheiten, was länger dauert, schneller geht oder passt; ein Tipp zeigt Wechsel, Sätze und Pausen und womit der nächste Plan rechnet. Gemessen wird von Haken zu Haken, mit Weg, Einstellen und Aufwärmsätzen. Typische Zeiten und die Regeln kommen aus dem Daten-Repo (`scripts/exercise_times.py`, `time` in `data/app.json`)
+- Behoben: Bei Blöcken wie „Iso-Lateral Row: Ramp + 4 Sätze“ fehlten der Übung die geplanten Minuten
 - Kontext zum Lauf: Unter der Pace bei Puls 138 stehen höchstens drei Umstände, die Tempo kosten können (Höhenmeter, Hitze, Wind, Einheit am Vortag, kurze Nacht). „Mögliche Gründe“ heißt die Karte nur, wenn der Lauf langsamer war als üblich; die Pace wird nicht umgerechnet. Regeln und Wetter kommen aus dem Daten-Repo (`scripts/run_context.py`, `scripts/weather.py`); die App selbst fragt keinen Wetterdienst. Wetterdaten: [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - Fokus vor der Einheit: Steht im Plan eine Zeile `Fokus: …`, zeigt die App den Satz in der Vorschau und beim Start der Krafteinheit
 - Wochenfazit: ein bis zwei Sätze oben im Wochenrückblick, geschrieben vom Wochenplaner im Daten-Repo

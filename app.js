@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.52.0';
+const APP_VERSION = '0.53.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok', styleok: 'chad.styleok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -843,7 +843,7 @@ function startSession(plan) {
     warmup: ((plan && plan.warmup) || []).map(t => ({ t, on: false })), cooldown: (plan && plan.cooldown) || [],
     exercises: ((plan && plan.ex) || []).map(exerciseFromPlan),
   };
-  ((plan && plan.timeline) || []).forEach(x => { const n = String(x.label || '').replace(/^Add-on:\s*/i, '').replace(/\s*\([^)]*\)\s*$/, ''), e = active.exercises.find(y => y.exercise === n); if (e && x.to > x.from) e.planned.min = x.to - x.from; });      // geplante Minuten je Übung aus dem Zeitrahmen
+  ((plan && plan.timeline) || []).forEach(x => { const n = blockName(x.label), e = active.exercises.find(y => y.exercise === n) || active.exercises.find(y => blockName(y.exercise) === n); if (e && x.to > x.from) e.planned.min = x.to - x.from; });      // geplante Minuten je Übung aus dem Zeitrahmen
   timeInit(plan);
   if (plan && fitTired()) { active.fit = 'tired'; applyCut(4); } else if (fitFirstBack(plan)) { active.fit = 'back'; applyCut(3); } else if (plan && gap && !planReduced(plan)) { active.fit = 'gap'; active.gapDays = gap.days; applyCut(4); }
   saveActive(); view = 'session'; vt(render, null); keepAwake(); armAlerts();
@@ -863,7 +863,7 @@ function sessionMinutes() {        // liegt der letzte Satz länger zurück (Ein
 }
 function exportSession(extra) {
   return {
-    schema: 'chad.session/1', id: active.id, date: active.date, sport: 'strength', title: extra.title || active.title, plan: active.plan,
+    schema: 'chad.session/1', id: active.id, date: active.date, sport: 'strength', title: extra.title || active.title, plan: active.plan ? Object.assign({}, active.plan, { min: active.plannedMin || undefined, warm: active.warmMin || undefined }) : active.plan,
     started_at: active.started_at, ended_at: isoLocal(new Date()), duration_min: extra.duration_min, srpe: extra.srpe, note: extra.note, pain: extra.pain, pain_at: extra.pain_at,
     exercises: active.exercises.filter(e => e.sets.some(s => s.done)).map(e => ({
       exercise: e.exercise, planned: e.planned, swapped_from: e.swapped_from, swap_reason: e.swap_reason, note: e.note, unit: timedOf(e) ? 's' : undefined, cut: e.sets.filter(s => s.set_type === 'work' && s.optl && !s.done).length || undefined, carry: e.carry && e.carry.w != null ? { from: e.carry.from, plan_kg: e.carry.planW, start_kg: e.carry.w, why: e.carry.why } : undefined,
@@ -2510,14 +2510,14 @@ function viewDone() {
   const sport = ses.sport || 'strength', exs = ses.exercises || [], waiting = outbox().some(x => x.path.endsWith('/' + ses.id + '.json'));
   const edit = () => summarySheet(ses), pain = Object.keys(ses.pain || {}).filter(k => ses.pain[k] > 0);
   const en = dayEntries(ses.date).find(x => x.id === ses.id) || {}, min = en.f && en.m != null ? en.m : ses.duration_min, km = en.f && en.k != null ? en.k : ses.distance_km;      // mit Aufzeichnung gelten deren Werte
-  const strG = exs.length ? strRings(ses) : null;
+  const tmC = exs.length ? timeCard(ses) : null, strG = exs.length ? strRings(ses, !!tmC) : null;
   return h('div', { class: 'page' },
     h('div', { class: 'row spread' }, iconBtn('left', 'Zurück', () => { clearTimeout(editTimer); flush(); show(doneBack, 'done:' + ses.id); }, 'bare'), waiting ? chip('cloud', 'wartet', 'warnc') : null, iconBtn('note', 'Angaben korrigieren', edit, 'bare')),
     h('div', { class: 'pvcard done', 'data-vt': 'done:' + ses.id }, h('div', { class: 'row' }, h('span', { class: 'badge-ic ok' }, icon('check')), h('div', { class: 'grow' }, h('div', { class: 'kicker' }, weekday(ses.date) + ' ' + shortDate(ses.date) + (ses.edited_at ? ' · korrigiert' : '')), titleKids(ses.title, 'exname', 'h1'))),
     h('div', { class: 'metas' }, chip('clock', min != null ? Math.round(min) + '′' : '–', '', edit), km ? chip(SPORT[sport][0], deNum(km) + ' km', '', edit) : null, chip('bolt', ses.srpe != null ? deNum(ses.srpe) : '–', '', edit),
       (() => { const it = gearById(gearOfSes(ses)); return it ? h('button', { class: 'meta gchipart', 'aria-label': 'Ausrüstung: ' + it.name, onclick: edit }, gearArt(it, 'xs'), it.name) : sport === 'run' && gearItems('run').length && !ses.gear ? chip('shoe', 'Schuh?', 'warnc', edit) : null; })(),
       pain.map(k => chip('pulse', compLabel(k) + ' ' + ses.pain[k], 'warnc', edit)))),
-    strG,
+    strG, tmC,
     linksDone(Object.assign(linkOfSes(ses), { km })),
     en.tr ? recBlock(en, ses.date, false, true, (doc) => { if (Object.keys(doc.goal || {}).some(k => k !== 'hard')) document.querySelectorAll('#app .fold[data-l="soll/ist"]').forEach(f => f.remove()); }) : null,       // die Grafik ersetzt den Textabsatz
     ((ses.app && ses.app.highlights) || []).length ? h('div', { class: 'hls' }, ses.app.highlights.map(t => h('div', { class: 'hl' }, h('span', { class: 'hl-ic' }, icon('star')), h('div', { class: 'grow hl-t' }, t)))) : null,
@@ -3393,7 +3393,7 @@ function navDepth() {
   const sh = document.getElementById('sheet'), d = sh && !sh.hidden ? 1 : 0;
   if (!cfg || view === 'connect') return d;
   if (view === 'home') return d + (homeOff || (homeDay && homeDay !== today()) ? 1 : 0);
-  if (view === 'exercises') return d + 1 + ({ ins: 1, all: 1, strength: 1, sport: 1, well: 1, group: 2, goals: 1, medals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
+  if (view === 'exercises') return d + 1 + ({ ins: 1, all: 1, strength: 1, sport: 1, well: 1, group: 2, times: 2, goals: 1, medals: 1, goal: 2, gear: 1, gearitem: 2 }[prog.lvl] || 0);
   if (view === 'calendar') return d + 1 + (monKey || calSport ? 1 : 0);
   if (view === 'day') return d + (dayFrom === 'calendar' ? 2 : 1);
   if (view === 'exercise') return d + 4;
@@ -4055,7 +4055,7 @@ function progStrength() {
   const draw = () => {
     exQuery = q.value; const t = q.value.trim().toLowerCase();
     if (t) { body.replaceChildren(h('div', { class: 'plist' }, items.filter(x => x.n.toLowerCase().includes(t)).sort((a, b) => b.last.d.localeCompare(a.last.d)).map(x => exRow(x, zones)))); return; }
-    body.replaceChildren(h('div', {}, volumeCard(null, true), h('div', { class: 'kicker sep' }, 'Muskelgruppen'),
+    body.replaceChildren(h('div', {}, volumeCard(null, true), timeTile(), h('div', { class: 'kicker sep' }, 'Muskelgruppen'),
       h('div', { class: 'gtiles' }, Object.keys(GROUPS).filter(g => items.some(x => x.g === g)).map(g => { const its = items.filter(x => x.g === g), trs = its.map(x => trendOf(exHistory(x.n))).filter(Boolean), up = trs.filter(x => x.dir === 'up').length, dn = trs.filter(x => x.dir === 'dn').length;
         return h('button', { class: 'gtile', 'aria-label': GROUPS[g] + ', ' + its.length + ' Übungen', 'data-vt': 'grp:' + g, onclick: () => { prog = { lvl: 'group', g, sport: prog.sport }; exZone = ''; nav('grp:' + g); } },
           gIcon(g, 'lg'), h('div', { class: 'gt-t' }, GROUPS[g]), h('div', { class: 'small muted' }, its.length + ' Übungen'),
@@ -4763,7 +4763,7 @@ function strTimes(ses) {            // Minuten je Übung und Pausen: jeder Absch
     if (a.e === b.e && a.s.set_type === 'work' && b.s.set_type === 'work') { const r = gap - (doneTimed(b.e) ? b.s.reps : b.s.reps * 3.5); if (r >= 15) o.rest.push(r); } }       // ohne die Dauer des Satzes selbst, geschätzt mit 3,5 s je Wdh.
   return out;
 }
-function strRings(ses) {
+function strRings(ses, timed) {     // timed: die Dauer steht schon in der Karte „Zeit“
   const T = { sets: [0, 0], load: [0, 0], reps: [0, 0], rir: [0, 0] }, hit = (k, ok) => { T[k][1]++; if (ok) T[k][0]++; }; let any = false, capped = 0;
   for (const e of ses.exercises) { const p = strPlan(e), w = strWork(e); if (p.n) p.n = Math.max(1, p.n - (e.cut || 0));      // bewusst gekürzte Sätze fehlen nicht
     if (p.n) { any = true; T.sets[0] += w.length; T.sets[1] += p.n; capped += Math.min(w.length, p.n); }
@@ -4771,7 +4771,7 @@ function strRings(ses) {
   const miss = (ses.skipped || []).filter(x => !x.opt && !x.cut); miss.forEach(x => { const n = parseInt(x.sets, 10); if (n) T.sets[1] += n; });
   if (!any) return null;
   const ring = (k, ic, l, tip, f) => T[k][1] ? h('div', { class: 'sring', role: 'img', 'aria-label': l + ': ' + T[k][0] + ' von ' + T[k][1] + ' ' + tip }, miniRing(f != null ? f : T[k][0] / T[k][1], icon(ic), 'strength'), h('strong', {}, String(T[k][0]), h('i', {}, '/' + T[k][1])), h('span', {}, l)) : null;
-  const tm = ses.time && ses.time.plan_min, dur = tm && ses.duration_min ? goalRow(['clock', 'Dauer', ses.duration_min, null, tm, ses.time.budget_min > tm ? ses.time.budget_min : null, (x) => String(Math.round(x)) + '′', '']) : null;
+  const tm = ses.time && ses.time.plan_min, dur = !timed && tm && ses.duration_min ? goalRow(['clock', 'Dauer', ses.duration_min, null, tm, ses.time.budget_min > tm ? ses.time.budget_min : null, (x) => String(Math.round(x)) + '′', '']) : null;
   return h('div', { class: 'pcard recgoal strgoal' }, h('div', { class: 'row spread' }, h('div', { class: 'kicker' }, 'Soll und Ist'), iconBtn('info', 'So liest du die Grafik', strInfo, 'bare sm')),
     h('div', { class: 'srings' }, ring('sets', 'layers', 'Sätze', 'geplanten Sätzen', capped / T.sets[1]), ring('load', 'weight', 'Last', 'Sätzen mit der geplanten Last'), ring('reps', 'repeat', 'Wdh.', 'Sätzen im Zielbereich oder darüber'), ring('rir', 'gauge', 'RIR', 'Sätzen im Ziel-RIR')),
     dur, (ses.skipped || []).length ? h('div', { class: 'sskip' }, ses.skipped.map(x => h('span', {}, icon('x'), x.exercise, x.opt ? h('i', {}, 'Add-on') : null))) : null,
@@ -4801,16 +4801,75 @@ function strChart(ses, e, last) {   // Sätze als Punkte: Höhe = Wiederholungen
 function strExercise(ses, e, times) {
   const hst = exHistory(e.exercise), cur = hst.find(x => x.d === ses.date), before = hst.filter(x => x.d < ses.date), bd = cur && !doneTimed(e) ? bandOfDay(cur) : null, last = bd ? lastInBand(e.exercise, bd, ses.date) : before[before.length - 1], eb = before.filter(x => x.e != null), es = bd ? eb.filter(x => bandOfDay(x) === bd && dayDiff(x.d, ses.date) <= repRule().days) : eb, ev = cur && cur.e, le = es.length ? es[es.length - 1].e : null, best = eb.length ? Math.max(...eb.map(x => x.e)) : null;
   const diff = ev != null && le != null ? Math.round((ev - le) * 10) / 10 : null, pb = ev != null && best != null && eb.length > 2 && ev > best + 0.05, pl = e.planned || {}, t = times.get(e), warm = e.sets.map((s, i) => ({ s, i })).filter(x => x.s.set_type === 'warmup');
-  const med = (a) => { const b = a.slice().sort((x, z) => x - z), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; }, rest = t ? med(t.rest) : null, trend = es.concat(ev != null ? [cur] : []).slice(-6).map(x => x.e);
+  const med = (a) => { const b = a.slice().sort((x, z) => x - z), m = b.length >> 1; return b.length ? (b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2) : null; }, rest = t ? med(t.rest) : null, trend = es.concat(ev != null ? [cur] : []).slice(-6).map(x => x.e), pMin = timePlan(ses).of(e);
   return h('div', { class: 'pcard strex' },
     h('button', { class: 'row rowmain', 'aria-label': 'Verlauf ' + e.exercise + (diff != null ? ', e1RM ' + deNum(ev) + ' kg, ' + (diff > 0 ? 'plus ' : diff < 0 ? 'minus ' : 'gleich ') + deNum(Math.abs(diff)) : ''), onclick: () => { exName = e.exercise; backTo = 'done'; exPick = null; show('exercise'); } }, gIcon(groupOf(e.exercise), 'xs c-' + groupOf(e.exercise)), h('strong', { class: 'grow' }, e.exercise),
       e.swapped_from ? h('span', { class: 'tag' }, '⇄') : null, trend.length > 2 ? spark(trend) : null, diff != null ? h('span', { class: 'sdelta ' + (diff > 0 ? 'up' : diff < 0 ? 'dn' : '') }, diff ? icon(pb ? 'star' : diff > 0 ? 'up' : 'dn') : null, diff ? deNum(Math.abs(diff)) : '=') : null),
     strWork(e).length ? strChart(ses, e, last) : null,
     h('details', { class: 'strmore' }, h('summary', { class: 'strfoot', 'aria-label': 'Aufwärmsätze und Notiz' }, icon('down', 'chev'), h('span', { class: 'grow' }, e.swapped_from ? 'statt ' + e.swapped_from : pl.sets ? [pl.sets.replace(/ (je |\/).*$/, ''), String(pl.load || '').replace(/\s*\(.*$/, '').replace(/\/(Seite|Bein)$/, ''), pl.rir ? 'RIR ' + pl.rir.replace(/\s*\(.*$/, '') : ''].filter(Boolean).join(' · ') : 'ohne Vorgabe'),
-      t && t.min >= 1 ? h('i', {}, icon('clock'), Math.round(t.min) + '′' + (pl.min ? '/' + Math.round(pl.min) : '')) : null, rest != null ? h('i', {}, icon('timer'), upClock(Math.round(rest / 5) * 5) + (pl.rest ? '/' + upClock(pl.rest) : '')) : null),
+      t && t.min >= 1 ? h('i', {}, icon('clock'), Math.round(t.min) + '′' + (pMin ? '/' + Math.round(pMin) : '')) : null, rest != null ? h('i', {}, icon('timer'), upClock(Math.round(rest / 5) * 5) + (pl.rest ? '/' + upClock(pl.rest) : '')) : null),
       e.note ? h('div', { class: 'fact' }, icon('note'), h('span', {}, e.note)) : null,
       warm.length ? h('div', { class: 'row strwarm' }, icon('flame'), h('div', { class: 'tokens' }, warm.map(({ s, i }) => h('button', { class: 'tok edit warm', 'aria-label': 'Aufwärmsatz ' + deNum(s.weight_kg || 0) + ' mal ' + s.reps + ' ändern', onclick: () => setSheet(ses, e, i) }, deNum(s.weight_kg || 0) + ' × ' + s.reps)))) : null,
       !e.note && !warm.length ? h('p', { class: 'small muted' }, 'Keine Aufwärmsätze, keine Notiz.') : null));
+}
+// ---------- Zeit je Übung: geplant gegen gemessen ----------
+/* Gemessen wird von Haken zu Haken: Jeder Abschnitt gehört zur Übung des späteren Satzes, also mit Weg, Einstellen und
+   Aufwärmsätzen (strTimes). Die Einheit rechnet die App selbst, damit die Karte sofort steht. Typische Zeiten über mehrere
+   Einheiten und geplante Minuten älterer Einheiten kommen aus dem Repo (scripts/exercise_times.py, appdata.time). */
+function blockName(label) {         // Block im Zeitrahmen → Übungsname: „Add-on: X (OG)“ und „X: Ramp + 4 Sätze“ → „X“
+  return String(label || '').replace(/^Add-on:\s*/i, '').replace(/\s*\([^)]*\)\s*$/, '').replace(/\s*:.*$/, '').trim();
+}
+function timeDoc() { const t = appdata && appdata.time; return t && t.ex && t.ex.length ? t : null; }
+function timePlan(ses) {            // geplante Minuten: aus der Einheit, sonst aus dem Repo
+  const p = ses.plan || {}, r = ((appdata && appdata.time && appdata.time.ses) || {})[ses.id] || {};
+  return { tot: p.min || (ses.time && ses.time.plan_min) || r.tot || null, wu: p.warm || r.wu || null, of: (e) => (e.planned && e.planned.min) || (r.p || {})[e.exercise] || null };
+}
+function timeOff(v, p) { const off = (appdata && appdata.time && appdata.time.off) || 2, d = p == null ? 0 : Math.round(v) - p; return Math.abs(d) < off ? '' : d > 0 ? 'over' : 'under'; }
+function timeRow(o) {               // Name, Minuten, Unterschied; darunter der Balken, weißer Strich = geplant
+  const v = Math.round(o.v), d = o.p == null ? null : v - o.p, c = timeOff(o.v, o.p), pc = (x) => Math.max(0, Math.min(100, x / o.mx * 100)).toFixed(1) + '%', bar = h('b', { class: c }), tick = o.p == null ? null : h('u', {});
+  bar.style.width = pc(o.v); if (tick) tick.style.left = pc(o.p);
+  return h(o.go ? 'button' : 'div', { class: 'tmr' + (o.one ? ' one' : ''), role: o.go ? null : 'img', onclick: o.go || null, 'aria-label': o.n + ': ' + v + ' Minuten' + (o.p == null ? '' : ', geplant ' + o.p) + (o.one ? ', einmal gemessen' : '') },
+    o.ic ? icon(o.ic) : gIcon(groupOf(o.n), 'xs'), h('span', { class: 'n' }, h('span', {}, o.n), o.one ? h('small', {}, '1×') : null),
+    h('span', { class: 'v' }, (v < 1 ? '<1' : v) + '′', h('i', { class: c }, d == null ? '' : d > 0 ? '+' + d : d < 0 ? '−' + -d : '=')), h('span', { class: 'tmb' }, bar, tick));
+}
+function timeLegend() { return h('div', { class: 'rleg tmleg' }, h('span', {}, h('i', { class: 'tmk' }), 'geplant'), [['over', 'länger'], ['in', 'passt'], ['under', 'kürzer']].map(([c, l]) => h('span', {}, h('i', { class: 'zdot rc-' + c }), l))); }
+function timeCard(ses) {            // Karte in der erledigten Einheit
+  const at = (e) => e.sets.map(s => Date.parse(s.done_at || '')).filter(Boolean), exs = (ses.exercises || []).map(e => ({ e, t: at(e) })).filter(x => x.t.length).sort((a, b) => Math.min(...a.t) - Math.min(...b.t)), t0 = Date.parse(ses.started_at || '');
+  if (!exs.length || !t0 || exs.reduce((a, x) => a + x.t.length, 0) < 2) return null;
+  const pl = timePlan(ses), times = strTimes(ses), whole = (e) => e.sets.every(s => s.done_at), wu = (Math.min(...exs[0].t) - t0) / 60000, rows = [];      // fehlt ein Zeitstempel, stimmt die Zeit nicht: ohne Vergleich zeigen
+  if (wu >= 0.5 && wu < 45) rows.push({ n: 'Warm-up', ic: 'flame', v: wu, p: whole(exs[0].e) ? pl.wu : null });
+  for (const { e } of exs) { const v = times.get(e).min; if (v < 0.5) continue; const n = resolveName(e.exercise).name, x = timeDoc() && timeDoc().ex.find(q => q.n === n); rows.push({ n: e.exercise.replace(/\s*\(.*$/, ''), v, p: whole(e) ? pl.of(e) : null, go: x ? () => exTimeSheet(x) : null }); }
+  if (rows.length < 2) return null;
+  const mx = Math.max(...rows.map(r => Math.max(r.v, r.p || 0))) * 1.04, bud = ses.time && ses.time.budget_min !== pl.tot ? ses.time.budget_min : null;
+  return h('div', { class: 'pcard tmcard' }, h('div', { class: 'row spread' }, h('div', { class: 'kicker' }, 'Zeit'), h('span', { class: 'small muted' }, [ses.duration_min ? Math.round(ses.duration_min) + '′' : '', pl.tot ? 'Plan ' + pl.tot + '′' : '', bud ? 'Budget ' + bud + '′' : ''].filter(Boolean).join(' · '))),
+    h('div', { class: 'tmx' }, rows.map(r => timeRow(Object.assign(r, { mx })))), rows.some(r => r.p != null) ? timeLegend() : null);
+}
+function timeTile() {               // Einstieg unter Fortschritt → Kraft
+  const t = timeDoc(); if (!t) return null;
+  const n = t.ex.filter(x => timeOff(x.m, x.p) === 'over').length, k = t.ex.filter(x => timeOff(x.m, x.p) === 'under').length;
+  return h('button', { class: 'ptile timetile', 'data-vt': 'prog:times', onclick: () => { prog.lvl = 'times'; nav('prog:times'); } }, h('span', { class: 'badge-ic' }, icon('clock')),
+    h('div', { class: 'grow' }, h('div', { class: 'pt-t' }, 'Zeit je Übung'), h('div', { class: 'small muted' }, n ? n + (n === 1 ? ' dauert' : ' dauern') + ' länger als geplant' : k ? k + (k === 1 ? ' geht' : ' gehen') + ' schneller als geplant' : 'Passt zum Plan')), icon('right', 'faint'));
+}
+function progTimes() {
+  const t = timeDoc(); if (!t) { prog.lvl = 'strength'; return progStrength(); }
+  const mx = Math.max(...t.ex.map(x => Math.max(x.m, x.p || 0))) * 1.04, by = (f) => t.ex.filter(f), row = (x) => timeRow({ n: x.n, v: x.m, p: x.p == null ? null : x.p, mx, one: x.k < 2, go: () => exTimeSheet(x) });
+  const sec = (title, l) => l.length ? h('div', { class: 'tmsec' }, h('div', { class: 'kicker sep' }, title), h('div', { class: 'pcard' }, h('div', { class: 'tmx' }, l.map(row)))) : null;
+  return h('div', { class: 'page' }, h('div', { class: 'row', 'data-vt': 'prog:times' }, iconBtn('left', 'Zurück', () => { prog.lvl = 'strength'; nav('prog:times'); }, 'bare'), h('h1', { class: 'exname grow' }, 'Zeit je Übung'), iconBtn('info', 'So wird gemessen', timeInfo, 'bare sm')),
+    t.sw ? h('div', { class: 'pcard tmhead' }, icon('repeat'), h('strong', {}, Math.round(t.sw) + '′'), h('span', {}, 'je Wechsel: Weg, Gerät, Aufwärmsätze')) : null,
+    sec('Dauert länger als geplant', by(x => timeOff(x.m, x.p) === 'over')), sec('Geht schneller', by(x => timeOff(x.m, x.p) === 'under').reverse()), sec('Passt', by(x => x.p != null && !timeOff(x.m, x.p))), sec('Ohne eigene Planzeit', by(x => x.p == null)), timeLegend());
+}
+function exTimeSheet(x) {           // wo die Zeit einer Übung bleibt und womit der nächste Plan rechnet
+  const m = Math.round(x.m), min = (timeDoc() || {}).min || 2, five = (s) => upClock(Math.round(s / 5) * 5), r = x.r || [], par = [['a', 'Wechsel, Aufwärmsätze', ''], ['b', 'Sätze', ''], ['c', 'Pausen', r[0] ? 'je ' + five(r[0]) + (r[1] && Math.abs(r[0] - r[1]) >= 15 ? ' statt ' + five(r[1]) : '') : '']];
+  const strip = h('div', { class: 'tms', 'aria-hidden': 'true' }, par.map(([c], i) => { const el = h('i', { class: c }); el.style.flexGrow = Math.max(0.01, x.c[i]).toFixed(2); return el; }));
+  sheet(x.n, h('div', { class: 'tmhead bare' }, h('strong', {}, m + '′'), h('span', {}, 'für ' + x.s + (x.s === 1 ? ' Satz' : ' Sätze') + (x.p != null ? ' · geplant waren ' + x.p + '′' : ''))), strip,
+    h('div', { class: 'tml' }, par.map(([c, l, s], i) => h('div', {}, h('i', { class: c }), h('span', { class: 'grow' }, l, s ? h('small', {}, s) : null), h('b', {}, five(x.c[i] * 60))))),
+    h('div', { class: 'fact soft tmnext' }, icon('calendar'), h('span', {}, x.k < min ? 'Erst einmal gemessen. Ab der zweiten Messung rechnet der Plan damit.' : x.p === m ? 'Passt zum Plan.' : 'Der nächste Plan rechnet mit ' + m + '′' + (x.p != null ? ' statt ' + x.p + '′.' : '.'))),
+    x.k > 1 ? h('p', { class: 'small muted' }, 'Aus ' + x.k + ' Einheiten: ' + x.h.map(y => Math.round(y[1]) + '′').join(', ')) : null,
+    x.f ? h('p', { class: 'small muted' }, 'Bisher immer die erste Übung: Der erste Aufwärmsatz zählt noch zum Warm-up.') : null);
+}
+function timeInfo() {
+  sheet('So wird gemessen', h('div', { class: 'facts' }, [['timer', 'Von Haken zu Haken. Weg, Einstellen und Aufwärmsätze zählen zur Übung, die danach kommt.'], ['layers', 'Verglichen werden nur Einheiten mit gleich vielen Sätzen. Supersätze und unterbrochene Übungen zählen nicht mit.'],
+    ['chart', 'Bei mehreren Messungen gilt der mittlere Wert. Blass mit „1×“ heißt: erst einmal gemessen.'], ['calendar', 'Ab zwei Messungen rechnet der nächste Plan mit deiner Zeit.']].map(([ic, t]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, t)))));
 }
 function strMuscles(ses, en) {      // Beitrag der Einheit zur Woche (Hard Sets aus dem Repo) gegen das Wochenziel
   const wk = (appdata && appdata.volw && appdata.volw[isoWeekId(ses.date)]) || null, vo = en.vo; if (!wk || !vo) return null;
@@ -5294,7 +5353,7 @@ function progIns() {
     n.bed ? allCard('Einschlafzeit', ['Jeder Punkt ist eine Nacht. Je später du einschläfst, desto kürzer schläfst du: Aufgestanden wird trotzdem.', 'Puls und HRV: Veränderung je Stunde, die du später einschläfst. Das ist ein Zusammenhang, kein Beweis. An späten Abenden kommt oft anderes dazu, etwa Alkohol.', 'Gerechnet aus ' + n.bed.n + ' Nächten mit Einschlafen bis 3 Uhr.'], insBed(n)) : null,
     n.eff && n.eff.length ? allCard('Was bei dir wirkt', ['Der Punkt zeigt den Unterschied, der Strich, wo er wahrscheinlich liegt. Berührt der Strich die Mittellinie, ist der Unterschied nicht sicher. Rechts heißt höherer Puls oder mehr Kraft.', 'Verglichen werden Nächte nach dem Training mit Nächten nach freien Tagen, beim späten Training mit früherem Training. Jede Nacht zählt gegen die Wochen ringsum.', 'Ein höherer Puls nach langen Einheiten ist normal, keine Warnung. Er zeigt, dass der nächste Tag locker sein sollte. Ein Urteil gibt es erst ab zehn Fällen.'], insEff(n)) : null, insTests());
 }
-function viewExercises() { return prog.lvl === 'ins' ? progIns() : prog.lvl === 'all' ? progAll() : prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
+function viewExercises() { return prog.lvl === 'ins' ? progIns() : prog.lvl === 'all' ? progAll() : prog.lvl === 'gear' ? progGear() : prog.lvl === 'gearitem' ? progGearItem() : prog.lvl === 'goals' ? progGoals() : prog.lvl === 'medals' ? progMedals() : prog.lvl === 'goal' ? progGoal() : prog.lvl === 'strength' ? progStrength() : prog.lvl === 'group' ? progGroup() : prog.lvl === 'times' ? progTimes() : prog.lvl === 'sport' ? progSport() : prog.lvl === 'well' ? progWell() : progHub(); }
 /* Bestwerte einer Übung aus allen Arbeitssätzen: schwerster Satz, bester Satz und beste Einheit nach Volumen, je Wiederholungszahl. */
 function exRecords(name) {
   const hst = exHistory(name), rep = Array(13).fill(null); let top = null, set = null, reps = null, day = null, e = null;
