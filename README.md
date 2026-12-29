@@ -6,8 +6,9 @@ Dieses Repo ist öffentlich und enthält **keine Trainingsdaten**. Die Daten lie
 
 ## Stand
 
-Version 0.51.0 (Phase 6, Stufe 1):
+Version 0.52.0 (Phase 6, Stufe 1):
 
+- Kontext zum Lauf: Unter der Pace bei Puls 138 stehen höchstens drei Umstände, die Tempo kosten können (Höhenmeter, Hitze, Wind, Einheit am Vortag, kurze Nacht). „Mögliche Gründe“ heißt die Karte nur, wenn der Lauf langsamer war als üblich; die Pace wird nicht umgerechnet. Regeln und Wetter kommen aus dem Daten-Repo (`scripts/run_context.py`, `scripts/weather.py`); die App selbst fragt keinen Wetterdienst. Wetterdaten: [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - Fokus vor der Einheit: Steht im Plan eine Zeile `Fokus: …`, zeigt die App den Satz in der Vorschau und beim Start der Krafteinheit
 - Wochenfazit: ein bis zwei Sätze oben im Wochenrückblick, geschrieben vom Wochenplaner im Daten-Repo
 - Schwelle und FTP (Fortschritt → Lauf und → Rad): Ergebnis des letzten Tests, geltende Zonen, Verlauf über alle Tests und „Test fällig“ nach zwölf Wochen. Werte und Zonenvorschlag rechnet das Daten-Repo (`scripts/thresholds.py`)

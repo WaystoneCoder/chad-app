@@ -7,7 +7,7 @@
  */
 'use strict';
 
-const APP_VERSION = '0.51.0';
+const APP_VERSION = '0.52.0';
 const DEFAULT_REPO = 'WaystoneCoder/chad-data';
 const LS = { cfg: 'chad.cfg', cockpit: 'chad.cockpit', appdata: 'chad.appdata', active: 'chad.active', outbox: 'chad.outbox', sessions: 'chad.sessions', err: 'chad.syncerr', opts: 'chad.opts', gone: 'chad.gone', medals: 'chad.medals', drafts: 'chad.drafts', bars: 'chad.bars', cis: 'chad.cis', equip: 'chad.equip', units: 'chad.units', rests: 'chad.rests', gear: 'chad.gear', gphoto: 'chad.gearphotos', comp: 'chad.complaints', fit: 'chad.fit', tracks: 'chad.tracks', routes: 'chad.routes', nudge: 'chad.nudge', nightok: 'chad.nightok', styleok: 'chad.styleok' };
 const SPORT_WORD = { strength: ['Krafteinheit', 'Längste'], run: ['Lauf', 'Längster'], ride: ['Ausfahrt', 'Längste'], other: ['Einheit', 'Längste'] };
@@ -30,6 +30,8 @@ const ICONS = {
   right: ['M9 5l7 7-7 7'],
   down: ['M5 9l7 7 7-7'],
   x: ['M6 6l12 12M18 6L6 18'],
+  wind: ['M3 9h11a2.8 2.8 0 1 0-2.8-2.8', 'M3 13h15a2.8 2.8 0 1 1-2.8 2.8', 'M3 17h7.5a2 2 0 1 1-2 2'],
+  climb: ['M2.5 19L9 7l4 7 2.500-4 6 9z'],
   thermo: ['M14 14.5V5a2 2 0 0 0-4 0v9.5a4 4 0 1 0 4 0z', 'M12 10v7.5'],
   undo: ['M9 7L4 12l5 5', 'M4 12h10a5 5 0 0 1 0 10h-2'],
   swap: ['M4 8h14l-3-3', 'M20 16H6l3 3'],
@@ -4837,10 +4839,23 @@ function recTiles(doc) {            // was über Soll/Ist hinausgeht; nur, wenn 
   if (!run && st.p20) out.push(tile('bolt', String(st.p20), 'W', 'Beste 20 min', st.p5 ? h('div', { class: 'small muted' }, 'Beste 5 min ' + st.p5 + ' W') : null, ['Höchste Durchschnittsleistung über 20 Minuten am Stück in dieser Fahrt; Pausen zählen als 0 W.', 'Nur eine Fahrt auf Anschlag über 20 Minuten sagt etwas über die FTP.']));
   return out.length ? h('div', { class: 'itiles' + (out.length === 1 ? ' n1' : out.length === 3 ? ' n3' : '') }, out) : null;
 }
+/* Kontext zum Lauf (scripts/run_context.py im Repo, appdata.run.ctx): höchstens drei Umstände, die bei gleichem Puls Tempo
+   kosten können. „Mögliche Gründe“ heißt die Karte nur, wenn der Lauf langsamer war als üblich; umgerechnet wird nichts.
+   Das Wetter holt die Action im Repo, die App fragt selbst keinen Dienst. Die Nennung von Open-Meteo verlangt CC BY 4.0. */
+const CTX = { up: 'climb', heat: 'thermo', wind: 'wind', prev: 'layers', night: 'moon' };
+function recCtx(doc) {
+  const x = doc.sport === 'run' && (runDoc().ctx || {})[doc.id]; if (!x || !x.c || !x.c.length) return null;
+  const has = (k) => x.c.some(c => c[0] === k), t = x.slow ? 'Mögliche Gründe' : 'Umstände', w = x.w && [String(x.w[0]).replace('-', '−') + ' °C', has('wind') ? null : 'Wind ' + x.w[1] + ' km/h', 'Wetter: Open-Meteo'].filter(Boolean).join(' · ');
+  const info = () => sheet(t, h('div', { class: 'facts' }, [['info', 'Was bei gleichem Puls Tempo kosten kann: viele Höhenmeter, Hitze, Wind, Legs oder eine harte oder lange Einheit am Vortag, eine kurze Nacht.'],
+    ['chart', 'Was davon gewirkt hat, lässt sich an einem Lauf nicht ablesen. Deshalb wird die Pace nicht umgerechnet.']].map(([ic, s]) => h('div', { class: 'fact' }, icon(ic), h('span', {}, s))),
+    w ? h('div', { class: 'fact' }, icon('cloud'), h('span', {}, 'Wetter am Ort des Laufs, auf einige Kilometer genau. Daten: ', h('a', { href: 'https://open-meteo.com/', target: '_blank', rel: 'noopener noreferrer' }, 'Open-Meteo.com'), ', ', h('a', { href: 'https://creativecommons.org/licenses/by/4.0/', target: '_blank', rel: 'noopener noreferrer' }, 'CC BY 4.0'), ', gemittelt.')) : null));
+  return h('div', { class: 'pcard recgoal ctxc' }, h('div', { class: 'row spread' }, h('div', { class: 'kicker' }, t), h('div', { class: 'row' }, x.slow ? h('span', { class: 'small muted' }, 'langsamer als üblich') : null, iconBtn('info', t + ' erklären', info, 'bare sm'))),
+    h('div', { class: 'metas' }, x.c.map(([k, s]) => chip(CTX[k] || 'info', s))), w ? h('div', { class: 'small muted' }, w) : null);
+}
 /* Platzhalter, der sich füllt, sobald die Aufzeichnung geladen ist. full: auch Soll/Ist, Kilometer und Kacheln. */
 function recBlock(en, iso, big, full, onDoc) {
   const box = h('div', { class: 'recx' }, en.tl ? h('div', { class: 'routecard' }, h('div', { class: 'routemap' + (big ? ' big' : '') }, routeLine(en.tl, en.s, 'ph'))) : null);
-  loadTrack(en.tr).then(doc => { if (!box.isConnected) return; const m = recModel(doc); box.replaceChildren(...[recMain(doc, m, en, iso, big), full ? recGoals(doc) : null, full ? recSplits(doc) : null, full ? recStyle(doc) : null, full ? recTiles(doc) : null].filter(Boolean)); if (onDoc) onDoc(doc); if (full && desk()) { box.replaceWith(...box.childNodes); deskSplit(); } })
+  loadTrack(en.tr).then(doc => { if (!box.isConnected) return; const m = recModel(doc); box.replaceChildren(...[recMain(doc, m, en, iso, big), full ? recGoals(doc) : null, full ? recSplits(doc) : null, full ? recStyle(doc) : null, full ? recTiles(doc) : null, full ? recCtx(doc) : null].filter(Boolean)); if (onDoc) onDoc(doc); if (full && desk()) { box.replaceWith(...box.childNodes); deskSplit(); } })
     .catch(e => { const m = box.querySelector('.routemap'); if (m) m.classList.add('off'); if (big) toast(e instanceof TypeError ? 'Kein Netz' : 'Aufzeichnung nicht gefunden'); });
   return box;
 }
